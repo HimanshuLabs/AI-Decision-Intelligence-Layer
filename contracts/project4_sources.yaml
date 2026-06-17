@@ -1,0 +1,209 @@
+contract_version: 1
+source_project: project4
+source_project_name: "Project 4 - ML Pipeline and Anomaly Detection Platform"
+contract_status: planned
+runtime_availability: unverified
+availability_policy: "Project 5 must verify Project 4 database, API, metrics, files, and runtime artifacts locally before ingestion. Missing sources must be marked unavailable, not fabricated."
+
+description: >
+  Project 4 is the ML and anomaly detection platform. It is expected to provide
+  model metadata, prediction outputs, drift checks, rollback evidence, validation
+  reports, API responses, and observability signals. This contract documents
+  expected source boundaries only; it does not prove that Project 4 is currently
+  running or locally restored.
+
+local_assumptions:
+  repository_hint: "$HOME/Desktop/Project-4-ML-Pipeline-Anomaly-Detection"
+  postgres_host: localhost
+  postgres_port: 5435
+  postgres_database: project4_ml
+  local_api_port: 8004
+  docker_compose_api_port: 8014
+  kubernetes_forwarded_api_port: 8015
+  grafana_port: 3004
+
+sources:
+  - source_id: project4.postgres.model_metadata
+    source_system: postgresql
+    source_entity: model_metadata
+    source_type: table_or_view
+    status: optional
+    availability: unverified
+    domain_tag: ml_model_registry
+    expected_host: localhost
+    expected_port: 5435
+    expected_database: project4_ml
+    description: "Expected Project 4 model version, active model, training run, and registry metadata."
+    ingestion_mode: planned_snapshot_or_incremental
+    rag_role: "Model lineage and production model context for decision intelligence."
+    required_metadata:
+      - source_project
+      - source_system
+      - source_entity
+      - source_record_id
+      - event_timestamp
+      - ingestion_timestamp
+      - schema_version
+      - document_hash
+      - embedding_model_version
+      - pipeline_run_id
+      - domain_tag
+
+  - source_id: project4.postgres.prediction_outputs
+    source_system: postgresql
+    source_entity: prediction_outputs
+    source_type: table_or_view
+    status: optional
+    availability: unverified
+    domain_tag: anomaly_predictions
+    expected_host: localhost
+    expected_port: 5435
+    expected_database: project4_ml
+    description: "Expected Project 4 online or batch prediction outputs, including anomaly labels and scores when available."
+    ingestion_mode: planned_snapshot_or_incremental
+    rag_role: "Anomaly decision evidence for retrieval, explanation, and operational summaries."
+    required_metadata:
+      - source_project
+      - source_system
+      - source_entity
+      - source_record_id
+      - event_timestamp
+      - ingestion_timestamp
+      - schema_version
+      - document_hash
+      - embedding_model_version
+      - pipeline_run_id
+      - domain_tag
+
+  - source_id: project4.postgres.drift_validation_rollback
+    source_system: postgresql
+    source_entity: drift_validation_rollback
+    source_type: table_or_view
+    status: optional
+    availability: unverified
+    domain_tag: ml_observability
+    expected_host: localhost
+    expected_port: 5435
+    expected_database: project4_ml
+    description: "Expected drift checks, validation outcomes, rollback records, and model health evidence."
+    ingestion_mode: planned_snapshot_or_incremental
+    rag_role: "ML reliability and failure-mode context for production decision support."
+    required_metadata:
+      - source_project
+      - source_system
+      - source_entity
+      - source_record_id
+      - event_timestamp
+      - ingestion_timestamp
+      - schema_version
+      - document_hash
+      - embedding_model_version
+      - pipeline_run_id
+      - domain_tag
+
+  - source_id: project4.api.inference_service
+    source_system: fastapi
+    source_entity: anomaly_inference_api
+    source_type: http_api
+    status: optional
+    availability: unverified
+    domain_tag: online_inference
+    expected_url_hints:
+      - "http://localhost:8004"
+      - "http://localhost:8014"
+      - "http://localhost:8015"
+    expected_endpoints:
+      - "/health"
+      - "/model/active"
+      - "/predict"
+      - "/predict/batch"
+      - "/metrics"
+      - "/admin/rollback"
+    description: "Expected Project 4 inference and model-operation API boundary."
+    ingestion_mode: planned_runtime_probe
+    rag_role: "Runtime model-serving context; not a primary bulk ingestion source."
+    required_metadata:
+      - source_project
+      - source_system
+      - source_entity
+      - source_record_id
+      - ingestion_timestamp
+      - schema_version
+      - document_hash
+      - embedding_model_version
+      - pipeline_run_id
+      - domain_tag
+
+  - source_id: project4.api.metrics
+    source_system: prometheus_metrics
+    source_entity: anomaly_api_metrics
+    source_type: metrics_endpoint
+    status: optional
+    availability: unverified
+    domain_tag: ml_platform_observability
+    expected_endpoint_hint: "/metrics"
+    description: "Expected Prometheus-style API metrics exposed by the Project 4 service."
+    ingestion_mode: planned_runtime_probe
+    rag_role: "Latency, request volume, drift, rollback, and model-serving health context."
+    required_metadata:
+      - source_project
+      - source_system
+      - source_entity
+      - source_record_id
+      - ingestion_timestamp
+      - schema_version
+      - document_hash
+      - embedding_model_version
+      - pipeline_run_id
+      - domain_tag
+
+  - source_id: project4.files.docs_reports
+    source_system: local_filesystem
+    source_entity: project4_docs_reports
+    source_type: markdown_or_json_artifacts
+    status: optional
+    availability: unverified
+    domain_tag: ml_documentation
+    expected_path_hint: "$HOME/Desktop/Project-4-ML-Pipeline-Anomaly-Detection/docs"
+    description: "Expected Project 4 validation docs, latency reports, rollback runbooks, and model-analysis documents."
+    ingestion_mode: planned_batch_scan
+    rag_role: "Engineer-written operational and validation context for answer grounding."
+    required_metadata:
+      - source_project
+      - source_system
+      - source_entity
+      - source_record_id
+      - ingestion_timestamp
+      - schema_version
+      - document_hash
+      - embedding_model_version
+      - pipeline_run_id
+      - domain_tag
+
+validation:
+  required_behavior:
+    - "Do not ingest Project 4 data unless the source is locally verified."
+    - "If PostgreSQL, API, metrics, files, or runtime artifacts are unavailable, mark the source unavailable."
+    - "Do not synthesize Project 4 records for production indexing."
+    - "Sample fallback data may be used only for deterministic tests and must be labeled sample."
+    - "Treat database records and validation artifacts as stronger evidence than API probes."
+    - "Treat runtime API responses as point-in-time evidence, not historical truth."
+
+  suggested_local_checks:
+    - "Check PostgreSQL port 5435 before ML metadata ingestion."
+    - "Check database project4_ml before table or view ingestion."
+    - "Check API health on local, Docker Compose, or Kubernetes-forwarded port before API probing."
+    - "Check /model/active before using active-model context."
+    - "Check /metrics before metrics ingestion."
+    - "Check local Project 4 repository path before documentation ingestion."
+
+checkpoint_notes:
+  implemented_now:
+    - "Source contract file only."
+  not_implemented_now:
+    - "No Project 4 connector."
+    - "No PostgreSQL reader."
+    - "No API client."
+    - "No metrics scraper."
+    - "No document scanner."
+    - "No RAG indexing."

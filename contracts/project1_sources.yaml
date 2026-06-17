@@ -1,0 +1,169 @@
+contract_version: 1
+source_project: project1
+source_project_name: "Project 1 - Real-Time Personalization Pipeline"
+contract_status: planned
+runtime_availability: unverified
+availability_policy: "Project 5 must verify Project 1 services and files locally before ingestion. Missing sources must be marked unavailable, not fabricated."
+
+description: >
+  Project 1 is the real-time personalization source system. It is expected to provide
+  streaming user events, processed feature outputs, PostgreSQL feature records, API
+  responses, and monitoring signals. This contract documents expected source
+  boundaries only; it does not prove that Project 1 is currently running.
+
+local_assumptions:
+  repository_hint: "$HOME/Desktop/Real-time-personalization-pipeline"
+  kafka_port: 9092
+  postgres_port: 5433
+  api_port: 8000
+  prometheus_port: 9090
+  grafana_port: 3000
+  postgres_database: personalization_db
+
+sources:
+  - source_id: project1.kafka.user_events
+    source_system: kafka
+    source_entity: user_events
+    source_type: stream
+    status: optional
+    availability: unverified
+    domain_tag: real_time_personalization
+    expected_port: 9092
+    expected_identifier: user_events
+    description: "Primary Project 1 user event stream expected from Kafka."
+    ingestion_mode: planned_incremental
+    rag_role: "Raw behavioral event context for downstream document generation."
+    required_metadata:
+      - source_project
+      - source_system
+      - source_entity
+      - source_record_id
+      - event_timestamp
+      - ingestion_timestamp
+      - schema_version
+      - document_hash
+      - embedding_model_version
+      - pipeline_run_id
+      - domain_tag
+
+  - source_id: project1.kafka.user_events_dlq
+    source_system: kafka
+    source_entity: user_events_dlq
+    source_type: stream
+    status: optional
+    availability: unverified
+    domain_tag: data_quality
+    expected_port: 9092
+    expected_identifier: user_events_dlq
+    description: "Dead-letter queue for malformed or failed Project 1 user events."
+    ingestion_mode: planned_incremental
+    rag_role: "Failure and replay evidence for operational decision intelligence."
+    required_metadata:
+      - source_project
+      - source_system
+      - source_entity
+      - source_record_id
+      - event_timestamp
+      - ingestion_timestamp
+      - schema_version
+      - document_hash
+      - embedding_model_version
+      - pipeline_run_id
+      - domain_tag
+
+  - source_id: project1.postgres.user_features
+    source_system: postgresql
+    source_entity: user_features
+    source_type: table
+    status: optional
+    availability: unverified
+    domain_tag: feature_store
+    expected_host: localhost
+    expected_port: 5433
+    expected_database: personalization_db
+    expected_identifier: user_features
+    description: "Serving feature table expected from the Project 1 personalization database."
+    ingestion_mode: planned_snapshot_or_incremental
+    rag_role: "Structured customer feature context for retrieval and explanation."
+    required_metadata:
+      - source_project
+      - source_system
+      - source_entity
+      - source_record_id
+      - event_timestamp
+      - ingestion_timestamp
+      - schema_version
+      - document_hash
+      - embedding_model_version
+      - pipeline_run_id
+      - domain_tag
+
+  - source_id: project1.files.bronze_silver_gold
+    source_system: local_filesystem
+    source_entity: bronze_silver_gold_outputs
+    source_type: parquet_dataset
+    status: optional
+    availability: unverified
+    domain_tag: streaming_lakehouse
+    expected_path_hint: "$HOME/Desktop/Real-time-personalization-pipeline/data"
+    description: "Expected local parquet outputs from Project 1 streaming processing layers."
+    ingestion_mode: planned_batch_scan
+    rag_role: "Historical stream-processing evidence for semantic retrieval."
+    required_metadata:
+      - source_project
+      - source_system
+      - source_entity
+      - source_record_id
+      - event_timestamp
+      - ingestion_timestamp
+      - schema_version
+      - document_hash
+      - embedding_model_version
+      - pipeline_run_id
+      - domain_tag
+
+  - source_id: project1.api.features
+    source_system: fastapi
+    source_entity: feature_api
+    source_type: http_api
+    status: optional
+    availability: unverified
+    domain_tag: online_serving
+    expected_url_hint: "http://localhost:8000"
+    description: "Expected FastAPI feature-serving interface from Project 1."
+    ingestion_mode: planned_runtime_probe
+    rag_role: "Operational serving context; not a primary bulk ingestion source."
+    required_metadata:
+      - source_project
+      - source_system
+      - source_entity
+      - source_record_id
+      - ingestion_timestamp
+      - schema_version
+      - document_hash
+      - embedding_model_version
+      - pipeline_run_id
+      - domain_tag
+
+validation:
+  required_behavior:
+    - "Do not ingest Project 1 data unless the source is locally verified."
+    - "If Kafka, PostgreSQL, files, or API are unavailable, mark the source unavailable."
+    - "Do not synthesize Project 1 records for production indexing."
+    - "Sample fallback data may be used only for deterministic tests and must be labeled sample."
+  suggested_local_checks:
+    - "Check Kafka port 9092 before stream ingestion."
+    - "Check PostgreSQL port 5433 and database personalization_db before table ingestion."
+    - "Check local Project 1 repository path before file ingestion."
+    - "Check FastAPI health endpoint before API probing."
+
+checkpoint_notes:
+  implemented_now:
+    - "Source contract file only."
+  not_implemented_now:
+    - "No Project 1 connector."
+    - "No Kafka consumer."
+    - "No PostgreSQL reader."
+    - "No parquet scanner."
+    - "No API probe."
+    - "No RAG indexing."

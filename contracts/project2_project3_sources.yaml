@@ -1,0 +1,198 @@
+contract_version: 1
+source_project: project2_project3
+source_project_name: "Project 2 Batch Lakehouse with Project 3 Warehouse and BI Layer"
+contract_status: planned
+runtime_availability: unverified
+availability_policy: "Project 5 must verify Project 2/3 local files, dbt artifacts, and PostgreSQL sources before ingestion. Missing sources must be marked unavailable, not fabricated."
+
+description: >
+  Project 2 is the batch lakehouse and marketing analytics platform. Project 3 is
+  merged into Project 2 as the warehouse, marts, SCD2, dbt, PostgreSQL, reporting,
+  and Power BI layer. This contract documents expected source boundaries only; it
+  does not prove that Project 2/3 is currently running or locally restored.
+
+local_assumptions:
+  repository_hint: "$HOME/Desktop/Batch-Lakehouse-Marketing-Analytics"
+  postgres_host: localhost
+  postgres_port: 5434
+  postgres_database: marketing_analytics
+  expected_postgres_schemas:
+    - staging
+    - warehouse
+    - marts
+    - audit
+
+sources:
+  - source_id: project2.files.lakehouse_outputs
+    source_system: local_filesystem
+    source_entity: lakehouse_outputs
+    source_type: parquet_or_csv_dataset
+    status: optional
+    availability: unverified
+    domain_tag: marketing_lakehouse
+    expected_path_hint: "$HOME/Desktop/Batch-Lakehouse-Marketing-Analytics/data"
+    description: "Expected local batch lakehouse outputs from Project 2."
+    ingestion_mode: planned_batch_scan
+    rag_role: "Historical marketing and batch analytics context for document generation."
+    required_metadata:
+      - source_project
+      - source_system
+      - source_entity
+      - source_record_id
+      - event_timestamp
+      - ingestion_timestamp
+      - schema_version
+      - document_hash
+      - embedding_model_version
+      - pipeline_run_id
+      - domain_tag
+
+  - source_id: project3.postgres.staging
+    source_system: postgresql
+    source_entity: staging_schema
+    source_type: schema
+    status: optional
+    availability: unverified
+    domain_tag: warehouse_staging
+    expected_host: localhost
+    expected_port: 5434
+    expected_database: marketing_analytics
+    expected_schema: staging
+    description: "Expected Project 3 staging schema inside the Project 2/3 PostgreSQL warehouse."
+    ingestion_mode: planned_snapshot_or_incremental
+    rag_role: "Raw warehouse staging evidence for lineage and reconciliation."
+    required_metadata:
+      - source_project
+      - source_system
+      - source_entity
+      - source_record_id
+      - event_timestamp
+      - ingestion_timestamp
+      - schema_version
+      - document_hash
+      - embedding_model_version
+      - pipeline_run_id
+      - domain_tag
+
+  - source_id: project3.postgres.warehouse
+    source_system: postgresql
+    source_entity: warehouse_schema
+    source_type: schema
+    status: optional
+    availability: unverified
+    domain_tag: dimensional_warehouse
+    expected_host: localhost
+    expected_port: 5434
+    expected_database: marketing_analytics
+    expected_schema: warehouse
+    description: "Expected dimensional warehouse schema containing SCD2 dimensions and facts."
+    ingestion_mode: planned_snapshot_or_incremental
+    rag_role: "Trusted structured warehouse context for analytic and decision-support retrieval."
+    required_metadata:
+      - source_project
+      - source_system
+      - source_entity
+      - source_record_id
+      - event_timestamp
+      - ingestion_timestamp
+      - schema_version
+      - document_hash
+      - embedding_model_version
+      - pipeline_run_id
+      - domain_tag
+
+  - source_id: project3.postgres.marts
+    source_system: postgresql
+    source_entity: marts_schema
+    source_type: schema
+    status: optional
+    availability: unverified
+    domain_tag: reporting_marts
+    expected_host: localhost
+    expected_port: 5434
+    expected_database: marketing_analytics
+    expected_schema: marts
+    description: "Expected reporting marts from Project 3 for business-facing analytics."
+    ingestion_mode: planned_snapshot_or_incremental
+    rag_role: "Curated KPI and reporting context for natural language decision intelligence."
+    required_metadata:
+      - source_project
+      - source_system
+      - source_entity
+      - source_record_id
+      - event_timestamp
+      - ingestion_timestamp
+      - schema_version
+      - document_hash
+      - embedding_model_version
+      - pipeline_run_id
+      - domain_tag
+
+  - source_id: project3.dbt.artifacts
+    source_system: dbt
+    source_entity: dbt_artifacts
+    source_type: metadata_artifacts
+    status: optional
+    availability: unverified
+    domain_tag: transformation_lineage
+    expected_path_hint: "$HOME/Desktop/Batch-Lakehouse-Marketing-Analytics/target"
+    description: "Expected dbt manifest, run results, and test artifacts for warehouse lineage."
+    ingestion_mode: planned_batch_scan
+    rag_role: "Transformation lineage, model status, and data quality context."
+    required_metadata:
+      - source_project
+      - source_system
+      - source_entity
+      - source_record_id
+      - ingestion_timestamp
+      - schema_version
+      - document_hash
+      - embedding_model_version
+      - pipeline_run_id
+      - domain_tag
+
+  - source_id: project3.reporting.powerbi
+    source_system: power_bi
+    source_entity: reporting_layer
+    source_type: report_context
+    status: optional
+    availability: unverified
+    domain_tag: business_intelligence
+    description: "Optional reporting context from Project 3 Power BI/demo layer. Not a primary source of truth."
+    ingestion_mode: planned_manual_or_export_scan
+    rag_role: "Business-facing semantic context only when exported and locally verified."
+    required_metadata:
+      - source_project
+      - source_system
+      - source_entity
+      - source_record_id
+      - ingestion_timestamp
+      - schema_version
+      - document_hash
+      - embedding_model_version
+      - pipeline_run_id
+      - domain_tag
+
+validation:
+  required_behavior:
+    - "Do not ingest Project 2/3 data unless the source is locally verified."
+    - "If PostgreSQL, files, dbt artifacts, or reports are unavailable, mark the source unavailable."
+    - "Do not synthesize Project 2/3 records for production indexing."
+    - "Sample fallback data may be used only for deterministic tests and must be labeled sample."
+    - "Treat marts and warehouse tables as stronger evidence than exported reports."
+  suggested_local_checks:
+    - "Check PostgreSQL port 5434 before warehouse ingestion."
+    - "Check database marketing_analytics before table ingestion."
+    - "Check staging, warehouse, marts, and audit schemas before source activation."
+    - "Check local Project 2 repository path before file ingestion."
+    - "Check dbt target artifacts before lineage ingestion."
+
+checkpoint_notes:
+  implemented_now:
+    - "Source contract file only."
+  not_implemented_now:
+    - "No Project 2/3 connector."
+    - "No PostgreSQL reader."
+    - "No dbt artifact parser."
+    - "No report parser."
+    - "No RAG indexing."

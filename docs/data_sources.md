@@ -1,0 +1,245 @@
+# Project 5 Data Sources
+
+## Purpose
+
+This document defines the expected source inventory for Project 5: the AI Decision Intelligence Layer.
+
+Project 5 must not invent source state. Every upstream source from Projects 1-4 must be treated as unavailable until it is verified locally. These contracts define what Project 5 expects, how each source should be checked, and how missing data should be handled.
+
+This checkpoint documents source boundaries only. It does not implement connectors, ingestion, chunking, embeddings, vector indexing, retrieval, or LLM generation.
+
+## Current implementation status
+
+Implemented now:
+
+- Source inventory package shell: `src/project5_ai/sources/`
+- Source contract registry: `src/project5_ai/sources/inventory.py`
+- Project 1 source contract: `contracts/project1_sources.yaml`
+- Project 2/3 source contract: `contracts/project2_project3_sources.yaml`
+- Project 4 source contract: `contracts/project4_sources.yaml`
+- Contract tests: `tests/test_source_contracts.py`
+- This documentation file
+
+Planned later:
+
+- Local source probes
+- PostgreSQL readers
+- Kafka consumers
+- Local file scanners
+- dbt artifact parsers
+- API probes
+- metrics scrapers
+- document generation
+- chunk validation
+- embedding generation
+- vector indexing
+- retrieval API integration
+
+Not implemented now:
+
+- No Project 1 ingestion
+- No Project 2/3 ingestion
+- No Project 4 ingestion
+- No production indexing
+- No LLM answer generation
+- No claim that any upstream service is currently running
+
+## Source availability rule
+
+Every source starts as:
+
+```text
+contract_status: planned
+runtime_availability: unverified
+status: optional
+availability: unverified
+```
+
+A source may only move from `unverified` to available after a local validation check proves it exists.
+
+If a source is missing, stopped, corrupted, or not restored on the current machine, Project 5 must label it unavailable. It must not fabricate records to hide missing upstream data.
+
+## Required RAG metadata
+
+Every future Project 5 document or chunk derived from these sources must carry lineage metadata.
+
+Common required fields:
+
+- `source_project`
+- `source_system`
+- `source_entity`
+- `source_record_id`
+- `event_timestamp` when available
+- `ingestion_timestamp`
+- `schema_version`
+- `document_hash`
+- `embedding_model_version`
+- `pipeline_run_id`
+- `domain_tag`
+
+These fields are required so a future answer can be traced back from:
+
+```text
+answer -> retrieved chunk -> generated document -> source record -> source project
+```
+
+The LLM is not the source of truth. Retrieval is the source of truth. If retrieval has no relevant evidence, Project 5 must return insufficient evidence.
+
+## Project 1 sources
+
+Project 1 is the real-time personalization pipeline.
+
+Expected local assumptions:
+
+| Source area | Expected value |
+|---|---|
+| Repository hint | `$HOME/Desktop/Real-time-personalization-pipeline` |
+| Kafka port | `9092` |
+| PostgreSQL port | `5433` |
+| PostgreSQL database | `personalization_db` |
+| FastAPI port | `8000` |
+| Prometheus port | `9090` |
+| Grafana port | `3000` |
+
+Expected source categories:
+
+| Source ID | Type | Status now | Purpose |
+|---|---|---|---|
+| `project1.kafka.user_events` | Kafka stream | planned, unverified | Raw user behavior stream |
+| `project1.kafka.user_events_dlq` | Kafka stream | planned, unverified | Failed event and replay evidence |
+| `project1.postgres.user_features` | PostgreSQL table | planned, unverified | Serving feature context |
+| `project1.files.bronze_silver_gold` | Local parquet dataset | planned, unverified | Historical stream-processing evidence |
+| `project1.api.features` | FastAPI source | planned, unverified | Runtime feature-serving context |
+
+Project 1 validation requirements:
+
+- Check Kafka port `9092` before stream ingestion.
+- Check topic availability before consuming events.
+- Check PostgreSQL port `5433` before table ingestion.
+- Check database `personalization_db` before reading features.
+- Check local repository path before scanning files.
+- Check FastAPI health before runtime probing.
+
+## Project 2 and Project 3 sources
+
+Project 2 is the batch lakehouse and marketing analytics platform. Project 3 is merged into Project 2 as the warehouse, marts, SCD2, dbt, reporting, and BI layer.
+
+Expected local assumptions:
+
+| Source area | Expected value |
+|---|---|
+| Repository hint | `$HOME/Desktop/Batch-Lakehouse-Marketing-Analytics` |
+| PostgreSQL host | `localhost` |
+| PostgreSQL port | `5434` |
+| PostgreSQL database | `marketing_analytics` |
+| Expected schemas | `staging`, `warehouse`, `marts`, `audit` |
+
+Expected source categories:
+
+| Source ID | Type | Status now | Purpose |
+|---|---|---|---|
+| `project2.files.lakehouse_outputs` | Local dataset | planned, unverified | Batch lakehouse evidence |
+| `project3.postgres.staging` | PostgreSQL schema | planned, unverified | Raw warehouse staging evidence |
+| `project3.postgres.warehouse` | PostgreSQL schema | planned, unverified | Trusted dimensional warehouse context |
+| `project3.postgres.marts` | PostgreSQL schema | planned, unverified | Curated KPI/reporting context |
+| `project3.dbt.artifacts` | dbt metadata artifacts | planned, unverified | Transformation lineage and test evidence |
+| `project3.reporting.powerbi` | Report context | planned, unverified | Business-facing semantic context only |
+
+Project 2/3 validation requirements:
+
+- Check PostgreSQL port `5434` before warehouse ingestion.
+- Check database `marketing_analytics` before reading schemas.
+- Check schemas `staging`, `warehouse`, `marts`, and `audit`.
+- Check local Project 2 repository path before file ingestion.
+- Check dbt `target/` artifacts before lineage ingestion.
+- Treat warehouse/mart records as stronger evidence than exported reports.
+
+## Project 4 sources
+
+Project 4 is the ML pipeline and anomaly detection platform.
+
+Expected local assumptions:
+
+| Source area | Expected value |
+|---|---|
+| Repository hint | `$HOME/Desktop/Project-4-ML-Pipeline-Anomaly-Detection` |
+| PostgreSQL port | `5435` |
+| PostgreSQL database | `project4_ml` |
+| Local API port | `8004` |
+| Docker Compose API port | `8014` |
+| Kubernetes forwarded API port | `8015` |
+| Grafana port | `3004` |
+
+Expected source categories:
+
+| Source ID | Type | Status now | Purpose |
+|---|---|---|---|
+| `project4.postgres.model_metadata` | PostgreSQL table/view | planned, unverified | Model registry and active-model context |
+| `project4.postgres.prediction_outputs` | PostgreSQL table/view | planned, unverified | Anomaly labels and scores |
+| `project4.postgres.drift_validation_rollback` | PostgreSQL table/view | planned, unverified | Drift, validation, and rollback evidence |
+| `project4.api.inference_service` | FastAPI source | planned, unverified | Runtime inference and model-operation context |
+| `project4.api.metrics` | Metrics endpoint | planned, unverified | API/model observability signals |
+| `project4.files.docs_reports` | Markdown/JSON artifacts | planned, unverified | Validation docs and operational runbooks |
+
+Project 4 validation requirements:
+
+- Check PostgreSQL port `5435` before ML metadata ingestion.
+- Check database `project4_ml` before reading tables or views.
+- Check API health on `8004`, `8014`, or `8015` before API probing.
+- Check `/model/active` before using active-model context.
+- Check `/metrics` before metrics ingestion.
+- Check local Project 4 repository path before documentation ingestion.
+- Treat database records and validation artifacts as stronger evidence than point-in-time API probes.
+
+## Fallback sample data policy
+
+Fallback sample data is allowed only for deterministic tests.
+
+Rules:
+
+- Sample data must be explicitly labeled `sample`.
+- Sample data must never be presented as real Project 1-4 data.
+- Sample data must not be indexed into a production vector store.
+- Sample data must not be used to claim source availability.
+- Sample data may be used to test validators, parsers, chunking rules, and deterministic embedding providers.
+
+If real upstream data is missing, Project 5 should say the source is unavailable or insufficient evidence exists.
+
+## Retrieval and generation boundary
+
+Project 5 is not a chatbot over vibes. It is a retrieval-first data platform layer.
+
+Correct future flow:
+
+```text
+verify source -> ingest source record -> generate document -> validate chunk -> embed -> index -> retrieve -> answer from retrieved evidence
+```
+
+Incorrect flow:
+
+```text
+ask LLM -> invent missing project data -> present guess as fact
+```
+
+The LLM may only reason after retrieval. It must cite or expose source evidence through retrieved chunks and metadata.
+
+## Cost and locality boundary
+
+This source inventory is local-first.
+
+Current contracts assume local services, local files, and local PostgreSQL ports. Paid APIs, managed vector databases, cloud services, and external LLMs are optional future integrations. They must remain config-driven and must not be required for tests.
+
+## Completion status
+
+Checkpoint 4 source inventory status:
+
+| Component | Status |
+|---|---|
+| Source contracts | implemented |
+| Source documentation | implemented |
+| Contract tests | implemented |
+| Runtime source probing | planned |
+| Ingestion connectors | planned |
+| RAG indexing | planned |
+| Retrieval API usage | planned |
+| LLM usage | planned |
