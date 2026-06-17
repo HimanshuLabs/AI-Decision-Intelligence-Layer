@@ -1,0 +1,21 @@
+# Local-first Project 5 settings.
+# No paid provider is enabled by default.
+
+app_name: "Project 5 AI Decision Intelligence Layer"
+app_mode: local
+environment: local
+
+data_dir: data
+generated_data_dir: data/generated
+logs_dir: logs
+
+log_level: INFO
+request_id_header: X-Request-ID
+
+embedding_provider: local
+vector_store_provider: local
+llm_provider: none
+
+enable_paid_providers: false
+enable_openai: false
+enable_pinecone: false
