@@ -1,0 +1,2 @@
+{"source_record_id":"evt_sample_001","event_timestamp":"2026-06-17T08:30:00+00:00","user_id":"user_001","event_type":"product_view","product_id":"sku_001","text":"User user_001 viewed product sku_001 in the Project 1 streaming event sample."}
+{"source_record_id":"evt_sample_002","event_timestamp":"2026-06-17T08:31:00+00:00","user_id":"user_002","event_type":"add_to_cart","product_id":"sku_009","text":"User user_002 added product sku_009 to cart in the Project 1 streaming event sample."}
