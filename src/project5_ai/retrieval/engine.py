@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from time import perf_counter
+from typing import Any
 
 from project5_ai.embeddings.base import EmbeddingProvider
 from project5_ai.embeddings.models import EmbeddingRequest
@@ -32,6 +33,31 @@ def current_utc_timestamp() -> datetime:
 def elapsed_ms(started_at: float) -> float:
     """Return elapsed monotonic time in milliseconds."""
     return round((perf_counter() - started_at) * 1000.0, 6)
+
+
+def build_vector_store_filter(request: RetrievalRequest) -> VectorStoreFilter:
+    """Build the effective vector-store filter for a retrieval request."""
+    generic_filter = VectorStoreFilter.from_mapping(request.filters)
+
+    if request.metadata_filters is None:
+        return generic_filter
+
+    typed_filter = request.metadata_filters.to_vector_store_filter()
+    return VectorStoreFilter(
+        conditions=(*generic_filter.conditions, *typed_filter.conditions),
+    )
+
+
+def build_trace_filters(request: RetrievalRequest) -> dict[str, Any]:
+    """Build JSON-serializable filter details for traces and logs."""
+    trace_filters: dict[str, Any] = dict(request.filters)
+
+    if request.metadata_filters is not None:
+        typed_filters = request.metadata_filters.to_trace_mapping()
+        if typed_filters:
+            trace_filters["metadata_filters"] = typed_filters
+
+    return trace_filters
 
 
 class RetrievalEngine:
@@ -61,6 +87,9 @@ class RetrievalEngine:
         started_at = current_utc_timestamp()
         total_start = perf_counter()
 
+        trace_filters = build_trace_filters(request)
+        vector_filter = build_vector_store_filter(request)
+
         embedding_start = perf_counter()
         query_embedding = self._embedding_provider.embed(
             EmbeddingRequest(
@@ -69,7 +98,7 @@ class RetrievalEngine:
                 metadata={
                     "retrieval_trace_id": request.trace_id,
                     "retrieval_query": request.query,
-                    "retrieval_filters": dict(request.filters),
+                    "retrieval_filters": trace_filters,
                 },
             )
         )
@@ -80,7 +109,7 @@ class RetrievalEngine:
             VectorSearchRequest(
                 query_vector=query_embedding.vector,
                 top_k=request.top_k,
-                filters=VectorStoreFilter.from_mapping(request.filters),
+                filters=vector_filter,
                 include_vectors=request.include_vectors,
             )
         )
@@ -116,7 +145,7 @@ class RetrievalEngine:
             vector_backend=self._vector_store.backend_name,
             collection_name=self._vector_store.collection_name,
             top_k_requested=request.top_k,
-            filters=dict(request.filters),
+            filters=trace_filters,
             min_score=request.min_score,
             started_at=started_at,
             completed_at=completed_at,

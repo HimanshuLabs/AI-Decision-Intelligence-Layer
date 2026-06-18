@@ -266,3 +266,133 @@ will work without changing the answer layer contract.
 
 That is the point of this checkpoint: it creates a reusable evidence layer, not
 a chatbot shortcut.
+
+## Metadata filtering
+
+Metadata filtering is now part of the retrieval layer. It constrains semantic
+search before answer formatting or future LLM generation. This keeps retrieval
+grounded by source, domain, event time, schema version, and governance metadata
+instead of relying on nearest-neighbor similarity alone.
+
+Vector similarity can retrieve semantically related but operationally wrong
+context. A query about Project 4 anomaly output should not drift into Project 1
+event features or Project 2/3 marketing marts unless the caller explicitly
+allows that. Filters turn retrieval from a foggy lantern into bounded evidence
+search.
+
+### Implemented filter fields
+
+| Filter | Metadata field | Purpose |
+| --- | --- | --- |
+| source_project | source_project | Restrict retrieval to Project 1, Project 2/3, or Project 4 evidence. |
+| source_system | source_system | Restrict retrieval to a concrete source system such as local_file or a future database/service adapter. |
+| source_table | source_entity | Restrict retrieval to a source table/entity. The CLI uses source_table; stored metadata uses source_entity. |
+| domain_tag | domain_tag | Restrict retrieval to one or more business or technical domains. |
+| event_timestamp_start | event_timestamp | Inclusive lower bound for event-time filtering. |
+| event_timestamp_end | event_timestamp | Inclusive upper bound for event-time filtering. |
+| schema_version | schema_version | Restrict retrieval to a specific source or feature schema version. |
+| security_classification | security_classification | Local-first governance placeholder for future authorization controls. |
+
+Supported security classification placeholders:
+
+- public
+- internal
+- confidential
+- restricted
+
+The security classification field is currently a metadata constraint only. It is
+not yet a role-aware authorization system. API-level access control is planned
+for a later checkpoint.
+
+### Retrieval-layer behavior
+
+RetrievalMetadataFilters is the typed filter contract. It validates filter input
+and converts it into vector-store filter conditions.
+
+The retrieval engine now supports both generic equality filters and typed
+metadata filters.
+
+Generic equality filter example:
+
+    RetrievalRequest(
+        query="show Project 1 streaming events",
+        filters={"source_project": "project1"},
+    )
+
+Typed metadata filter example:
+
+    RetrievalRequest(
+        query="show Project 4 anomaly alerts",
+        metadata_filters=RetrievalMetadataFilters(
+            source_project="project4",
+            source_entity="anomaly_predictions",
+            domain_tags=("ml_anomalies",),
+            event_timestamp_start=...,
+            event_timestamp_end=...,
+            schema_version="feature_schema_v001",
+            security_classification="internal",
+        ),
+    )
+
+Generic filters are converted into equality conditions. Typed metadata filters
+can produce equality, membership, and timestamp range conditions.
+
+### Local vector-store enforcement
+
+The local NumPy vector store enforces the operators needed by this checkpoint:
+
+- EQ
+- IN
+- GTE
+- LTE
+
+This means Project 5 can run metadata-filtered retrieval locally without
+Pinecone, Chroma, Milvus, OpenAI, hosted LLMs, or paid APIs.
+
+### CLI usage
+
+The local search CLI supports both generic filters and typed metadata flags.
+
+Generic equality filter example:
+
+    python scripts/search_vector_index.py \
+      --index-dir data/generated/vector_index \
+      --query "anomaly alerts" \
+      --top-k 5 \
+      --filter source_project=project1
+
+Typed metadata filter example:
+
+    python scripts/search_vector_index.py \
+      --index-dir data/generated/vector_index \
+      --query "anomaly alerts" \
+      --top-k 5 \
+      --source-project project1 \
+      --source-system local_file \
+      --source-table events_sample \
+      --domain-tag streaming_events \
+      --event-timestamp-start 2026-06-17T08:00:00+00:00 \
+      --event-timestamp-end 2026-06-17T09:00:00+00:00 \
+      --schema-version source_schema_v001 \
+      --security-classification internal
+
+### Implemented versus planned
+
+Implemented:
+
+- typed metadata filter model
+- retrieval engine integration
+- local NumPy backend enforcement for metadata filters
+- typed metadata flags in the local search CLI
+- validation tests for filter construction
+- retrieval integration tests
+- local vector-store filter tests
+- CLI typed-filter smoke tests
+
+Planned:
+
+- API-level metadata filter request schema
+- persisted retrieval query logs with filter details
+- metrics for filtered retrieval count, empty filtered retrieval count, and low-score filtered results
+- role-aware authorization using security_classification
+- richer Project 2/3 and Project 4 sample artifacts for stronger filter demos

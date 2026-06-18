@@ -13,6 +13,7 @@ from project5_ai.embeddings.deterministic import (
     deterministic_text_embedding,
 )
 from project5_ai.retrieval.engine import RetrievalEngine
+from project5_ai.retrieval.filters import RetrievalMetadataFilters
 from project5_ai.retrieval.models import (
     RetrievalRequest,
     RetrievalResponse,
@@ -110,6 +111,7 @@ def test_retrieval_request_serializes_filters_and_trace_defaults() -> None:
     assert payload["query"] == "show Project 1 streaming events"
     assert payload["top_k"] == 5
     assert payload["filters"] == {"source_project": "project1"}
+    assert payload["metadata_filters"] == {}
     assert payload["min_score"] == 0.2
     assert payload["include_vectors"] is False
     assert payload["trace_id"] == "retrieval_trace_001"
@@ -130,6 +132,45 @@ def test_retrieval_request_rejects_empty_query() -> None:
 def test_retrieval_request_rejects_non_finite_min_score() -> None:
     with pytest.raises(RetrievalValidationError, match="min_score must be finite"):
         build_request(min_score=nan)
+
+
+def test_retrieval_request_serializes_typed_metadata_filters() -> None:
+    metadata_filters = RetrievalMetadataFilters(
+        source_project="project4",
+        source_system="project4_ml",
+        source_entity="anomaly_predictions",
+        domain_tags=("ml_anomalies",),
+        event_timestamp_start=datetime(2026, 6, 1, tzinfo=UTC),
+        event_timestamp_end=datetime(2026, 6, 18, tzinfo=UTC),
+        schema_version="feature_schema_v001",
+        security_classification="internal",
+    )
+    request = build_request(
+        filters={},
+        metadata_filters=metadata_filters,
+    )
+
+    payload = request.to_dict()
+
+    assert payload["filters"] == {}
+    assert payload["metadata_filters"] == {
+        "source_project": "project4",
+        "source_system": "project4_ml",
+        "source_entity": "anomaly_predictions",
+        "domain_tags": ["ml_anomalies"],
+        "event_timestamp_start": "2026-06-01T00:00:00+00:00",
+        "event_timestamp_end": "2026-06-18T00:00:00+00:00",
+        "schema_version": "feature_schema_v001",
+        "security_classification": "internal",
+    }
+
+
+def test_retrieval_request_rejects_invalid_metadata_filter_type() -> None:
+    with pytest.raises(
+        RetrievalValidationError,
+        match="metadata_filters must be a RetrievalMetadataFilters instance",
+    ):
+        build_request(metadata_filters={"source_project": "project1"})
 
 
 def test_retrieved_chunk_preserves_score_text_metadata_and_citation() -> None:
@@ -174,6 +215,7 @@ def test_retrieval_trace_tracks_latency_and_serializes() -> None:
     assert payload["collection_name"] == "project5_local"
     assert payload["top_k_requested"] == 5
     assert payload["filters"] == {"source_project": "project1"}
+    assert payload["metadata_filters"] == {}
     assert payload["min_score"] == 0.2
     assert payload["embedding_latency_ms"] == 4.5
     assert payload["vector_search_latency_ms"] == 7.0
@@ -373,6 +415,35 @@ def test_retrieval_engine_returns_empty_response_when_filters_match_nothing() ->
     assert response.chunks == ()
     assert response.citations == ()
     assert response.trace.vector_backend == "local_numpy"
+
+
+def test_retrieval_engine_applies_typed_metadata_filters() -> None:
+    engine = build_engine()
+    request = RetrievalRequest(
+        query="Project 4 anomaly prediction drift report",
+        top_k=5,
+        filters={},
+        metadata_filters=RetrievalMetadataFilters(
+            source_project="project4",
+            source_entity="anomaly_predictions",
+        ),
+        trace_id="retrieval_engine_trace_005",
+        requested_at=datetime(2026, 6, 18, 8, 34, tzinfo=UTC),
+    )
+
+    response = engine.retrieve(request)
+
+    assert response.status is RetrievalStatus.SUCCESS
+    assert response.result_count == 1
+    assert response.chunks[0].document_id == "chunk_project4_unrelated"
+    assert response.chunks[0].metadata["source_project"] == "project4"
+    assert response.chunks[0].metadata["source_entity"] == "anomaly_predictions"
+    assert response.trace.filters == {
+        "metadata_filters": {
+            "source_project": "project4",
+            "source_entity": "anomaly_predictions",
+        }
+    }
 
 
 def test_retrieval_engine_skips_results_without_text() -> None:

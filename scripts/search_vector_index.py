@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,7 @@ if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
 from project5_ai.embeddings import deterministic_text_embedding  # noqa: E402
+from project5_ai.retrieval.filters import RetrievalMetadataFilters  # noqa: E402
 from project5_ai.vector_store import (  # noqa: E402
     LocalNumpyVectorStore,
     VectorDocument,
@@ -61,6 +63,40 @@ def parse_args() -> argparse.Namespace:
         action="append",
         default=[],
         help="Metadata equality filter in field=value syntax. Can be repeated.",
+    )
+    parser.add_argument(
+        "--source-project",
+        help="Restrict search to one source project, such as project1 or project4.",
+    )
+    parser.add_argument(
+        "--source-system",
+        help="Restrict search to one source system, such as local_file.",
+    )
+    parser.add_argument(
+        "--source-table",
+        help="Restrict search to one source table/entity metadata value.",
+    )
+    parser.add_argument(
+        "--domain-tag",
+        action="append",
+        default=[],
+        help="Restrict search to one or more domain tags. Can be repeated.",
+    )
+    parser.add_argument(
+        "--event-timestamp-start",
+        help="Inclusive ISO-8601 event timestamp lower bound with timezone.",
+    )
+    parser.add_argument(
+        "--event-timestamp-end",
+        help="Inclusive ISO-8601 event timestamp upper bound with timezone.",
+    )
+    parser.add_argument(
+        "--schema-version",
+        help="Restrict search to one schema version.",
+    )
+    parser.add_argument(
+        "--security-classification",
+        help="Restrict search by security classification placeholder.",
     )
     return parser.parse_args()
 
@@ -118,6 +154,55 @@ def parse_filter_mapping(filters: list[str]) -> dict[str, str]:
         parsed[field_name] = value
 
     return parsed
+
+
+def parse_timezone_aware_datetime(
+    value: str | None,
+    field_name: str,
+) -> datetime | None:
+    """Parse an optional timezone-aware ISO-8601 datetime string."""
+    if value is None:
+        return None
+
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise ValueError(f"{field_name} must be an ISO-8601 datetime.") from exc
+
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ValueError(f"{field_name} must include a timezone offset.")
+
+    return parsed
+
+
+def build_search_filter(
+    *,
+    args: argparse.Namespace,
+    filter_mapping: dict[str, str],
+) -> VectorStoreFilter:
+    """Build combined generic and typed metadata filters for vector search."""
+    generic_filter = VectorStoreFilter.from_mapping(filter_mapping)
+    typed_filters = RetrievalMetadataFilters(
+        source_project=args.source_project,
+        source_system=args.source_system,
+        source_entity=args.source_table,
+        domain_tags=tuple(args.domain_tag),
+        event_timestamp_start=parse_timezone_aware_datetime(
+            args.event_timestamp_start,
+            "event_timestamp_start",
+        ),
+        event_timestamp_end=parse_timezone_aware_datetime(
+            args.event_timestamp_end,
+            "event_timestamp_end",
+        ),
+        schema_version=args.schema_version,
+        security_classification=args.security_classification,
+    )
+    typed_filter = typed_filters.to_vector_store_filter()
+
+    return VectorStoreFilter(
+        conditions=(*generic_filter.conditions, *typed_filter.conditions),
+    )
 
 
 def build_store_from_snapshot(
@@ -227,10 +312,14 @@ def run() -> int:
         )
 
         filter_mapping = parse_filter_mapping(args.filter)
+        vector_filter = build_search_filter(
+            args=args,
+            filter_mapping=filter_mapping,
+        )
         request = VectorSearchRequest(
             query_vector=query_vector,
             top_k=args.top_k,
-            filters=VectorStoreFilter.from_mapping(filter_mapping),
+            filters=vector_filter,
         )
         results = store.search(request)
 

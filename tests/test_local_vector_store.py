@@ -376,3 +376,184 @@ def test_local_numpy_store_rejects_unsupported_search_metric() -> None:
 def test_local_numpy_store_rejects_empty_collection_name() -> None:
     with pytest.raises(ValueError, match="collection_name must not be empty"):
         LocalNumpyVectorStore(collection_name=" ")
+
+
+def build_vector_document(
+    *,
+    document_id: str,
+    vector: list[float],
+    metadata: dict[str, object],
+    text: str = "retrieval evidence text",
+) -> VectorDocument:
+    """Build a vector document for local vector-store filter tests."""
+    return VectorDocument(
+        document_id=document_id,
+        vector=vector,
+        metadata=metadata,
+        text=text,
+    )
+
+
+def test_local_numpy_vector_store_applies_domain_tag_in_filter() -> None:
+    store = LocalNumpyVectorStore(collection_name="project5_local")
+    store.upsert(
+        [
+            build_vector_document(
+                document_id="chunk_project1_streaming",
+                vector=[1.0, 0.0, 0.0],
+                metadata=build_metadata(domain_tag="streaming_events"),
+            ),
+            build_vector_document(
+                document_id="chunk_project4_anomaly",
+                vector=[0.9, 0.1, 0.0],
+                metadata=build_metadata(
+                    source_project="project4",
+                    source_entity="anomaly_predictions",
+                    source_record_id="prediction_001",
+                    domain_tag="ml_anomalies",
+                ),
+            ),
+        ]
+    )
+
+    results = store.search(
+        VectorSearchRequest(
+            query_vector=[1.0, 0.0, 0.0],
+            top_k=5,
+            filters=VectorStoreFilter(
+                conditions=(
+                    MetadataFilter(
+                        field_name="domain_tag",
+                        operator=VectorFilterOperator.IN,
+                        value=("ml_anomalies",),
+                    ),
+                )
+            ),
+        )
+    )
+
+    assert [result.document_id for result in results] == ["chunk_project4_anomaly"]
+
+
+def test_local_numpy_vector_store_applies_event_timestamp_range_filters() -> None:
+    store = LocalNumpyVectorStore(collection_name="project5_local")
+    store.upsert(
+        [
+            build_vector_document(
+                document_id="chunk_before_range",
+                vector=[1.0, 0.0, 0.0],
+                metadata=build_metadata(
+                    source_record_id="evt_before",
+                    event_timestamp="2026-06-01T00:00:00+00:00",
+                ),
+            ),
+            build_vector_document(
+                document_id="chunk_inside_range",
+                vector=[0.9, 0.1, 0.0],
+                metadata=build_metadata(
+                    source_record_id="evt_inside",
+                    event_timestamp="2026-06-17T08:30:00+00:00",
+                ),
+            ),
+            build_vector_document(
+                document_id="chunk_after_range",
+                vector=[0.8, 0.2, 0.0],
+                metadata=build_metadata(
+                    source_record_id="evt_after",
+                    event_timestamp="2026-07-01T00:00:00+00:00",
+                ),
+            ),
+        ]
+    )
+
+    results = store.search(
+        VectorSearchRequest(
+            query_vector=[1.0, 0.0, 0.0],
+            top_k=5,
+            filters=VectorStoreFilter(
+                conditions=(
+                    MetadataFilter(
+                        field_name="event_timestamp",
+                        operator=VectorFilterOperator.GTE,
+                        value="2026-06-17T00:00:00+00:00",
+                    ),
+                    MetadataFilter(
+                        field_name="event_timestamp",
+                        operator=VectorFilterOperator.LTE,
+                        value="2026-06-18T00:00:00+00:00",
+                    ),
+                )
+            ),
+        )
+    )
+
+    assert [result.document_id for result in results] == ["chunk_inside_range"]
+
+
+def test_local_numpy_vector_store_applies_security_classification_filter() -> None:
+    store = LocalNumpyVectorStore(collection_name="project5_local")
+    store.upsert(
+        [
+            build_vector_document(
+                document_id="chunk_internal",
+                vector=[1.0, 0.0, 0.0],
+                metadata=build_metadata(security_classification="internal"),
+            ),
+            build_vector_document(
+                document_id="chunk_restricted",
+                vector=[0.9, 0.1, 0.0],
+                metadata=build_metadata(security_classification="restricted"),
+            ),
+        ]
+    )
+
+    results = store.search(
+        VectorSearchRequest(
+            query_vector=[1.0, 0.0, 0.0],
+            top_k=5,
+            filters=VectorStoreFilter(
+                conditions=(
+                    MetadataFilter(
+                        field_name="security_classification",
+                        operator=VectorFilterOperator.EQ,
+                        value="restricted",
+                    ),
+                )
+            ),
+        )
+    )
+
+    assert [result.document_id for result in results] == ["chunk_restricted"]
+
+
+def test_local_numpy_vector_store_returns_empty_for_excluding_timestamp_range() -> None:
+    store = LocalNumpyVectorStore(collection_name="project5_local")
+    store.upsert(
+        [
+            build_vector_document(
+                document_id="chunk_project1_streaming",
+                vector=[1.0, 0.0, 0.0],
+                metadata=build_metadata(
+                    event_timestamp="2026-06-17T08:30:00+00:00",
+                ),
+            ),
+        ]
+    )
+
+    results = store.search(
+        VectorSearchRequest(
+            query_vector=[1.0, 0.0, 0.0],
+            top_k=5,
+            filters=VectorStoreFilter(
+                conditions=(
+                    MetadataFilter(
+                        field_name="event_timestamp",
+                        operator=VectorFilterOperator.GTE,
+                        value="2026-06-18T00:00:00+00:00",
+                    ),
+                )
+            ),
+        )
+    )
+
+    assert results == []

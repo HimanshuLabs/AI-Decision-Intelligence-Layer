@@ -14,6 +14,7 @@ from enum import StrEnum
 from typing import Any
 from uuid import uuid4
 
+from project5_ai.retrieval.filters import RetrievalMetadataFilters
 from project5_ai.vector_store.models import REQUIRED_VECTOR_METADATA_FIELDS
 
 
@@ -113,6 +114,7 @@ class RetrievalRequest:
     query: str
     top_k: int = 5
     filters: Mapping[str, Any] = field(default_factory=dict)
+    metadata_filters: RetrievalMetadataFilters | None = None
     min_score: float | None = None
     include_vectors: bool = False
     trace_id: str = field(default_factory=new_trace_id)
@@ -122,6 +124,13 @@ class RetrievalRequest:
         object.__setattr__(self, "query", _require_non_empty(self.query, "query"))
         object.__setattr__(self, "top_k", _require_positive_int(self.top_k, "top_k"))
         object.__setattr__(self, "filters", _normalize_mapping(self.filters, "filters"))
+        if self.metadata_filters is not None and not isinstance(
+            self.metadata_filters,
+            RetrievalMetadataFilters,
+        ):
+            raise RetrievalValidationError(
+                "metadata_filters must be a RetrievalMetadataFilters instance."
+            )
         object.__setattr__(
             self,
             "trace_id",
@@ -146,6 +155,11 @@ class RetrievalRequest:
             "query": self.query,
             "top_k": self.top_k,
             "filters": dict(self.filters),
+            "metadata_filters": (
+                self.metadata_filters.to_trace_mapping()
+                if self.metadata_filters is not None
+                else {}
+            ),
             "min_score": self.min_score,
             "include_vectors": self.include_vectors,
             "trace_id": self.trace_id,
@@ -303,6 +317,7 @@ class RetrievalTrace:
     collection_name: str
     top_k_requested: int
     filters: Mapping[str, Any] = field(default_factory=dict)
+    metadata_filters: RetrievalMetadataFilters | None = None
     min_score: float | None = None
     started_at: datetime = field(default_factory=current_utc_timestamp)
     completed_at: datetime | None = None
@@ -411,6 +426,11 @@ class RetrievalTrace:
             "collection_name": self.collection_name,
             "top_k_requested": self.top_k_requested,
             "filters": dict(self.filters),
+            "metadata_filters": (
+                self.metadata_filters.to_trace_mapping()
+                if self.metadata_filters is not None
+                else {}
+            ),
             "min_score": self.min_score,
             "started_at": self.started_at.isoformat(),
             "completed_at": (

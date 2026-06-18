@@ -289,3 +289,133 @@ def test_search_vector_index_script_rejects_bad_filter_syntax(tmp_path: Path) ->
 
     assert result.returncode != 0
     assert "filter must use field=value syntax" in result.stderr
+
+
+def test_search_vector_index_supports_typed_metadata_filter_flags(tmp_path) -> None:
+    import json
+    import subprocess
+    import sys
+
+    import numpy as np
+
+    index_dir = tmp_path / "vector_index"
+    index_dir.mkdir()
+
+    np.save(
+        index_dir / "vectors.npy",
+        np.array(
+            [
+                [1.0, 0.0, 0.0],
+                [0.9, 0.1, 0.0],
+            ],
+            dtype=float,
+        ),
+    )
+
+    manifest = {
+        "collection_name": "project5_local",
+        "dimension": 3,
+        "embedding_model_version": "local-v001",
+        "files": {
+            "vectors": "vectors.npy",
+            "documents": "documents.jsonl",
+        },
+    }
+    (index_dir / "manifest.json").write_text(
+        json.dumps(manifest),
+        encoding="utf-8",
+    )
+
+    project4_metadata = {
+        "source_project": "project4",
+        "source_system": "project4_ml",
+        "source_entity": "anomaly_predictions",
+        "source_record_id": "prediction_001",
+        "event_timestamp": "2026-06-17T08:30:00+00:00",
+        "ingestion_timestamp": "2026-06-17T12:30:00+00:00",
+        "schema_version": "feature_schema_v001",
+        "source_document_hash": "a" * 64,
+        "chunk_hash": "b" * 64,
+        "embedding_model": "deterministic-hash-embedding",
+        "embedding_model_version": "local-v001",
+        "domain_tag": "ml_anomalies",
+        "security_classification": "internal",
+    }
+    project1_metadata = {
+        "source_project": "project1",
+        "source_system": "local_file",
+        "source_entity": "events_sample",
+        "source_record_id": "evt_sample_001",
+        "event_timestamp": "2026-06-17T08:30:00+00:00",
+        "ingestion_timestamp": "2026-06-17T12:30:00+00:00",
+        "schema_version": "source_schema_v001",
+        "source_document_hash": "c" * 64,
+        "chunk_hash": "d" * 64,
+        "embedding_model": "deterministic-hash-embedding",
+        "embedding_model_version": "local-v001",
+        "domain_tag": "streaming_events",
+        "security_classification": "internal",
+    }
+    documents = [
+        {
+            "document_id": "chunk_project4_anomaly",
+            "text": "Project 4 anomaly prediction evidence.",
+            "metadata": project4_metadata,
+        },
+        {
+            "document_id": "chunk_project1_event",
+            "text": "Project 1 streaming event evidence.",
+            "metadata": project1_metadata,
+        },
+    ]
+
+    with (index_dir / "documents.jsonl").open("w", encoding="utf-8") as file:
+        for document in documents:
+            file.write(json.dumps(document, sort_keys=True) + "\n")
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "scripts/search_vector_index.py",
+            "--index-dir",
+            str(index_dir),
+            "--query",
+            "anomaly alerts",
+            "--top-k",
+            "5",
+            "--source-project",
+            "project4",
+            "--source-system",
+            "project4_ml",
+            "--source-table",
+            "anomaly_predictions",
+            "--domain-tag",
+            "ml_anomalies",
+            "--event-timestamp-start",
+            "2026-06-01T00:00:00+00:00",
+            "--event-timestamp-end",
+            "2026-06-30T00:00:00+00:00",
+            "--schema-version",
+            "feature_schema_v001",
+            "--security-classification",
+            "internal",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "results=1" in result.stdout
+
+    records = [
+        json.loads(line)
+        for line in result.stdout.splitlines()
+        if line.startswith("{")
+    ]
+
+    assert [record["document_id"] for record in records] == [
+        "chunk_project4_anomaly"
+    ]
+    assert records[0]["metadata"]["source_project"] == "project4"
+    assert records[0]["metadata"]["source_entity"] == "anomaly_predictions"
