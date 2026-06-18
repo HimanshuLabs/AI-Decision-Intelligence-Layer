@@ -148,7 +148,9 @@ def main() -> int:
         for chunk_record in read_jsonl(args.input):
             request = build_embedding_request(chunk_record, provider=provider)
             result = provider.embed(request)
-            yield result.to_dict()
+            payload = result.to_dict()
+            payload["text"] = request.text
+            yield payload
 
     count = write_jsonl(args.output, embedded_records())
 
