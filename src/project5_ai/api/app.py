@@ -10,11 +10,14 @@ from typing import Annotated, Any
 from fastapi import Depends, FastAPI, HTTPException
 
 from project5_ai.api.dependencies import ApiRequestContext, get_request_context
+from project5_ai.api.retrieve_service import retrieve_documents_with_local_index
 from project5_ai.api.schemas import (
     DocumentSearchRequest,
     DocumentSearchResponse,
     HealthResponse,
     IndexStatusResponse,
+    RetrieveRequest,
+    RetrieveResponse,
 )
 from project5_ai.api.search_service import (
     DocumentSearchServiceError,
@@ -29,6 +32,10 @@ DEFAULT_INDEX_PATH = Path("data/generated/vector_index")
 DocumentSearchHandler = Callable[
     [DocumentSearchRequest, ApiRequestContext],
     DocumentSearchResponse,
+]
+RetrieveHandler = Callable[
+    [RetrieveRequest, ApiRequestContext],
+    RetrieveResponse,
 ]
 
 
@@ -106,14 +113,32 @@ def build_local_document_search_handler(index_path: Path) -> DocumentSearchHandl
     return handler
 
 
+def build_local_retrieve_handler(index_path: Path) -> RetrieveHandler:
+    """Build the default local retrieve handler."""
+
+    def handler(
+        request: RetrieveRequest,
+        context: ApiRequestContext,
+    ) -> RetrieveResponse:
+        return retrieve_documents_with_local_index(
+            request=request,
+            context=context,
+            index_path=index_path,
+        )
+
+    return handler
+
+
 def create_app(
     index_path: Path = DEFAULT_INDEX_PATH,
     document_search_handler: DocumentSearchHandler | None = None,
+    retrieve_handler: RetrieveHandler | None = None,
 ) -> FastAPI:
     """Create the Project 5 retrieval API application."""
     active_document_search_handler = (
         document_search_handler or build_local_document_search_handler(index_path)
     )
+    active_retrieve_handler = retrieve_handler or build_local_retrieve_handler(index_path)
 
     app = FastAPI(
         title="Project 5 Retrieval API",
@@ -142,6 +167,25 @@ def create_app(
         """Return document search results from the local retrieval index."""
         try:
             return active_document_search_handler(request=request, context=context)
+        except DocumentSearchServiceError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "code": "RETRIEVAL_FAILED",
+                    "message": str(exc),
+                    "request_id": context.request_id,
+                    "trace_id": context.trace_id,
+                },
+            ) from exc
+
+    @app.post("/retrieve", response_model=RetrieveResponse)
+    def retrieve(
+        request: RetrieveRequest,
+        context: Annotated[ApiRequestContext, Depends(get_request_context)],
+    ) -> RetrieveResponse:
+        """Return retrieval evidence without answer generation or LLM calls."""
+        try:
+            return active_retrieve_handler(request=request, context=context)
         except DocumentSearchServiceError as exc:
             raise HTTPException(
                 status_code=503,
