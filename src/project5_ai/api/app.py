@@ -2,14 +2,79 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+from typing import Any
+
 from fastapi import FastAPI
 
-from project5_ai.api.schemas import HealthResponse
+from project5_ai.api.schemas import HealthResponse, IndexStatusResponse
 
 API_VERSION = "0.1.0"
+DEFAULT_INDEX_NAME = "project5_local"
+DEFAULT_INDEX_BACKEND = "numpy_local"
+DEFAULT_INDEX_PATH = Path("data/generated/vector_index")
 
 
-def create_app() -> FastAPI:
+def _read_first_jsonl_record(path: Path) -> dict[str, Any] | None:
+    """Read the first non-empty JSONL record from a file."""
+    if not path.exists():
+        return None
+
+    with path.open("r", encoding="utf-8") as file:
+        for line in file:
+            normalized = line.strip()
+            if normalized:
+                payload = json.loads(normalized)
+                if isinstance(payload, dict):
+                    return payload
+
+    return None
+
+
+def _count_jsonl_records(path: Path) -> int:
+    """Count non-empty JSONL records."""
+    if not path.exists():
+        return 0
+
+    with path.open("r", encoding="utf-8") as file:
+        return sum(1 for line in file if line.strip())
+
+
+def build_index_status(
+    *,
+    index_path: Path = DEFAULT_INDEX_PATH,
+    index_name: str = DEFAULT_INDEX_NAME,
+    backend: str = DEFAULT_INDEX_BACKEND,
+) -> IndexStatusResponse:
+    """Build local vector index status from index artifacts."""
+    documents_path = index_path / "documents.jsonl"
+    document_count = _count_jsonl_records(documents_path)
+    first_record = _read_first_jsonl_record(documents_path) or {}
+
+    metadata = first_record.get("metadata", {})
+    if not isinstance(metadata, dict):
+        metadata = {}
+
+    embedding_model = metadata.get("embedding_model") or first_record.get("embedding_model")
+    embedding_model_version = metadata.get("embedding_model_version") or first_record.get(
+        "embedding_model_version"
+    )
+
+    return IndexStatusResponse(
+        status="ok" if document_count > 0 else "empty",
+        index_name=index_name,
+        backend=backend,
+        index_path=str(index_path),
+        document_count=document_count,
+        embedding_model=embedding_model if isinstance(embedding_model, str) else None,
+        embedding_model_version=(
+            embedding_model_version if isinstance(embedding_model_version, str) else None
+        ),
+    )
+
+
+def create_app(index_path: Path = DEFAULT_INDEX_PATH) -> FastAPI:
     """Create the Project 5 retrieval API application."""
     app = FastAPI(
         title="Project 5 Retrieval API",
@@ -24,6 +89,11 @@ def create_app() -> FastAPI:
     def health() -> HealthResponse:
         """Return API health status."""
         return HealthResponse(version=API_VERSION)
+
+    @app.get("/index/status", response_model=IndexStatusResponse)
+    def index_status() -> IndexStatusResponse:
+        """Return local vector index status."""
+        return build_index_status(index_path=index_path)
 
     return app
 
