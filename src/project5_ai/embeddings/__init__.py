@@ -1,6 +1,14 @@
 """Embedding provider contracts, models, and registry utilities."""
 
 from project5_ai.embeddings.base import EmbeddingProvider
+from project5_ai.embeddings.deterministic import (
+    DEFAULT_DETERMINISTIC_DIMENSION,
+    DETERMINISTIC_MODEL_NAME,
+    DETERMINISTIC_MODEL_VERSION,
+    DETERMINISTIC_PROVIDER_NAME,
+    DeterministicEmbeddingProvider,
+    deterministic_text_embedding,
+)
 from project5_ai.embeddings.models import (
     EmbeddingProviderError,
     EmbeddingProviderUnavailableError,
@@ -17,6 +25,12 @@ from project5_ai.embeddings.registry import (
 )
 
 __all__ = [
+    "deterministic_text_embedding",
+    "DeterministicEmbeddingProvider",
+    "DETERMINISTIC_PROVIDER_NAME",
+    "DETERMINISTIC_MODEL_VERSION",
+    "DETERMINISTIC_MODEL_NAME",
+    "DEFAULT_DETERMINISTIC_DIMENSION",
     "EmbeddingProvider",
     "EmbeddingProviderError",
     "EmbeddingProviderRegistry",
