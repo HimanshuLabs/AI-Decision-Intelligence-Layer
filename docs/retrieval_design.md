@@ -396,3 +396,70 @@ Planned:
 - metrics for filtered retrieval count, empty filtered retrieval count, and low-score filtered results
 - role-aware authorization using security_classification
 - richer Project 2/3 and Project 4 sample artifacts for stronger filter demos
+
+## Hybrid keyword + vector retrieval
+
+The local retrieval layer now supports three search modes in `scripts/search_vector_index.py`:
+
+- `vector`: dense semantic search over deterministic local embeddings.
+- `keyword`: local BM25-style sparse search over indexed chunk text.
+- `hybrid`: vector search and keyword search executed over the same local snapshot, then merged with reciprocal-rank fusion.
+
+Hybrid retrieval exists because vector search and keyword search solve different failure modes:
+
+- Vector search catches semantic similarity when the query wording differs from the indexed text.
+- Keyword search catches exact source record IDs, model versions, SKU IDs, table/entity names, and rare operational terms.
+- Hybrid fusion gives a document more weight when both retrieval channels agree.
+
+The implementation is local-first and does not require Elasticsearch, OpenSearch, Postgres full-text search, OpenAI, Pinecone, Chroma, FAISS, or an LLM.
+
+It uses the existing local vector index snapshot files:
+
+    data/generated/vector_index/vectors.npy
+    data/generated/vector_index/documents.jsonl
+    data/generated/vector_index/manifest.json
+
+The keyword index is built from the readable chunk text already preserved in `documents.jsonl`. The vector path uses the existing deterministic query embedding and local NumPy vector store.
+
+Hybrid results expose traceable scoring fields:
+
+    fused_score
+    matched_channels
+    vector_score
+    keyword_score
+    vector_rank
+    keyword_rank
+    score_details
+
+This keeps retrieval explainable. A result can be traced back to whether it came from dense vector search, sparse keyword search, or both.
+
+Example local keyword search:
+
+    python scripts/search_vector_index.py \
+      --index-dir data/generated/vector_index \
+      --query "evt_sample_001 product_view sku_001" \
+      --top-k 5 \
+      --mode keyword
+
+Example local hybrid search:
+
+    python scripts/search_vector_index.py \
+      --index-dir data/generated/vector_index \
+      --query "model version v002 anomaly rollback" \
+      --top-k 5 \
+      --mode hybrid
+
+Metadata filters work across all modes:
+
+    python scripts/search_vector_index.py \
+      --index-dir data/generated/vector_index \
+      --query "model version v002 anomaly rollback" \
+      --top-k 5 \
+      --mode hybrid \
+      --source-project project4
+
+Current local limitation: the generated sample index is intentionally tiny. If it only contains Project 1 sample chunks, a Project 4 query cannot retrieve real Project 4 evidence unless Project 4 documents have been extracted, chunked, embedded, and indexed.
+
+In that case, `--source-project project4` correctly returns zero results rather than inventing evidence.
+
+This is still retrieval-only. No answer generation and no LLM call happen in this layer.

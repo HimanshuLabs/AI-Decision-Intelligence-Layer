@@ -28,12 +28,24 @@ if str(SRC_ROOT) not in sys.path:
 
 from project5_ai.embeddings import deterministic_text_embedding  # noqa: E402
 from project5_ai.retrieval.filters import RetrievalMetadataFilters  # noqa: E402
+from project5_ai.retrieval.hybrid import (  # noqa: E402
+    HybridFusionConfig,
+    HybridSearchCandidate,
+    RetrievalChannel,
+    fuse_hybrid_results,
+)
+from project5_ai.retrieval.keyword import (  # noqa: E402
+    KeywordSearchDocument,
+    KeywordSearchRequest,
+    LocalKeywordIndex,
+)
 from project5_ai.vector_store import (  # noqa: E402
     LocalNumpyVectorStore,
     VectorDocument,
     VectorSearchRequest,
     VectorStoreFilter,
 )
+from project5_ai.vector_store.models import VectorFilterOperator  # noqa: E402
 
 
 def parse_args() -> argparse.Namespace:
@@ -57,6 +69,12 @@ def parse_args() -> argparse.Namespace:
         default=5,
         type=int,
         help="Maximum number of search results to return.",
+    )
+    parser.add_argument(
+        "--mode",
+        default="vector",
+        choices=("vector", "keyword", "hybrid"),
+        help="Search mode to use.",
     )
     parser.add_argument(
         "--filter",
@@ -205,6 +223,95 @@ def build_search_filter(
     )
 
 
+def metadata_matches_filter(
+    metadata: dict[str, Any],
+    vector_filter: VectorStoreFilter,
+) -> bool:
+    """Return whether metadata satisfies a vector-store filter."""
+    for condition in vector_filter.conditions:
+        actual_value = metadata.get(condition.field_name)
+        expected_value = condition.value
+
+        if condition.operator is VectorFilterOperator.EQ:
+            if actual_value != expected_value:
+                return False
+        elif condition.operator is VectorFilterOperator.NE:
+            if actual_value == expected_value:
+                return False
+        elif condition.operator is VectorFilterOperator.IN:
+            if actual_value not in expected_value:
+                return False
+        elif condition.operator is VectorFilterOperator.NOT_IN:
+            if actual_value in expected_value:
+                return False
+        elif condition.operator is VectorFilterOperator.GT:
+            if actual_value is None or actual_value <= expected_value:
+                return False
+        elif condition.operator is VectorFilterOperator.GTE:
+            if actual_value is None or actual_value < expected_value:
+                return False
+        elif condition.operator is VectorFilterOperator.LT:
+            if actual_value is None or actual_value >= expected_value:
+                return False
+        elif condition.operator is VectorFilterOperator.LTE:
+            if actual_value is None or actual_value > expected_value:
+                return False
+        else:
+            raise ValueError(f"unsupported filter operator: {condition.operator}")
+
+    return True
+
+
+def build_keyword_index_from_snapshot(
+    *,
+    index_dir: Path,
+    manifest: dict[str, Any],
+    vector_filter: VectorStoreFilter,
+) -> LocalKeywordIndex:
+    """Load saved vector documents into a local keyword index."""
+    files = manifest.get("files")
+    if not isinstance(files, dict):
+        raise ValueError("manifest missing files object.")
+
+    documents_file = files.get("documents")
+    if not isinstance(documents_file, str) or not documents_file.strip():
+        raise ValueError("manifest missing files.documents.")
+
+    documents_path = require_index_file(index_dir, documents_file)
+    documents = load_documents(documents_path)
+
+    keyword_documents: list[KeywordSearchDocument] = []
+    for index, document in enumerate(documents):
+        document_id = document.get("document_id")
+        metadata = document.get("metadata")
+        text = document.get("text")
+
+        if not isinstance(document_id, str):
+            raise ValueError(f"document row {index} missing document_id.")
+
+        if not isinstance(metadata, dict):
+            raise ValueError(f"document row {index} missing metadata object.")
+
+        if text is None:
+            continue
+
+        if not isinstance(text, str):
+            raise ValueError(f"document row {index} text must be a string or null.")
+
+        if not metadata_matches_filter(metadata, vector_filter):
+            continue
+
+        keyword_documents.append(
+            KeywordSearchDocument(
+                document_id=document_id,
+                text=text,
+                metadata=metadata,
+            )
+        )
+
+    return LocalKeywordIndex(keyword_documents)
+
+
 def build_store_from_snapshot(
     *,
     index_dir: Path,
@@ -280,6 +387,53 @@ def build_store_from_snapshot(
     return store
 
 
+def vector_result_to_hybrid_candidate(
+    *,
+    document_id: str,
+    score: float,
+    text: str | None,
+    metadata: dict[str, Any],
+    rank: int,
+) -> HybridSearchCandidate | None:
+    """Convert one vector search result into a hybrid fusion candidate."""
+    if text is None or not text.strip():
+        return None
+
+    return HybridSearchCandidate(
+        document_id=document_id,
+        score=score,
+        text=text,
+        metadata=metadata,
+        rank=rank,
+        channel=RetrievalChannel.VECTOR,
+    )
+
+
+def keyword_result_to_hybrid_candidate(
+    *,
+    document_id: str,
+    score: float,
+    text: str,
+    metadata: dict[str, Any],
+    rank: int,
+    matched_terms: list[str],
+    term_frequencies: dict[str, int],
+) -> HybridSearchCandidate:
+    """Convert one keyword search result into a hybrid fusion candidate."""
+    return HybridSearchCandidate(
+        document_id=document_id,
+        score=score,
+        text=text,
+        metadata=metadata,
+        rank=rank,
+        channel=RetrievalChannel.KEYWORD,
+        score_details={
+            "matched_terms": matched_terms,
+            "term_frequencies": term_frequencies,
+        },
+    )
+
+
 def score_for_output(score: float) -> float:
     """Round and clamp search scores for stable CLI output."""
     rounded = round(float(score), 12)
@@ -298,6 +452,143 @@ def run() -> int:
         index_dir = args.index_dir
         manifest_path = require_index_file(index_dir, "manifest.json")
         manifest = load_json_file(manifest_path)
+        filter_mapping = parse_filter_mapping(args.filter)
+        vector_filter = build_search_filter(
+            args=args,
+            filter_mapping=filter_mapping,
+        )
+
+        if args.mode == "hybrid":
+            store = build_store_from_snapshot(index_dir=index_dir, manifest=manifest)
+
+            dimension = manifest.get("dimension")
+            if not isinstance(dimension, int) or dimension <= 0:
+                raise ValueError("manifest dimension must be a positive integer.")
+
+            model_version = str(manifest.get("embedding_model_version") or "local-v001")
+            query_vector = deterministic_text_embedding(
+                args.query,
+                dimension=dimension,
+                model_version=model_version,
+            )
+
+            vector_results = store.search(
+                VectorSearchRequest(
+                    query_vector=query_vector,
+                    top_k=args.top_k,
+                    filters=vector_filter,
+                )
+            )
+
+            keyword_index = build_keyword_index_from_snapshot(
+                index_dir=index_dir,
+                manifest=manifest,
+                vector_filter=vector_filter,
+            )
+            keyword_results = keyword_index.search(
+                KeywordSearchRequest(query=args.query, top_k=args.top_k)
+            )
+
+            vector_candidates = []
+            for rank, result in enumerate(vector_results, start=1):
+                candidate = vector_result_to_hybrid_candidate(
+                    document_id=result.document_id,
+                    score=result.score,
+                    text=result.text,
+                    metadata=dict(result.metadata),
+                    rank=rank,
+                )
+                if candidate is not None:
+                    vector_candidates.append(candidate)
+
+            keyword_candidates = [
+                keyword_result_to_hybrid_candidate(
+                    document_id=result.document_id,
+                    score=result.score,
+                    text=result.text,
+                    metadata=dict(result.metadata),
+                    rank=result.rank,
+                    matched_terms=list(result.matched_terms),
+                    term_frequencies=dict(result.term_frequencies),
+                )
+                for result in keyword_results
+            ]
+
+            hybrid_results = fuse_hybrid_results(
+                vector_candidates=vector_candidates,
+                keyword_candidates=keyword_candidates,
+                config=HybridFusionConfig(top_k=args.top_k),
+            )
+
+            print(
+                f'query="{args.query}" '
+                f"collection={store.collection_name} "
+                f"backend=hybrid_local "
+                f"mode=hybrid "
+                f"top_k={args.top_k} "
+                f"vector_results={len(vector_results)} "
+                f"keyword_results={len(keyword_results)} "
+                f"results={len(hybrid_results)}"
+            )
+
+            for result in hybrid_results:
+                payload = {
+                    "document_id": result.document_id,
+                    "score": score_for_output(result.fused_score),
+                    "fused_score": score_for_output(result.fused_score),
+                    "text": result.text,
+                    "metadata": dict(result.metadata),
+                    "matched_channels": [
+                        channel.value for channel in result.matched_channels
+                    ],
+                    "vector_score": result.vector_score,
+                    "keyword_score": result.keyword_score,
+                    "vector_rank": result.vector_rank,
+                    "keyword_rank": result.keyword_rank,
+                    "score_details": dict(result.score_details),
+                    "search_mode": "hybrid",
+                }
+                print(json.dumps(payload, sort_keys=True))
+
+            return 0
+
+        if args.mode == "keyword":
+            collection_name = manifest.get("collection_name")
+            if not isinstance(collection_name, str) or not collection_name.strip():
+                raise ValueError("manifest missing collection_name.")
+
+            keyword_index = build_keyword_index_from_snapshot(
+                index_dir=index_dir,
+                manifest=manifest,
+                vector_filter=vector_filter,
+            )
+            keyword_results = keyword_index.search(
+                KeywordSearchRequest(query=args.query, top_k=args.top_k)
+            )
+
+            print(
+                f'query="{args.query}" '
+                f"collection={collection_name} "
+                f"backend=local_keyword "
+                f"mode=keyword "
+                f"top_k={args.top_k} "
+                f"results={len(keyword_results)}"
+            )
+
+            for result in keyword_results:
+                payload = {
+                    "document_id": result.document_id,
+                    "score": score_for_output(result.score),
+                    "text": result.text,
+                    "metadata": dict(result.metadata),
+                    "matched_terms": list(result.matched_terms),
+                    "term_frequencies": dict(result.term_frequencies),
+                    "search_mode": "keyword",
+                }
+                print(json.dumps(payload, sort_keys=True))
+
+            return 0
+
         store = build_store_from_snapshot(index_dir=index_dir, manifest=manifest)
 
         dimension = manifest.get("dimension")
@@ -311,11 +602,6 @@ def run() -> int:
             model_version=model_version,
         )
 
-        filter_mapping = parse_filter_mapping(args.filter)
-        vector_filter = build_search_filter(
-            args=args,
-            filter_mapping=filter_mapping,
-        )
         request = VectorSearchRequest(
             query_vector=query_vector,
             top_k=args.top_k,
