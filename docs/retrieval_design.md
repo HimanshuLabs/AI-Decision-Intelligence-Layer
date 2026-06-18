@@ -14,17 +14,25 @@ Implemented locally:
 - Retrieval trace IDs.
 - Embedding, vector search, and total latency tracking.
 - Empty retrieval response when no usable evidence is found.
+- FastAPI application shell.
+- `GET /health`.
+- `GET /index/status`.
+- `POST /documents/search`.
+- Local CLI-backed document search service for the API.
+- Hybrid vector and keyword search through the local search path.
+- Deterministic heuristic reranking through the local search path.
+- API debug trace for document search.
+- HTTP 503 mapping for retrieval execution failures.
 
-Not implemented in this checkpoint:
+Not implemented yet:
 
-- FastAPI retrieval endpoint.
+- `POST /retrieve` answer-oriented endpoint.
 - No-LLM answer formatter.
 - LLM prompt generation.
-- Hybrid SQL or keyword retrieval.
-- Reranking.
 - Query cache.
 - PostgreSQL persistence for retrieval logs.
 - Authentication or authorization.
+- Direct in-process API retrieval service replacing the local CLI adapter.
 
 ## Design principle
 
