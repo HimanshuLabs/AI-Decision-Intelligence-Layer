@@ -39,6 +39,11 @@ from project5_ai.retrieval.keyword import (  # noqa: E402
     KeywordSearchRequest,
     LocalKeywordIndex,
 )
+from project5_ai.retrieval.reranker import (  # noqa: E402
+    HeuristicReranker,
+    RerankCandidate,
+)
+from project5_ai.routing import classify_query  # noqa: E402
 from project5_ai.vector_store import (  # noqa: E402
     LocalNumpyVectorStore,
     VectorDocument,
@@ -75,6 +80,11 @@ def parse_args() -> argparse.Namespace:
         default="vector",
         choices=("vector", "keyword", "hybrid"),
         help="Search mode to use.",
+    )
+    parser.add_argument(
+        "--rerank",
+        action="store_true",
+        help="Apply deterministic heuristic reranking to retrieved results.",
     )
     parser.add_argument(
         "--filter",
@@ -444,6 +454,80 @@ def score_for_output(score: float) -> float:
     return rounded
 
 
+
+def infer_rerank_route(query: str) -> str:
+    """Infer the controlled route used for heuristic reranking."""
+    return classify_query(query).route.value
+
+
+def maybe_rerank_payloads(
+    *,
+    query: str,
+    payloads: list[dict[str, Any]],
+    enabled: bool,
+) -> list[dict[str, Any]]:
+    """Optionally apply heuristic reranking to printable search payloads."""
+    if not enabled:
+        return payloads
+
+    route = infer_rerank_route(query)
+    payload_by_document_id: dict[str, dict[str, Any]] = {}
+    candidates: list[RerankCandidate] = []
+
+    for original_rank, payload in enumerate(payloads, start=1):
+        document_id = payload.get("document_id")
+        text = payload.get("text")
+        metadata = payload.get("metadata")
+        score = payload.get("score")
+
+        if not isinstance(document_id, str) or not document_id.strip():
+            continue
+
+        if not isinstance(text, str) or not text.strip():
+            continue
+
+        if not isinstance(metadata, dict):
+            metadata = {}
+
+        if not isinstance(score, int | float):
+            continue
+
+        payload_by_document_id[document_id] = payload
+        candidates.append(
+            RerankCandidate(
+                document_id=document_id,
+                text=text,
+                score=float(score),
+                metadata=metadata,
+                original_rank=original_rank,
+            )
+        )
+
+    if not candidates:
+        return []
+
+    reranked_results = HeuristicReranker().rerank(
+        query=query,
+        candidates=candidates,
+        route=route,
+        top_k=len(candidates),
+    )
+
+    reranked_payloads: list[dict[str, Any]] = []
+    for result in reranked_results:
+        payload = dict(payload_by_document_id[result.candidate.document_id])
+        payload["original_score"] = score_for_output(result.original_score)
+        payload["rerank_score"] = score_for_output(result.rerank_score)
+        payload["rerank_rank"] = result.rerank_rank
+        payload["rerank_route"] = route
+        payload["rerank_explanation"] = result.explanation.to_dict()
+        payload["reranked"] = True
+        payload["score"] = score_for_output(result.rerank_score)
+        reranked_payloads.append(payload)
+
+    return reranked_payloads
+
+
 def run() -> int:
     """Run local vector index search."""
     args = parse_args()
@@ -520,19 +604,8 @@ def run() -> int:
                 config=HybridFusionConfig(top_k=args.top_k),
             )
 
-            print(
-                f'query="{args.query}" '
-                f"collection={store.collection_name} "
-                f"backend=hybrid_local "
-                f"mode=hybrid "
-                f"top_k={args.top_k} "
-                f"vector_results={len(vector_results)} "
-                f"keyword_results={len(keyword_results)} "
-                f"results={len(hybrid_results)}"
-            )
-
-            for result in hybrid_results:
-                payload = {
+            payloads = [
+                {
                     "document_id": result.document_id,
                     "score": score_for_output(result.fused_score),
                     "fused_score": score_for_output(result.fused_score),
@@ -548,6 +621,27 @@ def run() -> int:
                     "score_details": dict(result.score_details),
                     "search_mode": "hybrid",
                 }
+                for result in hybrid_results
+            ]
+            payloads = maybe_rerank_payloads(
+                query=args.query,
+                payloads=payloads,
+                enabled=args.rerank,
+            )
+
+            print(
+                f'query="{args.query}" '
+                f"collection={store.collection_name} "
+                f"backend=hybrid_local "
+                f"mode=hybrid "
+                f"top_k={args.top_k} "
+                f"rerank={str(args.rerank).lower()} "
+                f"vector_results={len(vector_results)} "
+                f"keyword_results={len(keyword_results)} "
+                f"results={len(payloads)}"
+            )
+
+            for payload in payloads:
                 print(json.dumps(payload, sort_keys=True))
 
             return 0
@@ -566,17 +660,8 @@ def run() -> int:
                 KeywordSearchRequest(query=args.query, top_k=args.top_k)
             )
 
-            print(
-                f'query="{args.query}" '
-                f"collection={collection_name} "
-                f"backend=local_keyword "
-                f"mode=keyword "
-                f"top_k={args.top_k} "
-                f"results={len(keyword_results)}"
-            )
-
-            for result in keyword_results:
-                payload = {
+            payloads = [
+                {
                     "document_id": result.document_id,
                     "score": score_for_output(result.score),
                     "text": result.text,
@@ -585,6 +670,25 @@ def run() -> int:
                     "term_frequencies": dict(result.term_frequencies),
                     "search_mode": "keyword",
                 }
+                for result in keyword_results
+            ]
+            payloads = maybe_rerank_payloads(
+                query=args.query,
+                payloads=payloads,
+                enabled=args.rerank,
+            )
+
+            print(
+                f'query="{args.query}" '
+                f"collection={collection_name} "
+                f"backend=local_keyword "
+                f"mode=keyword "
+                f"top_k={args.top_k} "
+                f"rerank={str(args.rerank).lower()} "
+                f"results={len(payloads)}"
+            )
+
+            for payload in payloads:
                 print(json.dumps(payload, sort_keys=True))
 
             return 0
@@ -609,21 +713,32 @@ def run() -> int:
         )
         results = store.search(request)
 
+        payloads = [
+            {
+                "document_id": result.document_id,
+                "score": score_for_output(result.score),
+                "text": result.text,
+                "metadata": dict(result.metadata),
+                "search_mode": "vector",
+            }
+            for result in results
+        ]
+        payloads = maybe_rerank_payloads(
+            query=args.query,
+            payloads=payloads,
+            enabled=args.rerank,
+        )
+
         print(
             f'query="{args.query}" '
             f"collection={store.collection_name} "
             f"backend={store.backend_name} "
             f"top_k={args.top_k} "
-            f"results={len(results)}"
+            f"rerank={str(args.rerank).lower()} "
+            f"results={len(payloads)}"
         )
 
-        for result in results:
-            payload = {
-                "document_id": result.document_id,
-                "score": score_for_output(result.score),
-                "text": result.text,
-                "metadata": dict(result.metadata),
-            }
+        for payload in payloads:
             print(json.dumps(payload, sort_keys=True))
 
         return 0

@@ -491,3 +491,29 @@ Current non-implemented boundaries:
 - No LLM is involved in routing.
 
 This keeps the platform aligned with the retrieval-first architecture: route selection happens before retrieval or structured execution, and future answer generation must still use retrieved or tool-returned evidence only.
+### Heuristic reranking
+
+Project 5 supports deterministic local reranking after vector, keyword, or hybrid retrieval. Reranking is a post-retrieval step only: it does not replace metadata filtering, hybrid fusion, source lineage, or the rule-based query router.
+
+The local reranker scores each retrieved candidate using these components:
+
+- original retrieval similarity or fused retrieval score
+- keyword overlap between the user query and candidate text
+- metadata freshness from event or ingestion timestamps
+- controlled route alignment from the query router
+- source-project priority
+
+The CLI exposes this path with the `--rerank` flag:
+
+    python scripts/search_vector_index.py \
+      --index-dir data/generated/vector_index \
+      --query "revenue anomaly caused by campaign change" \
+      --top-k 5 \
+      --mode hybrid \
+      --rerank
+
+When reranking is enabled, each JSON result includes the original retrieval score, rerank score, rerank rank, inferred route, and an explanation object. The explanation records the similarity, keyword-overlap, freshness, route-match, source-priority, matched-keyword, and weight components used to produce the final score.
+
+Route matching intentionally uses only route-relevant metadata fields such as source project, source entity, source record ID, domain tag, pipeline run ID, and security classification. Generic embedding metadata is ignored for route matching so that fields like `embedding_model` do not accidentally make every chunk appear related to model or anomaly queries.
+
+Cross-encoder reranking is still optional and not implemented. If added later, it should sit behind a provider abstraction, remain disabled for local tests, and preserve the same explanation and lineage contract.
