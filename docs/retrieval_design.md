@@ -463,3 +463,31 @@ Current local limitation: the generated sample index is intentionally tiny. If i
 In that case, `--source-project project4` correctly returns zero results rather than inventing evidence.
 
 This is still retrieval-only. No answer generation and no LLM call happen in this layer.
+
+## Query Router and Controlled Tool Boundaries
+
+Project 5 uses a deterministic query router to select one approved decision-intelligence path before any execution layer runs. This is deliberately not an open-ended agent. The router can select only these controlled routes:
+
+- `sql_query` for structured warehouse-style analytics questions.
+- `vector_search` for semantic retrieval fallback.
+- `anomaly_search` for Project 4 anomaly/model-output questions.
+- `metric_summary` for observability, latency, freshness, and platform metric questions.
+
+The router returns a `QueryRouteDecision` containing the original query, selected route, selected tool name, confidence, reason, filters, and a route trace. The trace records every evaluated rule and whether it matched, so a future audit log can replay why a query was sent to a given path.
+
+Current local implementation:
+
+- `project5_ai.routing.models` defines the route contract.
+- `project5_ai.routing.router.classify_query()` performs deterministic rule-based classification.
+- `project5_ai.tools.*` defines safe tool boundaries for SQL, vector search, anomaly search, and metric summaries.
+- Tool stubs currently return `not_executed` payloads with route traces and backend requirements.
+
+Current non-implemented boundaries:
+
+- SQL execution is not implemented yet.
+- Vector retrieval execution through the router is not implemented yet.
+- Project 4 anomaly lookup is not implemented yet.
+- Metrics backend lookup is not implemented yet.
+- No LLM is involved in routing.
+
+This keeps the platform aligned with the retrieval-first architecture: route selection happens before retrieval or structured execution, and future answer generation must still use retrieved or tool-returned evidence only.
