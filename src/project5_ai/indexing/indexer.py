@@ -1,0 +1,371 @@
+"""Incremental indexing change detection.
+
+This module decides whether embedding records should be skipped or upserted.
+It does not mutate a vector store or write index files.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
+from typing import Any
+
+from project5_ai.indexing.watermarks import IndexedDocumentState, WatermarkState
+
+
+class IndexAction(StrEnum):
+    """Supported incremental indexing actions."""
+
+    UPSERT = "upsert"
+    SKIP = "skip"
+
+
+class IndexDecisionReason(StrEnum):
+    """Reason an embedding record was selected or skipped."""
+
+    NEW_DOCUMENT = "new_document"
+    UNCHANGED = "unchanged"
+    CONTENT_CHANGED = "content_changed"
+    SOURCE_HASH_CHANGED = "source_hash_changed"
+    EMBEDDING_VERSION_CHANGED = "embedding_version_changed"
+    INDEX_VERSION_CHANGED = "index_version_changed"
+
+
+def _require_non_empty(value: str, field_name: str) -> str:
+    normalized = value.strip()
+    if not normalized:
+        raise ValueError(f"{field_name} must not be empty.")
+    return normalized
+
+
+def _require_mapping(value: Any, field_name: str) -> Mapping[str, Any]:
+    if not isinstance(value, dict):
+        raise ValueError(f"{field_name} must be an object.")
+    return value
+
+
+def _require_record_string(record: Mapping[str, Any], field_name: str) -> str:
+    value = record.get(field_name)
+    if not isinstance(value, str):
+        raise ValueError(f"embedding record missing required string field: {field_name}.")
+    return _require_non_empty(value, field_name)
+
+
+def _require_metadata_string(metadata: Mapping[str, Any], field_name: str) -> str:
+    value = metadata.get(field_name)
+    if not isinstance(value, str):
+        raise ValueError(f"embedding metadata missing required string field: {field_name}.")
+    return _require_non_empty(value, f"metadata.{field_name}")
+
+
+def _parse_datetime(value: str, field_name: str) -> datetime:
+    parsed = datetime.fromisoformat(_require_non_empty(value, field_name))
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ValueError(f"{field_name} must be timezone-aware.")
+    return parsed
+
+
+def _parse_optional_datetime(value: Any, field_name: str) -> datetime | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError(f"{field_name} must be an ISO datetime string when provided.")
+    return _parse_datetime(value, field_name)
+
+
+@dataclass(frozen=True, slots=True)
+class EmbeddingIndexRecord:
+    """Normalized embedding artifact record for incremental index planning."""
+
+    document_id: str
+    content_hash: str
+    chunk_hash: str
+    source_document_hash: str
+    source_project: str
+    source_system: str
+    source_entity: str
+    source_record_id: str
+    embedding_model: str
+    embedding_model_version: str
+    ingestion_timestamp: datetime
+    event_timestamp: datetime | None = None
+    text: str | None = None
+    metadata: Mapping[str, Any] | None = None
+
+    @classmethod
+    def from_embedding_record(
+        cls,
+        record: Mapping[str, Any],
+    ) -> EmbeddingIndexRecord:
+        """Build an incremental index record from one embedding JSON object."""
+        metadata = _require_mapping(record.get("metadata"), "metadata")
+
+        text = record.get("text")
+        if text is not None and not isinstance(text, str):
+            raise ValueError("embedding record text must be a string when provided.")
+
+        return cls(
+            document_id=_require_record_string(record, "input_id"),
+            content_hash=_require_record_string(record, "text_hash"),
+            chunk_hash=_require_metadata_string(metadata, "chunk_hash"),
+            source_document_hash=_require_metadata_string(
+                metadata,
+                "source_document_hash",
+            ),
+            source_project=_require_metadata_string(metadata, "source_project"),
+            source_system=_require_metadata_string(metadata, "source_system"),
+            source_entity=_require_metadata_string(metadata, "source_entity"),
+            source_record_id=_require_metadata_string(metadata, "source_record_id"),
+            embedding_model=_require_metadata_string(metadata, "embedding_model"),
+            embedding_model_version=_require_metadata_string(
+                metadata,
+                "embedding_model_version",
+            ),
+            event_timestamp=_parse_optional_datetime(
+                metadata.get("event_timestamp"),
+                "event_timestamp",
+            ),
+            ingestion_timestamp=_parse_datetime(
+                _require_metadata_string(metadata, "ingestion_timestamp"),
+                "ingestion_timestamp",
+            ),
+            text=text,
+            metadata=dict(metadata),
+        )
+
+    @property
+    def source_watermark_key(self) -> str:
+        """Return stable source key used for high-watermark tracking."""
+        return ".".join(
+            (
+                self.source_project,
+                self.source_system,
+                self.source_entity,
+            )
+        )
+
+    def to_indexed_state(self, *, index_version: str) -> IndexedDocumentState:
+        """Convert the embedding record into persisted indexed-document state."""
+        return IndexedDocumentState(
+            document_id=self.document_id,
+            content_hash=self.content_hash,
+            chunk_hash=self.chunk_hash,
+            source_document_hash=self.source_document_hash,
+            source_project=self.source_project,
+            source_system=self.source_system,
+            source_entity=self.source_entity,
+            source_record_id=self.source_record_id,
+            embedding_model=self.embedding_model,
+            embedding_model_version=self.embedding_model_version,
+            index_version=index_version,
+            event_timestamp=self.event_timestamp,
+            ingestion_timestamp=self.ingestion_timestamp,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class IncrementalIndexDecision:
+    """Decision for one embedding record during incremental indexing."""
+
+    record: EmbeddingIndexRecord
+    action: IndexAction
+    reason: IndexDecisionReason
+    previous_state: IndexedDocumentState | None = None
+    is_late_or_reprocessed: bool = False
+
+    @property
+    def should_upsert(self) -> bool:
+        """Return whether the record should be upserted into the vector index."""
+        return self.action is IndexAction.UPSERT
+
+
+@dataclass(frozen=True, slots=True)
+class IncrementalIndexPlan:
+    """Batch-level incremental indexing plan."""
+
+    decisions: tuple[IncrementalIndexDecision, ...]
+
+    @property
+    def requested_count(self) -> int:
+        """Return total input records evaluated."""
+        return len(self.decisions)
+
+    @property
+    def upsert_count(self) -> int:
+        """Return records that require vector index upsert."""
+        return sum(1 for decision in self.decisions if decision.should_upsert)
+
+    @property
+    def skipped_count(self) -> int:
+        """Return records skipped because they are unchanged."""
+        return self.requested_count - self.upsert_count
+
+    @property
+    def late_or_reprocessed_count(self) -> int:
+        """Return records at or behind persisted source watermark."""
+        return sum(1 for decision in self.decisions if decision.is_late_or_reprocessed)
+
+    def records_to_upsert(self) -> tuple[EmbeddingIndexRecord, ...]:
+        """Return normalized records selected for upsert."""
+        return tuple(
+            decision.record
+            for decision in self.decisions
+            if decision.should_upsert
+        )
+
+
+def is_late_or_reprocessed(
+    record: EmbeddingIndexRecord,
+    state: WatermarkState,
+) -> bool:
+    """Return whether a record is at or behind its persisted source watermark."""
+    watermark_value = state.high_watermarks.get(record.source_watermark_key)
+    if watermark_value is None:
+        return False
+
+    watermark_timestamp = _parse_datetime(
+        watermark_value,
+        f"high_watermarks.{record.source_watermark_key}",
+    )
+    return record.ingestion_timestamp <= watermark_timestamp
+
+
+def decide_record_action(
+    record: EmbeddingIndexRecord,
+    state: WatermarkState,
+    *,
+    index_version: str,
+) -> IncrementalIndexDecision:
+    """Decide whether one embedding record should be skipped or upserted."""
+    previous = state.get_document(record.document_id)
+    late_or_reprocessed = is_late_or_reprocessed(record, state)
+
+    if previous is None:
+        return IncrementalIndexDecision(
+            record=record,
+            action=IndexAction.UPSERT,
+            reason=IndexDecisionReason.NEW_DOCUMENT,
+            previous_state=None,
+            is_late_or_reprocessed=late_or_reprocessed,
+        )
+
+    if previous.content_hash != record.content_hash:
+        reason = IndexDecisionReason.CONTENT_CHANGED
+    elif (
+        previous.chunk_hash != record.chunk_hash
+        or previous.source_document_hash != record.source_document_hash
+    ):
+        reason = IndexDecisionReason.SOURCE_HASH_CHANGED
+    elif (
+        previous.embedding_model != record.embedding_model
+        or previous.embedding_model_version != record.embedding_model_version
+    ):
+        reason = IndexDecisionReason.EMBEDDING_VERSION_CHANGED
+    elif previous.index_version != index_version:
+        reason = IndexDecisionReason.INDEX_VERSION_CHANGED
+    else:
+        return IncrementalIndexDecision(
+            record=record,
+            action=IndexAction.SKIP,
+            reason=IndexDecisionReason.UNCHANGED,
+            previous_state=previous,
+            is_late_or_reprocessed=late_or_reprocessed,
+        )
+
+    return IncrementalIndexDecision(
+        record=record,
+        action=IndexAction.UPSERT,
+        reason=reason,
+        previous_state=previous,
+        is_late_or_reprocessed=late_or_reprocessed,
+    )
+
+
+def plan_incremental_index(
+    records: Sequence[Mapping[str, Any]],
+    state: WatermarkState,
+    *,
+    index_version: str,
+) -> IncrementalIndexPlan:
+    """Build an incremental indexing plan from embedding JSON records."""
+    decisions = tuple(
+        decide_record_action(
+            EmbeddingIndexRecord.from_embedding_record(record),
+            state,
+            index_version=index_version,
+        )
+        for record in records
+    )
+    return IncrementalIndexPlan(decisions=decisions)
+
+
+@dataclass(frozen=True, slots=True)
+class IncrementalIndexApplyResult:
+    """Result of applying an incremental plan to watermark state."""
+
+    state: WatermarkState
+    requested_count: int
+    upserted_count: int
+    skipped_count: int
+    late_or_reprocessed_count: int
+
+    @property
+    def document_count(self) -> int:
+        """Return number of documents tracked after applying the plan."""
+        return self.state.document_count()
+
+
+def _max_iso_timestamp(existing_value: str | None, candidate: datetime) -> str:
+    """Return the greater timestamp as ISO-8601 without moving backward."""
+    if existing_value is None:
+        return candidate.isoformat()
+
+    existing = _parse_datetime(existing_value, "existing_watermark")
+    if candidate > existing:
+        return candidate.isoformat()
+
+    return existing.isoformat()
+
+
+def apply_incremental_plan(
+    state: WatermarkState,
+    plan: IncrementalIndexPlan,
+    *,
+    index_version: str,
+) -> IncrementalIndexApplyResult:
+    """Apply an incremental indexing plan to persisted watermark state.
+
+    This updates only local state. It does not upsert vectors, write index files,
+    call embedding providers, or delete old records.
+    """
+    updated_state = state
+
+    for decision in plan.decisions:
+        record = decision.record
+
+        existing_watermark = updated_state.high_watermarks.get(
+            record.source_watermark_key,
+        )
+        next_watermark = _max_iso_timestamp(
+            existing_watermark,
+            record.ingestion_timestamp,
+        )
+        updated_state = updated_state.with_high_watermark(
+            record.source_watermark_key,
+            next_watermark,
+        )
+
+        if decision.should_upsert:
+            updated_state = updated_state.with_document(
+                record.to_indexed_state(index_version=index_version),
+            )
+
+    return IncrementalIndexApplyResult(
+        state=updated_state,
+        requested_count=plan.requested_count,
+        upserted_count=plan.upsert_count,
+        skipped_count=plan.skipped_count,
+        late_or_reprocessed_count=plan.late_or_reprocessed_count,
+    )
