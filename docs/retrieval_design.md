@@ -18,16 +18,17 @@ Implemented locally:
 - `GET /health`.
 - `GET /index/status`.
 - `POST /documents/search`.
+- `POST /retrieve` no-LLM evidence endpoint.
 - Local CLI-backed document search service for the API.
 - Hybrid vector and keyword search through the local search path.
 - Deterministic heuristic reranking through the local search path.
-- API debug trace for document search.
+- API debug trace for document search and retrieve.
+- Minimum score filtering for retrieve responses.
 - HTTP 503 mapping for retrieval execution failures.
 
 Not implemented yet:
 
-- `POST /retrieve` answer-oriented endpoint.
-- No-LLM answer formatter.
+- Natural-language answer formatter.
 - LLM prompt generation.
 - Query cache.
 - PostgreSQL persistence for retrieval logs.

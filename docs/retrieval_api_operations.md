@@ -12,6 +12,7 @@ Implemented locally:
 - `GET /health`.
 - `GET /index/status`.
 - `POST /documents/search`.
+- `POST /retrieve`.
 - Request and trace ID propagation with `X-Request-ID` and `X-Trace-ID`.
 - Local vector index visibility from `data/generated/vector_index`.
 - Document search over the local generated vector index.
@@ -19,14 +20,15 @@ Implemented locally:
 - Hybrid retrieval through the existing local search path.
 - Deterministic heuristic reranking when `rerank=true`.
 - Retrieved evidence with text, score, metadata, citation, rerank score, and rerank explanation.
-- Empty result behavior when no matching evidence is found.
+- No-LLM evidence retrieval through `/retrieve`.
+- Minimum score filtering for `/retrieve`.
+- Empty result behavior when no matching or sufficient evidence is found.
 - HTTP 503 mapping when local search execution fails.
 - OpenAPI schema exposure.
 
 Not implemented yet:
 
-- `POST /retrieve` answer-oriented endpoint.
-- No-LLM answer formatter.
+- Natural-language answer formatter.
 - LLM answer generation.
 - Prompt templates.
 - PostgreSQL query/result logging.
@@ -196,9 +198,86 @@ Expected behavior with the current local sample index:
 
 This is correct behavior when retrieval finds no usable evidence. A future answer layer must treat this as insufficient evidence.
 
+### `POST /retrieve`
+
+Purpose:
+
+- Returns retrieval evidence for an answer-adjacent workflow.
+- Does not generate natural-language answer text.
+- Does not call an LLM.
+- Reuses the local search service.
+- Applies `min_score` after retrieval when provided.
+- Returns `status="empty"` when no evidence remains after filtering.
+
+Example request:
+
+```bash
+curl -s -X POST http://127.0.0.1:8005/retrieve \
+  -H 'Content-Type: application/json' \
+  -H 'X-Request-ID: req_retrieve_manual_001' \
+  -H 'X-Trace-ID: trace_retrieve_manual_001' \
+  -d '{
+    "query": "show Project 1 streaming events",
+    "top_k": 5,
+    "mode": "hybrid",
+    "rerank": true,
+    "debug": true,
+    "min_score": 0.1,
+    "filters": {
+      "source_project": "project1"
+    }
+  }' | python -m json.tool
+```
+
+Expected behavior with the current local sample index:
+
+- HTTP 200.
+- `status="ok"`.
+- `total_results=2`.
+- Response contains evidence records only.
+- Response does not contain an `answer` field.
+- Each evidence record includes text, score, metadata, citation, rerank score, and rerank explanation.
+- `debug_trace.details.implementation="local_cli_adapter"`.
+- `debug_trace.details.min_score=0.1`.
+- `debug_trace.details.pre_min_score_result_count=2`.
+- `debug_trace.details.post_min_score_result_count=2`.
+
+High `min_score` example:
+
+```bash
+curl -s -X POST http://127.0.0.1:8005/retrieve \
+  -H 'Content-Type: application/json' \
+  -H 'X-Request-ID: req_retrieve_empty_manual_001' \
+  -H 'X-Trace-ID: trace_retrieve_empty_manual_001' \
+  -d '{
+    "query": "show Project 1 streaming events",
+    "top_k": 5,
+    "mode": "hybrid",
+    "rerank": true,
+    "debug": true,
+    "min_score": 0.5,
+    "filters": {
+      "source_project": "project1"
+    }
+  }' | python -m json.tool
+```
+
+Expected behavior with the current local sample index:
+
+- HTTP 200.
+- `status="empty"`.
+- `total_results=0`.
+- `results=[]`.
+- Response does not contain an `answer` field.
+- `debug_trace.details.result_count=2`.
+- `debug_trace.details.pre_min_score_result_count=2`.
+- `debug_trace.details.post_min_score_result_count=0`.
+
+This is insufficient-evidence behavior. It is not an exception.
+
 ## Request fields
 
-`POST /documents/search` accepts:
+`POST /documents/search` and `POST /retrieve` accept:
 
 | Field | Meaning |
 | --- | --- |
@@ -208,6 +287,7 @@ This is correct behavior when retrieval finds no usable evidence. A future answe
 | `filters` | Metadata filters mapped to the local search CLI. |
 | `rerank` | Enables deterministic heuristic reranking when true. |
 | `debug` | Includes API trace details when true. |
+| `min_score` | `/retrieve` only. Optional minimum evidence score after retrieval. |
 
 Supported API filter fields currently include:
 
@@ -224,7 +304,7 @@ The API maps `source_entity` to the local search CLI's `--source-table` argument
 
 ## Response fields
 
-`POST /documents/search` returns:
+`POST /documents/search` and `POST /retrieve` return:
 
 | Field | Meaning |
 | --- | --- |
@@ -355,6 +435,27 @@ Expected current local result:
 /health -> 200
 /index/status -> 200, status ok, document_count 2
 /documents/search -> 200, status ok, total_results 2
+/retrieve -> 200, status ok, total_results 2, no answer field
+```
+
+Retrieve smoke:
+
+```bash
+curl -s -X POST http://127.0.0.1:8005/retrieve \
+  -H 'Content-Type: application/json' \
+  -H 'X-Request-ID: req_retrieve_smoke_001' \
+  -H 'X-Trace-ID: trace_retrieve_smoke_001' \
+  -d '{
+    "query": "show Project 1 streaming events",
+    "top_k": 5,
+    "mode": "hybrid",
+    "rerank": true,
+    "debug": true,
+    "min_score": 0.1,
+    "filters": {
+      "source_project": "project1"
+    }
+  }' | python -m json.tool
 ```
 
 For unmatched filters:
@@ -402,7 +503,7 @@ Expected current shape:
 8 passed
 5 passed
 3 passed
-510 passed
+519 passed
 All checks passed!
 ```
 
