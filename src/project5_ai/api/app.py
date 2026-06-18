@@ -4,11 +4,18 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 
-from project5_ai.api.schemas import HealthResponse, IndexStatusResponse
+from project5_ai.api.dependencies import ApiRequestContext, get_request_context
+from project5_ai.api.schemas import (
+    ApiTrace,
+    DocumentSearchRequest,
+    DocumentSearchResponse,
+    HealthResponse,
+    IndexStatusResponse,
+)
 
 API_VERSION = "0.1.0"
 DEFAULT_INDEX_NAME = "project5_local"
@@ -74,6 +81,43 @@ def build_index_status(
     )
 
 
+def build_empty_document_search_response(
+    *,
+    request: DocumentSearchRequest,
+    context: ApiRequestContext,
+) -> DocumentSearchResponse:
+    """Build a traceable empty document search response.
+
+    This is the HTTP contract boundary only. Retrieval execution is wired in a
+    later checkpoint after endpoint behavior is proven.
+    """
+    debug_trace = None
+    if request.debug:
+        debug_trace = ApiTrace(
+            request_id=context.request_id,
+            trace_id=context.trace_id,
+            route="vector_search",
+            search_mode=request.mode,
+            reranked=request.rerank,
+            latency_ms=None,
+            details={
+                "implementation": "contract_only",
+                "filters": request.filters.model_dump(mode="json", exclude_none=True),
+                "top_k": request.top_k,
+            },
+        )
+
+    return DocumentSearchResponse(
+        status="empty",
+        query=request.query,
+        request_id=context.request_id,
+        trace_id=context.trace_id,
+        total_results=0,
+        results=[],
+        debug_trace=debug_trace,
+    )
+
+
 def create_app(index_path: Path = DEFAULT_INDEX_PATH) -> FastAPI:
     """Create the Project 5 retrieval API application."""
     app = FastAPI(
@@ -94,6 +138,21 @@ def create_app(index_path: Path = DEFAULT_INDEX_PATH) -> FastAPI:
     def index_status() -> IndexStatusResponse:
         """Return local vector index status."""
         return build_index_status(index_path=index_path)
+
+    @app.post("/documents/search", response_model=DocumentSearchResponse)
+    def documents_search(
+        request: DocumentSearchRequest,
+        context: Annotated[ApiRequestContext, Depends(get_request_context)],
+    ) -> DocumentSearchResponse:
+        """Return document search results.
+
+        Current implementation validates the API contract and returns empty
+        evidence. Actual retrieval execution is added in a later checkpoint.
+        """
+        return build_empty_document_search_response(
+            request=request,
+            context=context,
+        )
 
     return app
 
