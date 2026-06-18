@@ -3,24 +3,33 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException
 
 from project5_ai.api.dependencies import ApiRequestContext, get_request_context
 from project5_ai.api.schemas import (
-    ApiTrace,
     DocumentSearchRequest,
     DocumentSearchResponse,
     HealthResponse,
     IndexStatusResponse,
+)
+from project5_ai.api.search_service import (
+    DocumentSearchServiceError,
+    search_documents_with_local_index,
 )
 
 API_VERSION = "0.1.0"
 DEFAULT_INDEX_NAME = "project5_local"
 DEFAULT_INDEX_BACKEND = "numpy_local"
 DEFAULT_INDEX_PATH = Path("data/generated/vector_index")
+
+DocumentSearchHandler = Callable[
+    [DocumentSearchRequest, ApiRequestContext],
+    DocumentSearchResponse,
+]
 
 
 def _read_first_jsonl_record(path: Path) -> dict[str, Any] | None:
@@ -81,45 +90,31 @@ def build_index_status(
     )
 
 
-def build_empty_document_search_response(
-    *,
-    request: DocumentSearchRequest,
-    context: ApiRequestContext,
-) -> DocumentSearchResponse:
-    """Build a traceable empty document search response.
+def build_local_document_search_handler(index_path: Path) -> DocumentSearchHandler:
+    """Build the default local document search handler."""
 
-    This is the HTTP contract boundary only. Retrieval execution is wired in a
-    later checkpoint after endpoint behavior is proven.
-    """
-    debug_trace = None
-    if request.debug:
-        debug_trace = ApiTrace(
-            request_id=context.request_id,
-            trace_id=context.trace_id,
-            route="vector_search",
-            search_mode=request.mode,
-            reranked=request.rerank,
-            latency_ms=None,
-            details={
-                "implementation": "contract_only",
-                "filters": request.filters.model_dump(mode="json", exclude_none=True),
-                "top_k": request.top_k,
-            },
+    def handler(
+        request: DocumentSearchRequest,
+        context: ApiRequestContext,
+    ) -> DocumentSearchResponse:
+        return search_documents_with_local_index(
+            request=request,
+            context=context,
+            index_path=index_path,
         )
 
-    return DocumentSearchResponse(
-        status="empty",
-        query=request.query,
-        request_id=context.request_id,
-        trace_id=context.trace_id,
-        total_results=0,
-        results=[],
-        debug_trace=debug_trace,
+    return handler
+
+
+def create_app(
+    index_path: Path = DEFAULT_INDEX_PATH,
+    document_search_handler: DocumentSearchHandler | None = None,
+) -> FastAPI:
+    """Create the Project 5 retrieval API application."""
+    active_document_search_handler = (
+        document_search_handler or build_local_document_search_handler(index_path)
     )
 
-
-def create_app(index_path: Path = DEFAULT_INDEX_PATH) -> FastAPI:
-    """Create the Project 5 retrieval API application."""
     app = FastAPI(
         title="Project 5 Retrieval API",
         description=(
@@ -144,15 +139,19 @@ def create_app(index_path: Path = DEFAULT_INDEX_PATH) -> FastAPI:
         request: DocumentSearchRequest,
         context: Annotated[ApiRequestContext, Depends(get_request_context)],
     ) -> DocumentSearchResponse:
-        """Return document search results.
-
-        Current implementation validates the API contract and returns empty
-        evidence. Actual retrieval execution is added in a later checkpoint.
-        """
-        return build_empty_document_search_response(
-            request=request,
-            context=context,
-        )
+        """Return document search results from the local retrieval index."""
+        try:
+            return active_document_search_handler(request=request, context=context)
+        except DocumentSearchServiceError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "code": "RETRIEVAL_FAILED",
+                    "message": str(exc),
+                    "request_id": context.request_id,
+                    "trace_id": context.trace_id,
+                },
+            ) from exc
 
     return app
 
