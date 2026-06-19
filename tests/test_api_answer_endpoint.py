@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Any
 
 import httpx
@@ -130,6 +131,51 @@ def test_answer_endpoint_returns_handler_response_with_mock_default() -> None:
     }
 
 
+
+def test_answer_endpoint_emits_success_audit_log(caplog: Any) -> None:
+    app = create_app(answer_handler=build_empty_answer_response)
+
+    with caplog.at_level(logging.INFO, logger="project5_ai.api.answer_audit"):
+        response = post(
+            app,
+            "/answer",
+            json={
+                "query": "show Project 1 streaming events",
+                "top_k": 5,
+                "mode": "hybrid",
+                "min_score": 0.1,
+            },
+            headers={
+                "X-Request-ID": "req_answer_audit_success",
+                "X-Trace-ID": "trace_answer_audit_success",
+            },
+        )
+
+    assert response.status_code == 200
+
+    audit_records = [
+        record
+        for record in caplog.records
+        if record.name == "project5_ai.api.answer_audit"
+        and getattr(record, "event", None) == "answer.completed"
+    ]
+
+    assert len(audit_records) == 1
+
+    audit_record = audit_records[0]
+    assert audit_record.levelname == "INFO"
+    assert audit_record.message == "answer completed"
+    assert audit_record.request_id == "req_answer_audit_success"
+    assert audit_record.trace_id == "trace_answer_audit_success"
+    assert audit_record.query == "show Project 1 streaming events"
+    assert audit_record.answer_status == "insufficient_evidence"
+    assert audit_record.evidence_count == 0
+    assert audit_record.provider_called is False
+    assert not hasattr(audit_record, "answer")
+    assert not hasattr(audit_record, "results")
+    assert not hasattr(audit_record, "prompt")
+
+
 def test_answer_endpoint_passes_provider_and_include_evidence_to_handler() -> None:
     seen: dict[str, Any] = {}
 
@@ -198,6 +244,53 @@ def test_answer_endpoint_rejects_invalid_request_body_before_handler() -> None:
     assert response.status_code == 422
 
 
+
+def test_answer_endpoint_emits_retrieval_failure_audit_log(caplog: Any) -> None:
+    def failing_handler(
+        request: AnswerRequest,
+        context: ApiRequestContext,
+    ) -> AnswerResponse:
+        raise DocumentSearchServiceError("missing vector index file")
+
+    app = create_app(answer_handler=failing_handler)
+
+    with caplog.at_level(logging.WARNING, logger="project5_ai.api.answer_audit"):
+        response = post(
+            app,
+            "/answer",
+            json={
+                "query": "show Project 1 streaming events",
+            },
+            headers={
+                "X-Request-ID": "req_answer_audit_retrieval_error",
+                "X-Trace-ID": "trace_answer_audit_retrieval_error",
+            },
+        )
+
+    assert response.status_code == 503
+
+    audit_records = [
+        record
+        for record in caplog.records
+        if record.name == "project5_ai.api.answer_audit"
+        and getattr(record, "event", None) == "answer.failed"
+    ]
+
+    assert len(audit_records) == 1
+
+    audit_record = audit_records[0]
+    assert audit_record.levelname == "WARNING"
+    assert audit_record.message == "answer retrieval failed"
+    assert audit_record.request_id == "req_answer_audit_retrieval_error"
+    assert audit_record.trace_id == "trace_answer_audit_retrieval_error"
+    assert audit_record.error_code == "RETRIEVAL_FAILED"
+    assert audit_record.error_message == "missing vector index file"
+    assert audit_record.requested_provider == "mock"
+    assert not hasattr(audit_record, "answer")
+    assert not hasattr(audit_record, "results")
+    assert not hasattr(audit_record, "prompt")
+
+
 def test_answer_endpoint_maps_retrieval_error_to_503() -> None:
     def failing_handler(
         request: AnswerRequest,
@@ -228,6 +321,56 @@ def test_answer_endpoint_maps_retrieval_error_to_503() -> None:
             "trace_id": "trace_answer_retrieval_error",
         }
     }
+
+
+
+def test_answer_endpoint_emits_generation_failure_audit_log(caplog: Any) -> None:
+    def failing_handler(
+        request: AnswerRequest,
+        context: ApiRequestContext,
+    ) -> AnswerResponse:
+        raise AnswerServiceError("LLM provider is unavailable: ollama")
+
+    app = create_app(answer_handler=failing_handler)
+
+    with caplog.at_level(logging.WARNING, logger="project5_ai.api.answer_audit"):
+        response = post(
+            app,
+            "/answer",
+            json={
+                "query": "show Project 1 streaming events",
+                "llm_provider": "ollama",
+                "include_evidence": False,
+            },
+            headers={
+                "X-Request-ID": "req_answer_audit_generation_error",
+                "X-Trace-ID": "trace_answer_audit_generation_error",
+            },
+        )
+
+    assert response.status_code == 503
+
+    audit_records = [
+        record
+        for record in caplog.records
+        if record.name == "project5_ai.api.answer_audit"
+        and getattr(record, "event", None) == "answer.failed"
+    ]
+
+    assert len(audit_records) == 1
+
+    audit_record = audit_records[0]
+    assert audit_record.levelname == "WARNING"
+    assert audit_record.message == "answer generation failed"
+    assert audit_record.request_id == "req_answer_audit_generation_error"
+    assert audit_record.trace_id == "trace_answer_audit_generation_error"
+    assert audit_record.error_code == "ANSWER_GENERATION_FAILED"
+    assert audit_record.error_message == "LLM provider is unavailable: ollama"
+    assert audit_record.requested_provider == "ollama"
+    assert audit_record.include_evidence is False
+    assert not hasattr(audit_record, "answer")
+    assert not hasattr(audit_record, "results")
+    assert not hasattr(audit_record, "prompt")
 
 
 def test_answer_endpoint_maps_generation_error_to_503() -> None:

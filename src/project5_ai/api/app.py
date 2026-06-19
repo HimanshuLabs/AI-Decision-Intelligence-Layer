@@ -9,6 +9,10 @@ from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException
 
+from project5_ai.api.answer_audit import (
+    answer_failure_audit_payload,
+    answer_response_audit_payload,
+)
 from project5_ai.api.answer_service import AnswerServiceError, answer_with_local_index
 from project5_ai.api.dependencies import ApiRequestContext, get_request_context
 from project5_ai.api.retrieve_service import retrieve_documents_with_local_index
@@ -27,8 +31,10 @@ from project5_ai.api.search_service import (
     DocumentSearchServiceError,
     search_documents_with_local_index,
 )
+from project5_ai.logging_config import get_logger, request_context
 
 API_VERSION = "0.1.0"
+ANSWER_AUDIT_LOGGER = get_logger("project5_ai.api.answer_audit")
 DEFAULT_INDEX_NAME = "project5_local"
 DEFAULT_INDEX_BACKEND = "numpy_local"
 DEFAULT_INDEX_PATH = Path("data/generated/vector_index")
@@ -234,28 +240,55 @@ def create_app(
         context: Annotated[ApiRequestContext, Depends(get_request_context)],
     ) -> AnswerResponse:
         """Retrieve evidence first, then generate a grounded answer."""
-        try:
-            return active_answer_handler(request=request, context=context)
-        except DocumentSearchServiceError as exc:
-            raise HTTPException(
-                status_code=503,
-                detail={
-                    "code": "RETRIEVAL_FAILED",
-                    "message": str(exc),
-                    "request_id": context.request_id,
-                    "trace_id": context.trace_id,
-                },
-            ) from exc
-        except AnswerServiceError as exc:
-            raise HTTPException(
-                status_code=503,
-                detail={
-                    "code": "ANSWER_GENERATION_FAILED",
-                    "message": str(exc),
-                    "request_id": context.request_id,
-                    "trace_id": context.trace_id,
-                },
-            ) from exc
+        with request_context(context.request_id):
+            try:
+                response = active_answer_handler(request=request, context=context)
+            except DocumentSearchServiceError as exc:
+                audit_payload = answer_failure_audit_payload(
+                    request=request,
+                    context=context,
+                    error_code="RETRIEVAL_FAILED",
+                    error_message=str(exc),
+                )
+                ANSWER_AUDIT_LOGGER.warning(
+                    "answer retrieval failed",
+                    extra=audit_payload,
+                )
+                raise HTTPException(
+                    status_code=503,
+                    detail={
+                        "code": "RETRIEVAL_FAILED",
+                        "message": str(exc),
+                        "request_id": context.request_id,
+                        "trace_id": context.trace_id,
+                    },
+                ) from exc
+            except AnswerServiceError as exc:
+                audit_payload = answer_failure_audit_payload(
+                    request=request,
+                    context=context,
+                    error_code="ANSWER_GENERATION_FAILED",
+                    error_message=str(exc),
+                )
+                ANSWER_AUDIT_LOGGER.warning(
+                    "answer generation failed",
+                    extra=audit_payload,
+                )
+                raise HTTPException(
+                    status_code=503,
+                    detail={
+                        "code": "ANSWER_GENERATION_FAILED",
+                        "message": str(exc),
+                        "request_id": context.request_id,
+                        "trace_id": context.trace_id,
+                    },
+                ) from exc
+
+            ANSWER_AUDIT_LOGGER.info(
+                "answer completed",
+                extra=answer_response_audit_payload(response),
+            )
+            return response
 
     return app
 
