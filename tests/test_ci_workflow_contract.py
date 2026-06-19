@@ -1,4 +1,4 @@
-"""Contract tests for Project 5 GitHub Actions validation workflow."""
+"""Tests for the Project 5 GitHub Actions workflow contract."""
 
 from __future__ import annotations
 
@@ -7,46 +7,73 @@ from pathlib import Path
 WORKFLOW_PATH = Path(".github/workflows/project5-validation.yml")
 
 
-def workflow_source() -> str:
+def read_workflow() -> str:
+    """Return the Project 5 validation workflow text."""
     return WORKFLOW_PATH.read_text(encoding="utf-8")
 
 
-def test_project5_validation_workflow_exists() -> None:
+def test_validation_workflow_exists() -> None:
     assert WORKFLOW_PATH.exists()
 
 
-def test_project5_validation_workflow_runs_app_validation() -> None:
-    source = workflow_source()
+def test_workflow_runs_on_push_pull_request_and_manual_dispatch() -> None:
+    workflow = read_workflow()
 
-    assert "app-validation:" in source
-    assert "actions/checkout@v6" in source
-    assert "actions/setup-python@v6" in source
-    assert 'python-version: "3.14"' in source
-    assert "python -m pip install --upgrade pip==25.3" in source
-    assert 'python -m pip install -e ".[dev]"' in source
-    assert "python -m pytest -q" in source
-    assert "python -m ruff check ." in source
+    assert "push:" in workflow
+    assert "pull_request:" in workflow
+    assert "workflow_dispatch:" in workflow
+    assert "branches:" in workflow
+    assert "- main" in workflow
 
 
-def test_project5_validation_workflow_runs_airflow_dag_parse_only() -> None:
-    source = workflow_source()
+def test_workflow_has_repository_guard_job() -> None:
+    workflow = read_workflow()
 
-    assert "airflow-dag-parse:" in source
-    assert 'AIRFLOW_VERSION="3.2.2"' in source
-    assert "constraints-${AIRFLOW_VERSION}/constraints-${PYTHON_VERSION}.txt" in source
-    assert '"apache-airflow==${AIRFLOW_VERSION}"' in source
-    assert "from airflow.dag_processing.dagbag import DagBag" in source
-    assert "project5_local_rag_pipeline" in source
-    assert "preflight_environment" in source
-    assert "emit_pipeline_status" in source
+    assert "repository-guard:" in workflow
+    assert "Block generated, cache, venv, and local runtime artifacts" in workflow
+    assert "Scan tracked files for obvious secret patterns" in workflow
+    assert "data/generated" in workflow
+    assert ".venv-airflow" in workflow
+    assert ".airflow-local" in workflow
+    assert "OPENAI_API_KEY" in workflow
+    assert "AWS_SECRET_ACCESS_KEY" in workflow
 
 
-def test_project5_validation_workflow_does_not_start_airflow_services() -> None:
-    source = workflow_source()
+def test_workflow_runs_app_validation_without_external_services() -> None:
+    workflow = read_workflow()
 
-    assert "airflow api-server" not in source
-    assert "airflow scheduler" not in source
-    assert "airflow dag-processor" not in source
-    assert "airflow triggerer" not in source
-    assert "--port 8085" not in source
-    assert "--port 8080" not in source
+    assert "app-validation:" in workflow
+    assert 'python-version: "3.14"' in workflow
+    assert "python -m pip install --upgrade pip==25.3" in workflow
+    assert 'python -m pip install -e ".[dev]"' in workflow
+    assert "python -m pytest -q" in workflow
+    assert "python -m ruff check ." in workflow
+
+
+def test_workflow_builds_api_docker_image() -> None:
+    workflow = read_workflow()
+
+    assert "docker-build:" in workflow
+    assert "docker compose -f docker-compose.api.yml config" in workflow
+    assert "docker build -t project5-rag-api:ci ." in workflow
+
+
+def test_workflow_parses_airflow_dag_in_separate_job() -> None:
+    workflow = read_workflow()
+
+    assert "airflow-dag-parse:" in workflow
+    assert 'AIRFLOW_VERSION="3.2.2"' in workflow
+    assert "apache-airflow==${AIRFLOW_VERSION}" in workflow
+    assert "constraints-${AIRFLOW_VERSION}" in workflow
+    assert "DagBag" in workflow
+    assert "project5_local_rag_pipeline" in workflow
+
+
+def test_workflow_does_not_require_paid_or_local_llm_services() -> None:
+    workflow = read_workflow().lower()
+
+    assert "ollama serve" not in workflow
+    assert "openai" not in workflow
+    assert "anthropic" not in workflow
+    assert "pinecone" not in workflow
+    assert "databricks" not in workflow

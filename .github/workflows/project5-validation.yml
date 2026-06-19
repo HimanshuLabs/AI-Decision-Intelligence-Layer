@@ -5,11 +5,55 @@ on:
     branches:
       - main
   pull_request:
+  workflow_dispatch:
 
 jobs:
+  repository-guard:
+    name: Repository guard
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Block generated, cache, venv, and local runtime artifacts
+        run: |
+          set -euo pipefail
+
+          tracked_poison="$(
+            git ls-files \
+              | grep -E '(^|/)(data/generated|generated|logs|__pycache__|\.pytest_cache|\.ruff_cache|\.venv|\.venv-airflow|\.airflow-local|\.env|.*\.egg-info|airflow\.db|.*\.sqlite|.*\.db|vector_index|.*\.npy)(/|$)' \
+              | grep -vE '^(data/generated/\.gitkeep|logs/\.gitkeep)$' \
+              || true
+          )"
+
+          if [ -n "${tracked_poison}" ]; then
+            echo "Generated/cache/local-runtime files are tracked:"
+            echo "${tracked_poison}"
+            exit 1
+          fi
+
+          echo "No generated/cache/local-runtime poison tracked."
+
+      - name: Scan tracked files for obvious secret patterns
+        run: |
+          set -euo pipefail
+
+          if git grep -nIE \
+            'OPENAI_API_KEY|ANTHROPIC_API_KEY|GITHUB_TOKEN|AWS_SECRET_ACCESS_KEY|AWS_ACCESS_KEY_ID|password[[:space:]]*=|api[_-]?key[[:space:]]*=|secret[[:space:]]*=' \
+            -- . ':!*.md' ':!.env.example' ':!docs/*'
+          then
+            echo "Secret-looking tracked content found."
+            exit 1
+          fi
+
+          echo "No obvious secret-looking tracked content found."
+
   app-validation:
     name: App tests and lint
     runs-on: ubuntu-latest
+    needs:
+      - repository-guard
 
     steps:
       - name: Check out repository
@@ -32,9 +76,27 @@ jobs:
       - name: Run Ruff
         run: python -m ruff check .
 
+  docker-build:
+    name: Docker build
+    runs-on: ubuntu-latest
+    needs:
+      - repository-guard
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Validate API compose file
+        run: docker compose -f docker-compose.api.yml config
+
+      - name: Build Project 5 API image
+        run: docker build -t project5-rag-api:ci .
+
   airflow-dag-parse:
     name: Airflow DAG parse
     runs-on: ubuntu-latest
+    needs:
+      - repository-guard
 
     steps:
       - name: Check out repository
