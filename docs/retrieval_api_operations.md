@@ -710,27 +710,53 @@ Generated files must not appear as staged files.
 
 Implemented locally:
 
-- `GET /metrics` exists as an explicit JSON placeholder endpoint.
-- The endpoint returns `MetricsPlaceholderResponse` with `status="not_implemented"`.
-- The endpoint is exposed in OpenAPI so API clients can discover the future metrics surface.
+- `GET /metrics` returns Prometheus text exposition.
+- The endpoint renders metrics from the active API `CollectorRegistry`.
+- The response uses Prometheus text content type from `prometheus-client`.
+- `prometheus-client` is a runtime dependency.
+- The endpoint is safe for local Prometheus scraping.
+
+Implemented API metrics:
+
+| Metric | Type | Purpose |
+| --- | --- | --- |
+| `project5_retrieval_requests_total` | Counter | Counts `/retrieve` requests by retrieval status and mode. |
+| `project5_retrieval_latency_seconds` | Histogram | Tracks `/retrieve` latency by retrieval status and mode. |
+| `project5_empty_retrieval_total` | Counter | Counts retrieval responses with zero usable evidence. |
+| `project5_answer_requests_total` | Counter | Counts `/answer` requests by retrieval status, answer status, and provider. |
+| `project5_answer_generation_latency_seconds` | Histogram | Tracks answer-generation latency by provider and answer status. |
+| `project5_insufficient_evidence_total` | Counter | Counts `/answer` responses that correctly returned insufficient evidence. |
+| `project5_llm_provider_selected_total` | Counter | Counts selected answer providers. |
+| `project5_llm_provider_failure_total` | Counter | Counts LLM provider failures by provider and error code. |
+| `project5_index_document_count` | Gauge | Collector-level gauge for local vector index document count. |
+
+Current instrumentation coverage:
+
+- `/retrieve` records successful, empty, and retrieval-error responses.
+- `/answer` records successful, insufficient-evidence, retrieval-failure, and generation-failure responses.
+- `/answer` records provider failure only for answer-generation failures.
+- Empty retrieval is counted as an evidence outcome, not an exception.
+- Insufficient evidence is counted as a valid answer outcome when no usable context exists.
 
 Not implemented yet:
 
-- Prometheus text exposition format.
-- Runtime counters, gauges, or histograms.
-- Retrieval request count metric.
-- Answer request count metric.
-- Retrieval latency metric.
-- Answer generation latency metric.
-- Empty retrieval / insufficient-evidence metric.
-- LLM provider failure metric.
+- Prometheus server configuration for Project 5.
+- Grafana dashboard panels for Project 5.
+- Alert rules or SLO burn-rate alerts.
+- Middleware-level HTTP metrics for every route.
+- Persistent metrics storage outside the local Prometheus scrape target.
 
-Operational interpretation:
+Operational scrape example:
 
-- Treat `/metrics` as a contract placeholder only.
-- Do not scrape it with Prometheus yet.
-- Do not claim Prometheus integration until `prometheus-client` is added and validated.
-- Use `/health`, `/index/status`, `/retrieve`, and `/answer` for current API smoke checks.
+    curl -s http://127.0.0.1:8005/metrics | head -40
+
+Expected local behavior:
+
+- Metrics are emitted in Prometheus text format.
+- Runtime counters are process-local.
+- Restarting the API resets in-process counters.
+- Tests use isolated `CollectorRegistry` instances to avoid global metric leakage.
+
 
 ## Grounded answer validation
 
