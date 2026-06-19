@@ -1,0 +1,59 @@
+name: Project 5 Validation
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  app-validation:
+    name: App tests and lint
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Install Project 5 app dependencies
+        run: |
+          python -m pip install --upgrade pip==25.3
+          python -m pip install -e ".[dev]"
+
+      - name: Run pytest
+        run: python -m pytest -q
+
+      - name: Run Ruff
+        run: python -m ruff check .
+
+  airflow-dag-parse:
+    name: Airflow DAG parse
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Install Airflow runtime for DAG parsing
+        run: |
+          python -m pip install --upgrade pip==25.3
+          AIRFLOW_VERSION="3.2.2"
+          PYTHON_VERSION="$(python -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
+          CONSTRAINT_URL="https://raw.githubusercontent.com/apache/airflow/constraints-${AIRFLOW_VERSION}/constraints-${PYTHON_VERSION}.txt"
+          python -m pip install "apache-airflow==${AIRFLOW_VERSION}" --constraint "${CONSTRAINT_URL}"
+
+      - name: Validate Project 5 Airflow DAG parse
+        run: |
+          python -c "from pathlib import Path; from airflow.dag_processing.dagbag import DagBag; dagbag = DagBag(dag_folder=str(Path('dags').resolve()), include_examples=False); print(f'dag_ids={sorted(dagbag.dag_ids)}'); print(f'import_errors={dagbag.import_errors}'); assert not dagbag.import_errors, dagbag.import_errors; dag = dagbag.get_dag('project5_local_rag_pipeline'); assert dag is not None, 'project5_local_rag_pipeline missing'; expected = ['preflight_environment', 'extract_sources', 'generate_documents', 'validate_documents', 'chunk_documents', 'embed_chunks', 'incremental_index', 'run_rag_evaluation', 'evaluate_alerts', 'emit_pipeline_status']; task_ids = [task.task_id for task in dag.tasks]; print(f'task_ids={task_ids}'); assert task_ids == expected, task_ids"
