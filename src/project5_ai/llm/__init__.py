@@ -24,6 +24,16 @@ from project5_ai.llm.mock_provider import (
     estimate_token_count,
     truncate_to_token_budget,
 )
+from project5_ai.llm.ollama_provider import (
+    OLLAMA_DEFAULT_BASE_URL,
+    OLLAMA_DEFAULT_TIMEOUT_SECONDS,
+    OLLAMA_EVALUATION_MODEL,
+    OLLAMA_FALLBACK_MODEL,
+    OLLAMA_MODEL_VERSION,
+    OLLAMA_PRIMARY_MODEL,
+    OLLAMA_PROVIDER_NAME,
+    OllamaProvider,
+)
 from project5_ai.llm.prompts import (
     DEFAULT_INSUFFICIENT_EVIDENCE_MESSAGE,
     DEFAULT_MAX_CONTEXT_CHARS,
@@ -38,6 +48,14 @@ from project5_ai.llm.prompts import (
 )
 
 __all__ = [
+    "OLLAMA_DEFAULT_BASE_URL",
+    "OLLAMA_DEFAULT_TIMEOUT_SECONDS",
+    "OLLAMA_EVALUATION_MODEL",
+    "OLLAMA_FALLBACK_MODEL",
+    "OLLAMA_MODEL_VERSION",
+    "OLLAMA_PRIMARY_MODEL",
+    "OLLAMA_PROVIDER_NAME",
+    "OllamaProvider",
     "DEFAULT_INSUFFICIENT_EVIDENCE_MESSAGE",
     "DEFAULT_MAX_CONTEXT_CHARS",
     "DEFAULT_PROMPT_TEMPLATE_NAME",
