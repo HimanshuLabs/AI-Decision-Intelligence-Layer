@@ -8,6 +8,8 @@ import pytest
 from pydantic import ValidationError
 
 from project5_ai.api.schemas import (
+    AnswerRequest,
+    AnswerResponse,
     ApiCitation,
     ApiErrorResponse,
     ApiMetadataFilters,
@@ -164,6 +166,148 @@ def test_retrieve_response_can_represent_empty_evidence() -> None:
     assert response.status == "empty"
     assert response.total_results == 0
     assert response.results == []
+
+
+def test_answer_request_defaults_to_mock_provider_and_inherits_retrieval_fields() -> None:
+    request = AnswerRequest(
+        query=" show Project 1 streaming events ",
+        top_k=10,
+        min_score=0.25,
+    )
+
+    assert request.query == "show Project 1 streaming events"
+    assert request.top_k == 10
+    assert request.mode == "hybrid"
+    assert request.rerank is True
+    assert request.min_score == 0.25
+    assert request.llm_provider == "mock"
+    assert request.include_evidence is True
+
+
+def test_answer_request_accepts_ollama_provider_without_requiring_runtime() -> None:
+    request = AnswerRequest(
+        query="show Project 4 anomaly evidence",
+        llm_provider="ollama",
+        include_evidence=False,
+    )
+
+    assert request.llm_provider == "ollama"
+    assert request.include_evidence is False
+
+
+def test_answer_request_rejects_unknown_provider() -> None:
+    with pytest.raises(ValidationError):
+        AnswerRequest(
+            query="show Project 1 streaming events",
+            llm_provider="openai",  # type: ignore[arg-type]
+        )
+
+
+def test_answer_response_serializes_answer_evidence_and_generation_metadata() -> None:
+    response = AnswerResponse(
+        status="ok",
+        query="show Project 1 streaming events",
+        request_id="req_answer_001",
+        trace_id="trace_answer_001",
+        total_results=1,
+        results=[build_retrieved_document()],
+        answer_status="ok",
+        answer="According to [1], Project 1 recorded evt_sample_001.",
+        evidence_count=1,
+        citations=["[1]"],
+        provider_name="mock",
+        model_name="mock-grounded-llm",
+        model_version="local-v001",
+        prompt_version="grounded_answer_v001",
+        finish_reason="stop",
+        usage={
+            "input_tokens": 100,
+            "output_tokens": 12,
+            "total_tokens": 112,
+        },
+        generation_latency_ms=8.5,
+        answer_metadata={
+            "provider_called": True,
+            "retrieval_total_results": 1,
+        },
+    )
+
+    payload = response.model_dump(mode="json")
+
+    assert payload["status"] == "ok"
+    assert payload["answer_status"] == "ok"
+    assert payload["answer"] == "According to [1], Project 1 recorded evt_sample_001."
+    assert payload["evidence_count"] == 1
+    assert payload["citations"] == ["[1]"]
+    assert payload["provider_name"] == "mock"
+    assert payload["model_name"] == "mock-grounded-llm"
+    assert payload["prompt_version"] == "grounded_answer_v001"
+    assert payload["usage"]["total_tokens"] == 112
+    assert payload["generation_latency_ms"] == 8.5
+    assert payload["results"][0]["citation"]["source_record_id"] == "evt_sample_001"
+    assert payload["answer_metadata"]["provider_called"] is True
+
+
+def test_answer_response_can_represent_insufficient_evidence() -> None:
+    response = AnswerResponse(
+        status="empty",
+        query="show Project 9 records",
+        request_id="req_answer_empty",
+        trace_id="trace_answer_empty",
+        total_results=0,
+        results=[],
+        answer_status="insufficient_evidence",
+        answer="Insufficient evidence: retrieval returned no usable context for this question.",
+        evidence_count=0,
+        citations=[],
+        prompt_version="grounded_answer_v001",
+        answer_metadata={
+            "provider_called": False,
+            "reason": "empty_retrieval",
+        },
+    )
+
+    payload = response.model_dump(mode="json")
+
+    assert payload["status"] == "empty"
+    assert payload["answer_status"] == "insufficient_evidence"
+    assert payload["total_results"] == 0
+    assert payload["results"] == []
+    assert payload["evidence_count"] == 0
+    assert payload["citations"] == []
+    assert payload["provider_name"] is None
+    assert payload["answer_metadata"]["provider_called"] is False
+
+
+@pytest.mark.parametrize(
+    ("field_name", "field_value"),
+    (
+        ("answer", "   "),
+        ("citations", ["[1]", "   "]),
+        ("usage", {"input_tokens": -1}),
+        ("generation_latency_ms", -1.0),
+    ),
+)
+def test_answer_response_rejects_invalid_answer_payload(
+    field_name: str,
+    field_value: object,
+) -> None:
+    payload = {
+        "status": "ok",
+        "query": "show Project 1 streaming events",
+        "request_id": "req_answer_invalid",
+        "trace_id": "trace_answer_invalid",
+        "total_results": 1,
+        "results": [build_retrieved_document()],
+        "answer_status": "ok",
+        "answer": "According to [1], Project 1 has evidence.",
+        "evidence_count": 1,
+        "citations": ["[1]"],
+    }
+    payload[field_name] = field_value
+
+    with pytest.raises(ValidationError):
+        AnswerResponse(**payload)
 
 
 def test_health_response_uses_project5_api_port() -> None:

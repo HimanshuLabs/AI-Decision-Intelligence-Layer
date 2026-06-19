@@ -13,6 +13,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 SearchMode = Literal["vector", "keyword", "hybrid"]
 ApiStatus = Literal["ok", "empty", "error"]
+AnswerProvider = Literal["mock", "ollama"]
+AnswerStatus = Literal["ok", "insufficient_evidence", "error"]
 
 
 def _normalize_non_empty(value: str, field_name: str) -> str:
@@ -79,6 +81,17 @@ class RetrieveRequest(DocumentSearchRequest):
     """
 
     min_score: float | None = Field(default=None, ge=0.0, le=1.0)
+
+
+class AnswerRequest(RetrieveRequest):
+    """Request body for grounded answer generation.
+
+    The answer endpoint will retrieve evidence first, then generate from that
+    evidence using an optional configured LLM provider.
+    """
+
+    llm_provider: AnswerProvider = "mock"
+    include_evidence: bool = True
 
 
 class ApiCitation(BaseModel):
@@ -169,6 +182,67 @@ class DocumentSearchResponse(BaseModel):
 
 class RetrieveResponse(DocumentSearchResponse):
     """Response body for retrieval endpoint."""
+
+
+class AnswerResponse(RetrieveResponse):
+    """Response body for grounded answer generation.
+
+    The inherited status/total_results/results fields describe retrieval.
+    answer_status describes the generation outcome.
+    """
+
+    answer_status: AnswerStatus
+    answer: str
+    evidence_count: int = Field(ge=0)
+    citations: list[str] = Field(default_factory=list)
+    provider_name: str | None = None
+    model_name: str | None = None
+    model_version: str | None = None
+    prompt_version: str | None = None
+    finish_reason: str | None = None
+    usage: dict[str, int] = Field(default_factory=dict)
+    generation_latency_ms: float | None = Field(default=None, ge=0.0)
+    answer_metadata: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("answer")
+    @classmethod
+    def validate_answer(cls, value: str) -> str:
+        """Reject blank answer text."""
+        return _normalize_non_empty(value, "answer")
+
+    @field_validator(
+        "provider_name",
+        "model_name",
+        "model_version",
+        "prompt_version",
+        "finish_reason",
+    )
+    @classmethod
+    def validate_optional_answer_string(cls, value: str | None) -> str | None:
+        """Reject blank optional answer metadata fields."""
+        if value is None:
+            return None
+        return _normalize_non_empty(value, "answer metadata field")
+
+    @field_validator("citations")
+    @classmethod
+    def validate_citations(cls, value: list[str]) -> list[str]:
+        """Reject blank citation labels."""
+        return [_normalize_non_empty(citation, "citation") for citation in value]
+
+    @field_validator("usage")
+    @classmethod
+    def validate_usage(cls, value: dict[str, int]) -> dict[str, int]:
+        """Reject negative or malformed usage counters."""
+        validated: dict[str, int] = {}
+
+        for key, count in value.items():
+            normalized_key = _normalize_non_empty(str(key), "usage key")
+            if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+                raise ValueError("usage values must be non-negative integers.")
+            validated[normalized_key] = count
+
+        return validated
 
 
 class HealthResponse(BaseModel):
