@@ -12,6 +12,14 @@ from project5_ai.llm.answer_service import (
     generate_grounded_answer,
     retrieved_document_to_prompt_evidence,
 )
+from project5_ai.llm.answer_validation import (
+    AnswerGroundingValidationError,
+    AnswerGroundingValidationResult,
+    evidence_support_markers,
+    extract_citation_labels,
+    validate_generated_answer,
+    validate_generated_answer_is_grounded,
+)
 from project5_ai.llm.base import (
     DEFAULT_LLM_MAX_OUTPUT_TOKENS,
     DEFAULT_LLM_TEMPERATURE,
@@ -60,6 +68,12 @@ from project5_ai.llm.prompts import (
 )
 
 __all__ = [
+    "AnswerGroundingValidationError",
+    "AnswerGroundingValidationResult",
+    "evidence_support_markers",
+    "extract_citation_labels",
+    "validate_generated_answer",
+    "validate_generated_answer_is_grounded",
     "DEFAULT_ANSWER_PROMPT_CONFIG_PATH",
     "GroundedAnswerResult",
     "GroundedAnswerServiceError",

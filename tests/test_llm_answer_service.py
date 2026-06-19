@@ -80,6 +80,26 @@ class RecordingLlmProvider(LlmProvider):
         )
 
 
+class UnsupportedClaimLlmProvider(RecordingLlmProvider):
+    """Provider that returns a cited but unsupported answer."""
+
+    def generate(self, request: LlmGenerationRequest) -> LlmGenerationResult:
+        self.requests.append(request)
+
+        return LlmGenerationResult(
+            request_id=request.request_id,
+            provider_name=self.provider_name,
+            model_name=self.model_name,
+            model_version=self.model_version,
+            prompt_version=request.prompt_version,
+            content="According to [1], Project 5 is deployed on a managed cloud cluster.",
+            finish_reason=LlmFinishReason.STOP,
+            usage=LlmTokenUsage(input_tokens=101, output_tokens=12),
+            latency_ms=12.5,
+            metadata={"recording": True},
+        )
+
+
 def build_document(**overrides: Any) -> RetrievedDocument:
     payload = {
         "document_id": "chunk_ragdoc_project1_events_sample_evt_sample_001_0000",
@@ -285,6 +305,17 @@ def test_generate_grounded_answer_wraps_provider_generation_failure() -> None:
     retrieval_response = build_retrieval_response()
 
     with pytest.raises(GroundedAnswerServiceError, match="LLM generation failed"):
+        generate_grounded_answer(
+            retrieval_response=retrieval_response,
+            provider=provider,
+        )
+
+
+def test_generate_grounded_answer_rejects_unsupported_provider_output() -> None:
+    provider = UnsupportedClaimLlmProvider()
+    retrieval_response = build_retrieval_response()
+
+    with pytest.raises(GroundedAnswerServiceError, match="grounding validation"):
         generate_grounded_answer(
             retrieval_response=retrieval_response,
             provider=provider,

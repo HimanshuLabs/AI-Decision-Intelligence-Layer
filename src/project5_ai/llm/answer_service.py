@@ -20,6 +20,10 @@ from pathlib import Path
 from typing import Any
 
 from project5_ai.api.schemas import RetrievedDocument, RetrieveResponse
+from project5_ai.llm.answer_validation import (
+    AnswerGroundingValidationError,
+    validate_generated_answer_is_grounded,
+)
 from project5_ai.llm.base import (
     LlmGenerationResult,
     LlmProvider,
@@ -250,6 +254,7 @@ def build_generated_answer_result(
     retrieval_response: RetrieveResponse,
     generation_result: LlmGenerationResult,
     evidence: Sequence[RetrievedEvidenceForPrompt],
+    grounding_validation: Mapping[str, Any],
 ) -> GroundedAnswerResult:
     """Build a grounded answer service result from provider output."""
     return GroundedAnswerResult(
@@ -272,6 +277,7 @@ def build_generated_answer_result(
             "retrieval_total_results": retrieval_response.total_results,
             "llm_metadata": dict(generation_result.metadata),
             "evidence_document_ids": [record.document_id for record in evidence],
+            "grounding_validation": dict(grounding_validation),
         },
     )
 
@@ -329,8 +335,20 @@ def generate_grounded_answer(
             f"LLM generation failed: {provider.provider_key}"
         ) from exc
 
+    try:
+        grounding_validation = validate_generated_answer_is_grounded(
+            answer=generation_result.content,
+            evidence=evidence,
+            insufficient_evidence_message=active_template.insufficient_evidence_message,
+        )
+    except AnswerGroundingValidationError as exc:
+        raise GroundedAnswerServiceError(
+            f"LLM output failed grounding validation: {exc}"
+        ) from exc
+
     return build_generated_answer_result(
         retrieval_response=retrieval_response,
         generation_result=generation_result,
         evidence=evidence,
+        grounding_validation=grounding_validation.to_metadata(),
     )
