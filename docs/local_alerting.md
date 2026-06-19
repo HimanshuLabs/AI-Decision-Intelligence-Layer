@@ -109,6 +109,42 @@ The alert layer fails closed for malformed inputs:
 - invalid writer objects are rejected
 - invalid rule and evaluation records are rejected
 
+
+## Local alert evaluation script
+
+`scripts/evaluate_alerts.py` provides a local operator entry point for
+evaluating the default Project 5 alert rules.
+
+The script reads the local vector index manifest, builds an index-age
+observation, evaluates `DEFAULT_ALERT_RULES`, and prints a JSON summary. When
+alerts trigger and the script is not running in dry-run mode, triggered alert
+events are appended through `JsonlAlertEventWriter`.
+
+Default paths:
+
+| Purpose | Path |
+| --- | --- |
+| Vector index manifest | `data/generated/vector_index/manifest.json` |
+| Local alert event output | `data/generated/alerts/alert_events.jsonl` |
+
+Dry-run example:
+
+    python scripts/evaluate_alerts.py --dry-run
+
+Deterministic local example:
+
+    python scripts/evaluate_alerts.py \
+      --manifest-path data/generated/vector_index/manifest.json \
+      --output-path data/generated/alerts/alert_events.jsonl \
+      --observed-at 2026-06-19T14:00:00+00:00 \
+      --dry-run
+
+Non-dry-run mode writes JSONL alert events only when rules trigger. Files under
+`data/generated/alerts/` are runtime artifacts and must not be committed.
+
+The script remains local-only. It does not scrape Prometheus, write PostgreSQL
+records, call Slack/email, send webhooks, or expose an API alert-history endpoint.
+
 ## Production direction
 
 A future production path can add:

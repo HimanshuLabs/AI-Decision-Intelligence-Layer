@@ -245,3 +245,32 @@ Ollama runtime for optional local answer smoke:
 
 The Ollama path is optional. Do not make CI, unit tests, or default validation depend on a live model server.
 
+## Local alert evaluation
+
+Use the local alert evaluation script to check deterministic Project 5 alert
+rules from local runtime artifacts.
+
+Dry-run command:
+
+    python scripts/evaluate_alerts.py --dry-run
+
+Dry-run mode prints a JSON summary and does not write alert JSONL files.
+
+To append triggered local alert events:
+
+    python scripts/evaluate_alerts.py \
+      --manifest-path data/generated/vector_index/manifest.json \
+      --output-path data/generated/alerts/alert_events.jsonl
+
+The default output path is `data/generated/alerts/alert_events.jsonl`.
+Generated alert files under `data/generated/alerts/` are local runtime artifacts
+and must not be staged or committed.
+
+Boundary:
+
+- no Prometheus scraping
+- no Prometheus alert rule files
+- no Alertmanager
+- no PostgreSQL alert persistence
+- no Slack/email/webhook delivery
+- no API alert-history endpoint
