@@ -9,9 +9,12 @@ from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException
 
+from project5_ai.api.answer_service import AnswerServiceError, answer_with_local_index
 from project5_ai.api.dependencies import ApiRequestContext, get_request_context
 from project5_ai.api.retrieve_service import retrieve_documents_with_local_index
 from project5_ai.api.schemas import (
+    AnswerRequest,
+    AnswerResponse,
     DocumentSearchRequest,
     DocumentSearchResponse,
     HealthResponse,
@@ -36,6 +39,10 @@ DocumentSearchHandler = Callable[
 RetrieveHandler = Callable[
     [RetrieveRequest, ApiRequestContext],
     RetrieveResponse,
+]
+AnswerHandler = Callable[
+    [AnswerRequest, ApiRequestContext],
+    AnswerResponse,
 ]
 
 
@@ -129,16 +136,34 @@ def build_local_retrieve_handler(index_path: Path) -> RetrieveHandler:
     return handler
 
 
+def build_local_answer_handler(index_path: Path) -> AnswerHandler:
+    """Build the default local answer handler."""
+
+    def handler(
+        request: AnswerRequest,
+        context: ApiRequestContext,
+    ) -> AnswerResponse:
+        return answer_with_local_index(
+            request=request,
+            context=context,
+            index_path=index_path,
+        )
+
+    return handler
+
+
 def create_app(
     index_path: Path = DEFAULT_INDEX_PATH,
     document_search_handler: DocumentSearchHandler | None = None,
     retrieve_handler: RetrieveHandler | None = None,
+    answer_handler: AnswerHandler | None = None,
 ) -> FastAPI:
     """Create the Project 5 retrieval API application."""
     active_document_search_handler = (
         document_search_handler or build_local_document_search_handler(index_path)
     )
     active_retrieve_handler = retrieve_handler or build_local_retrieve_handler(index_path)
+    active_answer_handler = answer_handler or build_local_answer_handler(index_path)
 
     app = FastAPI(
         title="Project 5 Retrieval API",
@@ -191,6 +216,35 @@ def create_app(
                 status_code=503,
                 detail={
                     "code": "RETRIEVAL_FAILED",
+                    "message": str(exc),
+                    "request_id": context.request_id,
+                    "trace_id": context.trace_id,
+                },
+            ) from exc
+
+    @app.post("/answer", response_model=AnswerResponse)
+    def answer(
+        request: AnswerRequest,
+        context: Annotated[ApiRequestContext, Depends(get_request_context)],
+    ) -> AnswerResponse:
+        """Retrieve evidence first, then generate a grounded answer."""
+        try:
+            return active_answer_handler(request=request, context=context)
+        except DocumentSearchServiceError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "code": "RETRIEVAL_FAILED",
+                    "message": str(exc),
+                    "request_id": context.request_id,
+                    "trace_id": context.trace_id,
+                },
+            ) from exc
+        except AnswerServiceError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "code": "ANSWER_GENERATION_FAILED",
                     "message": str(exc),
                     "request_id": context.request_id,
                     "trace_id": context.trace_id,
