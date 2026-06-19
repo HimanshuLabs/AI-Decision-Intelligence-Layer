@@ -420,10 +420,10 @@
       },
       "id": 9,
       "options": {
-        "content": "Current dashboard scope\n\n- Live local Prometheus and Grafana stack is implemented for Project 5.\n- Prometheus scrapes the Project 5 API `/metrics` endpoint.\n- Grafana datasource provisioning points to the local Prometheus container.\n- Grafana dashboard provisioning loads this dashboard JSON.\n- API must run with `--host 0.0.0.0 --port 8005` for Docker Prometheus scraping.\n- This is local observability, not cloud or production HA observability.\n- Alert rules and long-term metric storage are still separate future work.",
-        "mode": "markdown"
+        "mode": "markdown",
+        "content": "Use this dashboard to read live local behavior of the Project 5 RAG API.\n\n- **Request volume** shows retrieval and answer request rate by status, mode, and provider.\n- **Retrieval latency p95** shows the 95th percentile latency for `/retrieve` requests.\n- **Answer generation latency p95** shows the 95th percentile latency for `/answer` generation.\n- **Empty retrieval and insufficient evidence** shows when retrieval or grounded answering cannot produce usable evidence.\n- **LLM provider usage and failures** shows which provider was selected and whether provider calls failed.\n- **Local vector index document count** shows the current indexed document count exposed by the API.\n- **Selected range totals** show total retrieval and answer requests visible in the selected Grafana time window.\n- Zero values are expected for failure or empty-evidence panels when no such events occurred in the selected range.\n\nThis dashboard validates local live observability for Project 5. It does not represent cloud or production HA monitoring."
       },
-      "title": "Implementation notes",
+      "title": "What this dashboard shows",
       "type": "text"
     }
   ],

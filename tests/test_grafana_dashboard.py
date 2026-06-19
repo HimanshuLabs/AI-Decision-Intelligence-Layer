@@ -106,25 +106,28 @@ def test_project5_grafana_dashboard_has_required_panel_titles() -> None:
         "Local vector index document count",
         "Retrieval requests in selected range",
         "Answer requests in selected range",
-        "Implementation notes",
+        "What this dashboard shows",
     } <= titles
 
 
-def test_project5_grafana_dashboard_documents_live_local_scope_and_limits() -> None:
+def test_project5_grafana_dashboard_explains_tracked_signals() -> None:
     dashboard = load_dashboard()
-    notes_panel = next(
-        panel for panel in dashboard["panels"] if panel["title"] == "Implementation notes"
+    guide_panel = next(
+        panel for panel in dashboard["panels"] if panel["title"] == "What this dashboard shows"
     )
-    content = notes_panel["options"]["content"]
+    content = guide_panel["options"]["content"]
 
     expected_phrases = (
-        "Live local Prometheus and Grafana stack is implemented",
-        "Prometheus scrapes the Project 5 API `/metrics` endpoint",
-        "Grafana datasource provisioning points to the local Prometheus container",
-        "Grafana dashboard provisioning loads this dashboard JSON",
-        "--host 0.0.0.0 --port 8005",
-        "local observability, not cloud or production HA observability",
-        "Alert rules and long-term metric storage are still separate future work",
+        "live local behavior of the Project 5 RAG API",
+        "Request volume",
+        "Retrieval latency p95",
+        "Answer generation latency p95",
+        "Empty retrieval and insufficient evidence",
+        "LLM provider usage and failures",
+        "Local vector index document count",
+        "Selected range totals",
+        "Zero values are expected",
+        "does not represent cloud or production HA monitoring",
     )
 
     for phrase in expected_phrases:
@@ -132,3 +135,4 @@ def test_project5_grafana_dashboard_documents_live_local_scope_and_limits() -> N
 
     assert "\\n" not in content
     assert "Does not claim live Grafana deployment" not in content
+    assert "API must run with" not in content
