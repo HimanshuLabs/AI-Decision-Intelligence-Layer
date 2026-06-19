@@ -1,0 +1,98 @@
+"""Project 5 local RAG pipeline Airflow DAG.
+
+This DAG is intentionally thin orchestration glue. It delegates every stage to
+scripts/run_local_pipeline.py so Airflow schedules known-good local operator
+commands instead of reimplementing Project 5 business logic.
+
+Each task executes the Project 5 application runtime from .venv.
+"""
+
+from __future__ import annotations
+
+import os
+import shlex
+from datetime import datetime, timedelta
+from itertools import pairwise
+from pathlib import Path
+
+from airflow.providers.standard.operators.bash import BashOperator
+from airflow.sdk import DAG
+
+DAG_ID = "project5_local_rag_pipeline"
+
+REPO_ROOT = Path(
+    os.environ.get(
+        "PROJECT5_REPO_ROOT",
+        Path(__file__).resolve().parents[1],
+    ),
+)
+
+APP_PYTHON_RELATIVE = ".venv/bin/python"
+PIPELINE_SCRIPT_RELATIVE = "scripts/run_local_pipeline.py"
+
+APP_PYTHON = REPO_ROOT / APP_PYTHON_RELATIVE
+PIPELINE_SCRIPT = REPO_ROOT / PIPELINE_SCRIPT_RELATIVE
+
+DEFAULT_ARGS = {
+    "owner": "project5",
+    "depends_on_past": False,
+    "retries": 1,
+    "retry_delay": timedelta(minutes=2),
+}
+
+STAGES = [
+    ("preflight_environment", "preflight"),
+    ("extract_sources", "extract"),
+    ("generate_documents", "generate"),
+    ("validate_documents", "validate"),
+    ("chunk_documents", "chunk"),
+    ("embed_chunks", "embed"),
+    ("incremental_index", "index"),
+    ("run_rag_evaluation", "evaluate"),
+    ("evaluate_alerts", "alerts"),
+    ("emit_pipeline_status", "status"),
+]
+
+
+def pipeline_command(stage: str) -> str:
+    """Build a shell-safe local pipeline command for one stage."""
+    return " ".join(
+        [
+            "set -euo pipefail;",
+            "cd",
+            shlex.quote(str(REPO_ROOT)) + ";",
+            shlex.quote(str(APP_PYTHON)),
+            shlex.quote(str(PIPELINE_SCRIPT)),
+            "--repo-root",
+            shlex.quote(str(REPO_ROOT)),
+            "--mode",
+            "sample",
+            "--stage",
+            shlex.quote(stage),
+            "--pretty",
+        ],
+    )
+
+
+with DAG(
+    dag_id=DAG_ID,
+    description="Local-first Project 5 RAG artifact pipeline orchestration.",
+    default_args=DEFAULT_ARGS,
+    start_date=datetime(2026, 6, 19),
+    schedule=None,
+    catchup=False,
+    max_active_runs=1,
+    tags=["project5", "rag", "local-first", "decision-intelligence"],
+) as dag:
+    tasks = [
+        BashOperator(
+            task_id=task_id,
+            bash_command=pipeline_command(stage),
+            cwd=str(REPO_ROOT),
+            append_env=True,
+        )
+        for task_id, stage in STAGES
+    ]
+
+    for upstream, downstream in pairwise(tasks):
+        upstream >> downstream
