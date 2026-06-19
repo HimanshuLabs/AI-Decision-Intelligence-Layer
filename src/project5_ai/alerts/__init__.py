@@ -1,4 +1,4 @@
-"""Local alert event models for Project 5 observability."""
+"""Local alert event models and writers for Project 5 observability."""
 
 from project5_ai.alerts.models import (
     AlertEvent,
@@ -6,10 +6,18 @@ from project5_ai.alerts.models import (
     AlertStatus,
     AlertType,
 )
+from project5_ai.alerts.writer import (
+    AlertEventWriter,
+    InMemoryAlertEventWriter,
+    JsonlAlertEventWriter,
+)
 
 __all__ = [
     "AlertEvent",
+    "AlertEventWriter",
     "AlertSeverity",
     "AlertStatus",
     "AlertType",
+    "InMemoryAlertEventWriter",
+    "JsonlAlertEventWriter",
 ]
