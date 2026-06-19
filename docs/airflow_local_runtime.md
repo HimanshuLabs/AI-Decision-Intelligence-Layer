@@ -84,6 +84,28 @@ Scheduler healthy
 Triggerer healthy
 Dag Processor healthy
 ```
+## Operator script path
+
+The preferred operator path is to use the committed local runtime scripts:
+
+```bash
+scripts/start_airflow_local.sh
+scripts/stop_airflow_local.sh
+```
+
+These scripts encode the validated Project 5 runtime contract:
+
+```text
+Airflow UI/API uses 127.0.0.1:8085
+Project 5 does not bind Airflow to 8080
+api-server, scheduler, dag-processor, and triggerer start together
+AIRFLOW__API__BASE_URL is set to http://127.0.0.1:8085
+AIRFLOW__CORE__EXECUTION_API_SERVER_URL is set to http://127.0.0.1:8085/execution/
+PID files are tracked under /tmp
+shutdown removes Project 5 Airflow processes
+```
+
+Use the manual commands below only for debugging or for understanding what the scripts execute.
 
 ## Required local Airflow environment
 
@@ -102,6 +124,13 @@ export AIRFLOW__CORE__EXECUTION_API_SERVER_URL="http://127.0.0.1:8085/execution/
 The execution API settings are required. Without them, task execution can try the wrong default API location and fail before the BashOperator command runs.
 
 ## Start command
+Preferred command from the repository root:
+
+```bash
+scripts/start_airflow_local.sh
+```
+
+Manual equivalent for debugging:
 
 From the repository root:
 
@@ -258,6 +287,13 @@ export AIRFLOW__CORE__EXECUTION_API_SERVER_URL="http://127.0.0.1:8085/execution/
 After applying the fix, both CLI-triggered and UI-triggered DAG runs succeeded.
 
 ## Stop command
+Preferred command from the repository root:
+
+```bash
+scripts/stop_airflow_local.sh
+```
+
+Manual equivalent for debugging:
 
 Stop the Project 5 local Airflow runtime with:
 
