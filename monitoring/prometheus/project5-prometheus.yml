@@ -1,0 +1,17 @@
+# Project 5 API must run with:
+# python -m uvicorn project5_ai.api.app:app --host 0.0.0.0 --port 8005
+# Docker Prometheus reaches the host API through host.docker.internal.
+
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: project5-api
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - host.docker.internal:8005
+        labels:
+          service: project5-api
+          environment: local
