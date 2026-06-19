@@ -195,6 +195,9 @@ incremental local indexing CLI
 local vector index snapshot rewrite
 index version metadata
 runtime state persistence
+retrieval API integration through /documents/search, /retrieve, and /answer
+local grounded answer generation with mock provider
+optional local Ollama answer smoke with llama3.2:3b
 Not implemented yet
 
 Not implemented yet:
@@ -205,8 +208,40 @@ partial shard compaction
 concurrent writer locking
 Airflow orchestration
 Prometheus metrics
-retrieval API integration
-LLM answer generation
 cloud vector database integration
 
-Those are future checkpoints. Do not claim them as implemented.
+Those are future checkpoints. Do not claim them as implemented. Retrieval API integration and grounded answer generation are now implemented locally. Endpoint operations are documented in `docs/retrieval_api_operations.md`.
+
+
+## Retrieval and grounded answer API
+
+Detailed endpoint operations live in:
+
+```text
+docs/retrieval_api_operations.md
+```
+
+Current local status:
+
+- `/documents/search` returns retrieved evidence only.
+- `/retrieve` returns retrieved evidence only and never includes an `answer` field.
+- `/answer` retrieves evidence first and then generates a grounded answer.
+- The default `/answer` provider is `mock`, which is safe for CI and local tests.
+- The optional live provider is `ollama` with `llama3.2:3b`.
+- Empty retrieval returns insufficient evidence and does not call the provider.
+- Runtime artifacts under `data/generated/vector_index/` remain ignored by Git.
+
+Local API port:
+
+```text
+127.0.0.1:8005
+```
+
+Ollama runtime for optional local answer smoke:
+
+```text
+127.0.0.1:11434
+```
+
+The Ollama path is optional. Do not make CI, unit tests, or default validation depend on a live model server.
+

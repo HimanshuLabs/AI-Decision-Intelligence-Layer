@@ -25,11 +25,17 @@ Implemented locally:
 - API debug trace for document search and retrieve.
 - Minimum score filtering for retrieve responses.
 - HTTP 503 mapping for retrieval execution failures.
+- Provider-neutral LLM contracts.
+- Grounded prompt templates for retrieved evidence.
+- Mock LLM provider for deterministic local and CI answer tests.
+- Optional local Ollama provider using `llama3.2:3b`.
+- Grounded answer service from `RetrieveResponse` to cited answer output.
+- `POST /answer` grounded answer API endpoint.
+- `AnswerRequest` and `AnswerResponse` API schemas.
+- Insufficient-evidence answer behavior when retrieval returns no usable context.
 
 Not implemented yet:
 
-- Natural-language answer formatter.
-- LLM prompt generation.
 - Query cache.
 - PostgreSQL persistence for retrieval logs.
 - Authentication or authorization.
@@ -37,8 +43,10 @@ Not implemented yet:
 
 ## Design principle
 
-Retrieval is the evidence layer. The LLM, when added later, must not be treated
-as a database and must not answer from memory. The runtime sequence is:
+Retrieval is the evidence layer. The optional LLM answer layer must not be treated
+as a database and must not answer from memory. The implemented `/answer` path
+runs retrieval first, builds a grounded prompt from retrieved evidence, and only
+then calls the selected provider. The runtime sequence is:
 
 ```text
 natural-language query
@@ -57,10 +65,10 @@ RetrievedChunk records
         ↓
 citations and retrieval trace
         ↓
-future no-LLM or LLM answer layer
+`/retrieve` evidence response or `/answer` grounded answer layer
 
-If retrieval returns no usable chunks, the downstream answer layer must treat the
-request as insufficient evidence.
+If retrieval returns no usable chunks, `/answer` returns an insufficient-evidence
+response and does not call the selected provider.
 
 Engine boundary
 
@@ -177,7 +185,7 @@ Example:
 
 project1.events_sample:evt_sample_001#498f2e7bda2d
 
-This gives the future answer layer a compact citation while preserving full
+This gives the grounded answer layer a compact citation while preserving full
 lineage in metadata.
 
 Retrieval trace
@@ -279,7 +287,7 @@ a chatbot shortcut.
 ## Metadata filtering
 
 Metadata filtering is now part of the retrieval layer. It constrains semantic
-search before answer formatting or future LLM generation. This keeps retrieval
+search before answer formatting or LLM generation. This keeps retrieval
 grounded by source, domain, event time, schema version, and governance metadata
 instead of relying on nearest-neighbor similarity alone.
 
@@ -420,7 +428,7 @@ Hybrid retrieval exists because vector search and keyword search solve different
 - Keyword search catches exact source record IDs, model versions, SKU IDs, table/entity names, and rare operational terms.
 - Hybrid fusion gives a document more weight when both retrieval channels agree.
 
-The implementation is local-first and does not require Elasticsearch, OpenSearch, Postgres full-text search, OpenAI, Pinecone, Chroma, FAISS, or an LLM.
+The retrieval implementation is local-first and does not require Elasticsearch, OpenSearch, Postgres full-text search, OpenAI, Pinecone, Chroma, FAISS, or a live LLM. The optional Ollama path is only used when `/answer` is called with `llm_provider="ollama"` and is not required for CI.
 
 It uses the existing local vector index snapshot files:
 
@@ -499,7 +507,7 @@ Current non-implemented boundaries:
 - Metrics backend lookup is not implemented yet.
 - No LLM is involved in routing.
 
-This keeps the platform aligned with the retrieval-first architecture: route selection happens before retrieval or structured execution, and future answer generation must still use retrieved or tool-returned evidence only.
+This keeps the platform aligned with the retrieval-first architecture: route selection happens before retrieval or structured execution, and answer generation must still use retrieved or tool-returned evidence only.
 ### Heuristic reranking
 
 Project 5 supports deterministic local reranking after vector, keyword, or hybrid retrieval. Reranking is a post-retrieval step only: it does not replace metadata filtering, hybrid fusion, source lineage, or the rule-based query router.
