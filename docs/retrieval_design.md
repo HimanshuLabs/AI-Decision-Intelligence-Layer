@@ -534,3 +534,7 @@ When reranking is enabled, each JSON result includes the original retrieval scor
 Route matching intentionally uses only route-relevant metadata fields such as source project, source entity, source record ID, domain tag, pipeline run ID, and security classification. Generic embedding metadata is ignored for route matching so that fields like `embedding_model` do not accidentally make every chunk appear related to model or anomaly queries.
 
 Cross-encoder reranking is still optional and not implemented. If added later, it should sit behind a provider abstraction, remain disabled for local tests, and preserve the same explanation and lineage contract.
+
+### API observability status
+
+Current implementation includes a JSON `/metrics` placeholder endpoint. This is intentionally not a Prometheus endpoint yet. Runtime counters, histograms, gauges, and Prometheus exposition remain planned work. The repository does not currently require `prometheus-client`.

@@ -705,3 +705,29 @@ git diff --cached --name-only
 ```
 
 Generated files must not appear as staged files.
+
+## Metrics endpoint status
+
+Implemented locally:
+
+- `GET /metrics` exists as an explicit JSON placeholder endpoint.
+- The endpoint returns `MetricsPlaceholderResponse` with `status="not_implemented"`.
+- The endpoint is exposed in OpenAPI so API clients can discover the future metrics surface.
+
+Not implemented yet:
+
+- Prometheus text exposition format.
+- Runtime counters, gauges, or histograms.
+- Retrieval request count metric.
+- Answer request count metric.
+- Retrieval latency metric.
+- Answer generation latency metric.
+- Empty retrieval / insufficient-evidence metric.
+- LLM provider failure metric.
+
+Operational interpretation:
+
+- Treat `/metrics` as a contract placeholder only.
+- Do not scrape it with Prometheus yet.
+- Do not claim Prometheus integration until `prometheus-client` is added and validated.
+- Use `/health`, `/index/status`, `/retrieve`, and `/answer` for current API smoke checks.
