@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Any
@@ -15,6 +16,7 @@ from project5_ai.api.answer_audit import (
 )
 from project5_ai.api.answer_service import AnswerServiceError, answer_with_local_index
 from project5_ai.api.dependencies import ApiRequestContext, get_request_context
+from project5_ai.api.metrics import ApiMetrics, create_api_metrics, observe_retrieval_response
 from project5_ai.api.retrieve_service import retrieve_documents_with_local_index
 from project5_ai.api.schemas import (
     AnswerRequest,
@@ -164,6 +166,7 @@ def create_app(
     document_search_handler: DocumentSearchHandler | None = None,
     retrieve_handler: RetrieveHandler | None = None,
     answer_handler: AnswerHandler | None = None,
+    api_metrics: ApiMetrics | None = None,
 ) -> FastAPI:
     """Create the Project 5 retrieval API application."""
     active_document_search_handler = (
@@ -171,6 +174,7 @@ def create_app(
     )
     active_retrieve_handler = retrieve_handler or build_local_retrieve_handler(index_path)
     active_answer_handler = answer_handler or build_local_answer_handler(index_path)
+    active_api_metrics = api_metrics or create_api_metrics()
 
     app = FastAPI(
         title="Project 5 Retrieval API",
@@ -221,9 +225,18 @@ def create_app(
         context: Annotated[ApiRequestContext, Depends(get_request_context)],
     ) -> RetrieveResponse:
         """Return retrieval evidence without answer generation or LLM calls."""
+        started_at = time.perf_counter()
         try:
-            return active_retrieve_handler(request=request, context=context)
+            response = active_retrieve_handler(request=request, context=context)
         except DocumentSearchServiceError as exc:
+            latency_ms = (time.perf_counter() - started_at) * 1000
+            observe_retrieval_response(
+                metrics=active_api_metrics,
+                status="error",
+                mode=request.mode,
+                latency_ms=latency_ms,
+                result_count=0,
+            )
             raise HTTPException(
                 status_code=503,
                 detail={
@@ -233,6 +246,16 @@ def create_app(
                     "trace_id": context.trace_id,
                 },
             ) from exc
+
+        latency_ms = (time.perf_counter() - started_at) * 1000
+        observe_retrieval_response(
+            metrics=active_api_metrics,
+            status=response.status,
+            mode=request.mode,
+            latency_ms=latency_ms,
+            result_count=response.total_results,
+        )
+        return response
 
     @app.post("/answer", response_model=AnswerResponse)
     def answer(

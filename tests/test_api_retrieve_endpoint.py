@@ -212,3 +212,206 @@ def test_openapi_schema_includes_retrieve_endpoint() -> None:
 
     assert response.status_code == 200
     assert "/retrieve" in response.json()["paths"]
+
+
+
+def build_retrieved_document():
+    """Build a minimal retrieved document for endpoint metrics tests."""
+    from datetime import UTC, datetime
+
+    from project5_ai.api.schemas import ApiCitation, RetrievedDocument
+
+    metadata = {
+        "source_project": "project1",
+        "source_system": "local_file",
+        "source_entity": "events_sample",
+        "source_record_id": "evt_sample_001",
+        "chunk_hash": "a" * 64,
+        "event_timestamp": "2026-06-17T08:30:00+00:00",
+        "schema_version": "source_schema_v001",
+        "domain_tag": "streaming_events",
+    }
+
+    return RetrievedDocument(
+        document_id="chunk_project1_events_evt_sample_001_000",
+        text="Project 1 streaming event sample evidence.",
+        score=0.91,
+        metadata=metadata,
+        citation=ApiCitation(
+            document_id="chunk_project1_events_evt_sample_001_000",
+            source_project="project1",
+            source_system="local_file",
+            source_entity="events_sample",
+            source_record_id="evt_sample_001",
+            chunk_hash="a" * 64,
+            event_timestamp=datetime(2026, 6, 17, 8, 30, tzinfo=UTC),
+        ),
+    )
+
+
+def build_retrieve_response(*, status: str, total_results: int, results: list):
+    """Build a RetrieveResponse for endpoint metrics tests."""
+    from project5_ai.api.schemas import RetrieveResponse
+
+    return RetrieveResponse(
+        status=status,
+        query="show Project 1 streaming events",
+        request_id="req_metrics_test",
+        trace_id="trace_metrics_test",
+        total_results=total_results,
+        results=results,
+        debug_trace=None,
+    )
+
+
+def stub_retrieve_handler(response):
+    """Return a retrieve handler that always returns the supplied response."""
+
+    def handler(*, request, context):
+        return response
+
+    return handler
+
+
+def failing_retrieve_handler(message: str):
+    """Return a retrieve handler that raises a retrieval service error."""
+    from project5_ai.api.search_service import DocumentSearchServiceError
+
+    def handler(*, request, context):
+        raise DocumentSearchServiceError(message)
+
+    return handler
+
+
+def post_json(app, path: str, payload: dict):
+    """Execute a JSON POST request against an ASGI app."""
+    import asyncio
+
+    import httpx
+
+    async def _post():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(
+            transport=transport,
+            base_url="http://testserver",
+        ) as client:
+            return await client.post(path, json=payload)
+
+    return asyncio.run(_post())
+
+def test_retrieve_endpoint_records_success_metrics() -> None:
+    from prometheus_client import CollectorRegistry, generate_latest
+
+    from project5_ai.api.metrics import create_api_metrics
+
+    registry = CollectorRegistry(auto_describe=True)
+    api_metrics = create_api_metrics(registry=registry)
+
+    response_payload = build_retrieve_response(
+        status="ok",
+        total_results=1,
+        results=[build_retrieved_document()],
+    )
+
+    app = create_app(
+        retrieve_handler=stub_retrieve_handler(response_payload),
+        api_metrics=api_metrics,
+    )
+
+    response = post_json(
+        app,
+        "/retrieve",
+        {
+            "query": "show Project 1 streaming events",
+            "top_k": 5,
+            "mode": "hybrid",
+        },
+    )
+
+    assert response.status_code == 200
+
+    metrics_output = generate_latest(registry).decode("utf-8")
+    assert 'project5_retrieval_requests_total{mode="hybrid",status="ok"} 1.0' in metrics_output
+    assert (
+        'project5_retrieval_latency_seconds_count{mode="hybrid",status="ok"} 1.0'
+        in metrics_output
+    )
+    assert 'project5_empty_retrieval_total{endpoint="retrieve",mode="hybrid"}' not in metrics_output
+
+
+def test_retrieve_endpoint_records_empty_retrieval_metrics() -> None:
+    from prometheus_client import CollectorRegistry, generate_latest
+
+    from project5_ai.api.metrics import create_api_metrics
+
+    registry = CollectorRegistry(auto_describe=True)
+    api_metrics = create_api_metrics(registry=registry)
+
+    response_payload = build_retrieve_response(
+        status="empty",
+        total_results=0,
+        results=[],
+    )
+
+    app = create_app(
+        retrieve_handler=stub_retrieve_handler(response_payload),
+        api_metrics=api_metrics,
+    )
+
+    response = post_json(
+        app,
+        "/retrieve",
+        {
+            "query": "show Project 4 anomaly records",
+            "top_k": 5,
+            "mode": "vector",
+        },
+    )
+
+    assert response.status_code == 200
+
+    metrics_output = generate_latest(registry).decode("utf-8")
+    assert (
+        'project5_retrieval_requests_total{mode="vector",status="empty"} 1.0'
+        in metrics_output
+    )
+    assert (
+        'project5_empty_retrieval_total{endpoint="retrieve",mode="vector"} 1.0'
+        in metrics_output
+    )
+
+
+def test_retrieve_endpoint_records_error_metrics() -> None:
+    from prometheus_client import CollectorRegistry, generate_latest
+
+    from project5_ai.api.metrics import create_api_metrics
+
+    registry = CollectorRegistry(auto_describe=True)
+    api_metrics = create_api_metrics(registry=registry)
+
+    app = create_app(
+        retrieve_handler=failing_retrieve_handler("search backend unavailable"),
+        api_metrics=api_metrics,
+    )
+
+    response = post_json(
+        app,
+        "/retrieve",
+        {
+            "query": "show Project 1 streaming events",
+            "top_k": 5,
+            "mode": "keyword",
+        },
+    )
+
+    assert response.status_code == 503
+
+    metrics_output = generate_latest(registry).decode("utf-8")
+    assert (
+        'project5_retrieval_requests_total{mode="keyword",status="error"} 1.0'
+        in metrics_output
+    )
+    assert (
+        'project5_retrieval_latency_seconds_count{mode="keyword",status="error"} 1.0'
+        in metrics_output
+    )
