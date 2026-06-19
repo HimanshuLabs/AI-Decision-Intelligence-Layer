@@ -110,15 +110,25 @@ def test_project5_grafana_dashboard_has_required_panel_titles() -> None:
     } <= titles
 
 
-def test_project5_grafana_dashboard_documents_planned_gaps_without_fake_metrics() -> None:
+def test_project5_grafana_dashboard_documents_live_local_scope_and_limits() -> None:
     dashboard = load_dashboard()
     notes_panel = next(
         panel for panel in dashboard["panels"] if panel["title"] == "Implementation notes"
     )
     content = notes_panel["options"]["content"]
 
-    assert "Does not claim live Grafana deployment" in content
-    assert "Prometheus server scrape config" in content
-    assert "Index freshness" in content
-    assert "fallback count" in content
-    assert "planned work" in content
+    expected_phrases = (
+        "Live local Prometheus and Grafana stack is implemented",
+        "Prometheus scrapes the Project 5 API `/metrics` endpoint",
+        "Grafana datasource provisioning points to the local Prometheus container",
+        "Grafana dashboard provisioning loads this dashboard JSON",
+        "--host 0.0.0.0 --port 8005",
+        "local observability, not cloud or production HA observability",
+        "Alert rules and long-term metric storage are still separate future work",
+    )
+
+    for phrase in expected_phrases:
+        assert phrase in content
+
+    assert "\\n" not in content
+    assert "Does not claim live Grafana deployment" not in content

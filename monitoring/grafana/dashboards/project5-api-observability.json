@@ -61,8 +61,10 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (status, mode) (rate(project5_retrieval_requests_total[$__rate_interval]))",
+          "editorMode": "code",
+          "expr": "sum by (status, mode) (rate(project5_retrieval_requests_total[5m]))",
           "legendFormat": "retrieve {{status}} {{mode}}",
+          "range": true,
           "refId": "A"
         },
         {
@@ -70,8 +72,10 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (status, answer_status, provider) (rate(project5_answer_requests_total[$__rate_interval]))",
+          "editorMode": "code",
+          "expr": "sum by (status, answer_status, provider) (rate(project5_answer_requests_total[5m]))",
           "legendFormat": "answer {{status}} {{answer_status}} {{provider}}",
+          "range": true,
           "refId": "B"
         }
       ],
@@ -111,8 +115,10 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, status, mode) (rate(project5_retrieval_latency_seconds_bucket[$__rate_interval])))",
+          "editorMode": "code",
+          "expr": "histogram_quantile(0.95, sum by (le, status, mode) (increase(project5_retrieval_latency_seconds_bucket[$__range])))",
           "legendFormat": "retrieve p95 {{status}} {{mode}}",
+          "range": true,
           "refId": "A"
         }
       ],
@@ -152,8 +158,10 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, answer_status, provider) (rate(project5_answer_generation_latency_seconds_bucket[$__rate_interval])))",
+          "editorMode": "code",
+          "expr": "histogram_quantile(0.95, sum by (le, answer_status, provider) (increase(project5_answer_generation_latency_seconds_bucket[$__range])))",
           "legendFormat": "answer p95 {{answer_status}} {{provider}}",
+          "range": true,
           "refId": "A"
         }
       ],
@@ -193,8 +201,10 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (endpoint, mode) (increase(project5_empty_retrieval_total[$__range]))",
-          "legendFormat": "empty {{endpoint}} {{mode}}",
+          "editorMode": "code",
+          "expr": "sum(increase(project5_empty_retrieval_total[$__range])) or vector(0)",
+          "legendFormat": "empty retrieval",
+          "range": true,
           "refId": "A"
         },
         {
@@ -202,8 +212,10 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (provider) (increase(project5_insufficient_evidence_total[$__range]))",
-          "legendFormat": "insufficient evidence {{provider}}",
+          "editorMode": "code",
+          "expr": "sum(increase(project5_insufficient_evidence_total[$__range])) or vector(0)",
+          "legendFormat": "insufficient evidence",
+          "range": true,
           "refId": "B"
         }
       ],
@@ -243,8 +255,10 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (provider) (increase(project5_llm_provider_selected_total[$__range]))",
+          "editorMode": "code",
+          "expr": "sum by (provider) (increase(project5_llm_provider_selected_total[$__range])) or vector(0)",
           "legendFormat": "selected {{provider}}",
+          "range": true,
           "refId": "A"
         },
         {
@@ -252,8 +266,10 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (provider) (increase(project5_llm_provider_failure_total[$__range]))",
+          "editorMode": "code",
+          "expr": "sum by (provider) (increase(project5_llm_provider_failure_total[$__range])) or vector(0)",
           "legendFormat": "failure {{provider}}",
+          "range": true,
           "refId": "B"
         }
       ],
@@ -293,8 +309,10 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "project5_index_document_count",
-          "legendFormat": "index documents",
+          "editorMode": "code",
+          "expr": "project5_index_document_count or vector(0)",
+          "legendFormat": "indexed documents",
+          "range": true,
           "refId": "A"
         }
       ],
@@ -335,8 +353,10 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(increase(project5_retrieval_requests_total[$__range]))",
+          "editorMode": "code",
+          "expr": "sum(max_over_time(project5_retrieval_requests_total[$__range]))",
           "legendFormat": "retrieval requests",
+          "range": true,
           "refId": "A"
         }
       ],
@@ -377,8 +397,10 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(increase(project5_answer_requests_total[$__range]))",
+          "editorMode": "code",
+          "expr": "sum(max_over_time(project5_answer_requests_total[$__range]))",
           "legendFormat": "answer requests",
+          "range": true,
           "refId": "A"
         }
       ],
@@ -398,12 +420,7 @@
       },
       "id": 9,
       "options": {
-        "code": {
-          "language": "markdown",
-          "showLineNumbers": false,
-          "showMiniMap": false
-        },
-        "content": "## Current dashboard scope\\n- Uses only Project 5 API Prometheus metrics already implemented locally.\\n- Does not claim live Grafana deployment.\\n- Does not include Prometheus server scrape config.\\n- Index freshness, fallback count, alerting, and persistent metrics storage remain planned work.\\n- `project5_index_document_count` is the current index-size proxy; a dedicated vector-index-size metric is not implemented yet.",
+        "content": "Current dashboard scope\n\n- Live local Prometheus and Grafana stack is implemented for Project 5.\n- Prometheus scrapes the Project 5 API `/metrics` endpoint.\n- Grafana datasource provisioning points to the local Prometheus container.\n- Grafana dashboard provisioning loads this dashboard JSON.\n- API must run with `--host 0.0.0.0 --port 8005` for Docker Prometheus scraping.\n- This is local observability, not cloud or production HA observability.\n- Alert rules and long-term metric storage are still separate future work.",
         "mode": "markdown"
       },
       "title": "Implementation notes",
