@@ -1,0 +1,61 @@
+# Git and editor state
+.git
+.gitignore
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Python caches and build outputs
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Local virtual environments
+.venv/
+venv/
+env/
+.venv-airflow/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+*secret*
+*credential*
+*credentials*
+*token*
+*api_key*
+*apikey*
+id_rsa
+id_ed25519
+
+# Runtime/generated artifacts
+data/generated/
+logs/
+*.log
+
+# Local Airflow runtime
+.airflow-local/
+airflow.db
+standalone_admin_password.txt
+airflow-webserver.pid
+airflow-scheduler.pid
+
+# Local databases and volumes
+*.db
+*.sqlite
+*.sqlite3
+
+# Docker/runtime noise
+docker-volume*/
+tmp/

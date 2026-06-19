@@ -1,0 +1,27 @@
+name: project5-api-local
+
+services:
+  api:
+    image: project5-rag-api:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: project5-rag-api-local
+    ports:
+      - "127.0.0.1:8005:8005"
+    environment:
+      PROJECT5_API_HOST: "0.0.0.0"
+      PROJECT5_API_PORT: "8005"
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - type: bind
+        source: ./data/generated/vector_index
+        target: /app/data/generated/vector_index
+        read_only: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"
