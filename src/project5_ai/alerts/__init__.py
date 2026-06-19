@@ -1,5 +1,11 @@
 """Local alert event models, rules, and writers for Project 5 observability."""
 
+from project5_ai.alerts.default_rules import (
+    DEFAULT_ALERT_RULES,
+    alert_rules_by_id,
+    build_default_alert_rules,
+    default_alert_rules_by_id,
+)
 from project5_ai.alerts.models import (
     AlertEvent,
     AlertSeverity,
@@ -20,6 +26,7 @@ from project5_ai.alerts.writer import (
 )
 
 __all__ = [
+    "DEFAULT_ALERT_RULES",
     "AlertComparison",
     "AlertEvent",
     "AlertEventWriter",
@@ -30,6 +37,9 @@ __all__ = [
     "AlertType",
     "InMemoryAlertEventWriter",
     "JsonlAlertEventWriter",
+    "alert_rules_by_id",
+    "build_default_alert_rules",
+    "default_alert_rules_by_id",
     "evaluate_alert_rules",
     "triggered_alert_events",
 ]
