@@ -8,7 +8,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Response
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from project5_ai.api.answer_audit import (
     answer_failure_audit_payload,
@@ -31,7 +32,6 @@ from project5_ai.api.schemas import (
     DocumentSearchResponse,
     HealthResponse,
     IndexStatusResponse,
-    MetricsPlaceholderResponse,
     RetrieveRequest,
     RetrieveResponse,
 )
@@ -201,10 +201,13 @@ def create_app(
         """Return local vector index status."""
         return build_index_status(index_path=index_path)
 
-    @app.get("/metrics", response_model=MetricsPlaceholderResponse)
-    def metrics() -> MetricsPlaceholderResponse:
-        """Return explicit JSON placeholder until Prometheus metrics are implemented."""
-        return MetricsPlaceholderResponse()
+    @app.get("/metrics", response_class=Response)
+    def metrics() -> Response:
+        """Return Prometheus text exposition for API metrics."""
+        return Response(
+            content=generate_latest(active_api_metrics.registry),
+            media_type=CONTENT_TYPE_LATEST,
+        )
 
     @app.post("/documents/search", response_model=DocumentSearchResponse)
     def documents_search(
