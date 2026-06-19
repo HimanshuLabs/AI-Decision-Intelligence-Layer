@@ -1,8 +1,8 @@
 # Retrieval API Operations
 
-This document describes the currently implemented local retrieval API for Project 5.
+This document describes the currently implemented local retrieval and grounded answer API for Project 5.
 
-Project 5 is a local-first AI Decision Intelligence Layer. The retrieval API is not a chatbot endpoint. It is an evidence retrieval boundary over generated Project 1-4 context. Retrieval remains the source of truth. LLM answer generation is not implemented in this checkpoint.
+Project 5 is a local-first AI Decision Intelligence Layer. The API is not a generic chatbot endpoint. It is an evidence-first boundary over generated Project 1-4 context. Retrieval remains the source of truth. The grounded answer endpoint runs retrieval first and uses an optional LLM only after evidence is selected.
 
 ## Implemented status
 
@@ -13,6 +13,7 @@ Implemented locally:
 - `GET /index/status`.
 - `POST /documents/search`.
 - `POST /retrieve`.
+- `POST /answer`.
 - Request and trace ID propagation with `X-Request-ID` and `X-Trace-ID`.
 - Local vector index visibility from `data/generated/vector_index`.
 - Document search over the local generated vector index.
@@ -22,21 +23,24 @@ Implemented locally:
 - Retrieved evidence with text, score, metadata, citation, rerank score, and rerank explanation.
 - No-LLM evidence retrieval through `/retrieve`.
 - Minimum score filtering for `/retrieve`.
+- Grounded answer generation through `/answer`.
+- Mock LLM provider as the default API answer provider.
+- Optional local Ollama provider for `/answer` with `llama3.2:3b`.
+- Prompt-template based answer generation using retrieved evidence only.
+- Insufficient-evidence response when retrieval returns no usable context.
+- `include_evidence=false` response mode for answer responses.
 - Empty result behavior when no matching or sufficient evidence is found.
 - HTTP 503 mapping when local search execution fails.
 - OpenAPI schema exposure.
 
 Not implemented yet:
 
-- Natural-language answer formatter.
-- LLM answer generation.
-- Prompt templates.
 - PostgreSQL query/result logging.
 - Prometheus metrics endpoint.
 - Authentication or authorization.
 - Direct in-process retrieval service replacing the local CLI adapter.
 - Cloud vector database integration.
-- OpenAI, Anthropic, Hugging Face, Pine Face, Pinecone, Milvus Cloud, AWS, GCP, or Databricks runtime dependency.
+- OpenAI, Anthropic, Hugging Face, Pinecone, Milvus Cloud, AWS, GCP, or Databricks runtime dependency.
 
 ## Local runtime
 
@@ -59,6 +63,8 @@ Runtime assumptions:
 - Runtime index artifacts live under `data/generated/vector_index/`.
 - Generated artifacts remain ignored by Git.
 - Tests must not require external APIs or paid services.
+- The default `/answer` provider is `mock`, which is CI-safe and requires no model runtime.
+- The optional `/answer` provider `ollama` requires a local Ollama runtime on `127.0.0.1:11434` and the `llama3.2:3b` model.
 
 Current local index files:
 
@@ -275,9 +281,169 @@ Expected behavior with the current local sample index:
 
 This is insufficient-evidence behavior. It is not an exception.
 
+### `POST /answer`
+
+Purpose:
+
+- Retrieves evidence first from the local generated vector index.
+- Builds a grounded prompt from retrieved evidence.
+- Generates an answer only after retrieval.
+- Uses `mock` as the default provider.
+- Allows optional local Ollama generation with `llm_provider="ollama"`.
+- Returns answer text, citations, provider metadata, usage counters, latency, and retrieved evidence.
+- Returns insufficient evidence when retrieval returns no usable context.
+
+This endpoint is the answer-generation boundary. It does not make the LLM the source of truth.
+
+Default mock request:
+
+```bash
+curl -s -X POST http://127.0.0.1:8005/answer \
+  -H 'Content-Type: application/json' \
+  -H 'X-Request-ID: req_answer_mock_manual_001' \
+  -H 'X-Trace-ID: trace_answer_mock_manual_001' \
+  -d '{
+    "query": "show Project 1 streaming events",
+    "top_k": 2,
+    "mode": "hybrid",
+    "rerank": true,
+    "debug": true,
+    "llm_provider": "mock",
+    "include_evidence": true,
+    "filters": {
+      "source_project": "project1"
+    }
+  }' | python -m json.tool
+```
+
+Expected behavior with the current local sample index:
+
+- HTTP 200.
+- `status="ok"`.
+- `answer_status="ok"`.
+- `provider_name="mock"`.
+- `evidence_count=2`.
+- `citations=["[1]", "[2]"]`.
+- `results` contains retrieved evidence when `include_evidence=true`.
+- `answer_metadata.evidence_document_ids` preserves source document IDs.
+- `debug_trace.details.implementation="local_cli_adapter"` when `debug=true`.
+
+Optional local Ollama request:
+
+```bash
+curl -s -X POST http://127.0.0.1:8005/answer \
+  -H 'Content-Type: application/json' \
+  -H 'X-Request-ID: req_answer_ollama_manual_001' \
+  -H 'X-Trace-ID: trace_answer_ollama_manual_001' \
+  -d '{
+    "query": "show Project 1 streaming events",
+    "top_k": 2,
+    "mode": "hybrid",
+    "rerank": true,
+    "debug": true,
+    "llm_provider": "ollama",
+    "include_evidence": true,
+    "filters": {
+      "source_project": "project1"
+    }
+  }' | python -m json.tool
+```
+
+Runtime prerequisites for `llm_provider="ollama"`:
+
+```bash
+ollama --version
+ollama list
+curl -s http://127.0.0.1:11434/api/tags | python -m json.tool
+```
+
+Expected local model:
+
+```text
+llama3.2:3b
+```
+
+Validated local Ollama smoke status:
+
+```text
+provider_name=ollama
+model_name=llama3.2:3b
+model_version=local-ollama
+answer_status=ok
+evidence_count=2
+citations=["[1]", "[2]"]
+finish_reason=stop
+temperature=0.0
+max_output_tokens=512
+```
+
+Observed local smoke timings on the validated machine:
+
+```text
+retrieval_latency_ms≈171
+generation_latency_ms≈7402
+usage_total_tokens=518
+```
+
+These timings are hardware/runtime observations, not service-level guarantees.
+
+Hidden evidence response mode:
+
+```bash
+curl -s -X POST http://127.0.0.1:8005/answer \
+  -H 'Content-Type: application/json' \
+  -H 'X-Request-ID: req_answer_hidden_manual_001' \
+  -H 'X-Trace-ID: trace_answer_hidden_manual_001' \
+  -d '{
+    "query": "show Project 1 streaming events",
+    "top_k": 2,
+    "mode": "hybrid",
+    "llm_provider": "mock",
+    "include_evidence": false
+  }' | python -m json.tool
+```
+
+Expected behavior:
+
+- `total_results` still reports the number of retrieved evidence records.
+- `evidence_count` still reports the number of evidence records used for the answer.
+- `citations` remains populated.
+- `results=[]` because evidence payloads are hidden from the response body.
+
+Insufficient-evidence behavior:
+
+```bash
+curl -s -X POST http://127.0.0.1:8005/answer \
+  -H 'Content-Type: application/json' \
+  -H 'X-Request-ID: req_answer_empty_manual_001' \
+  -H 'X-Trace-ID: trace_answer_empty_manual_001' \
+  -d '{
+    "query": "show Project 9 records",
+    "top_k": 5,
+    "mode": "hybrid",
+    "llm_provider": "mock",
+    "filters": {
+      "source_project": "project9"
+    }
+  }' | python -m json.tool
+```
+
+Expected behavior:
+
+- HTTP 200.
+- `status="empty"`.
+- `answer_status="insufficient_evidence"`.
+- `answer="Insufficient evidence: retrieval returned no usable context for this question."`
+- `evidence_count=0`.
+- `citations=[]`.
+- `answer_metadata.provider_called=false`.
+
+The provider is not called when there is no retrieved evidence.
+
+
 ## Request fields
 
-`POST /documents/search` and `POST /retrieve` accept:
+`POST /documents/search`, `POST /retrieve`, and `POST /answer` accept the common retrieval fields below. `POST /answer` also accepts answer-generation fields.
 
 | Field | Meaning |
 | --- | --- |
@@ -287,7 +453,9 @@ This is insufficient-evidence behavior. It is not an exception.
 | `filters` | Metadata filters mapped to the local search CLI. |
 | `rerank` | Enables deterministic heuristic reranking when true. |
 | `debug` | Includes API trace details when true. |
-| `min_score` | `/retrieve` only. Optional minimum evidence score after retrieval. |
+| `min_score` | `/retrieve` and `/answer`. Optional minimum evidence score after retrieval. |
+| `llm_provider` | `/answer` only. `mock` by default; `ollama` for local Ollama runtime. |
+| `include_evidence` | `/answer` only. When false, hides retrieved evidence records while preserving counts and citations. |
 
 Supported API filter fields currently include:
 
@@ -304,7 +472,7 @@ The API maps `source_entity` to the local search CLI's `--source-table` argument
 
 ## Response fields
 
-`POST /documents/search` and `POST /retrieve` return:
+`POST /documents/search` and `POST /retrieve` return retrieval evidence fields. `POST /answer` returns those fields plus answer-generation fields.
 
 | Field | Meaning |
 | --- | --- |
