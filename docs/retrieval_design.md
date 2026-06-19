@@ -537,7 +537,7 @@ Cross-encoder reranking is still optional and not implemented. If added later, i
 
 ### API observability status
 
-Current implementation includes a Prometheus `/metrics` endpoint backed by `prometheus-client`. The API exposes process-local counters, histograms, and gauges from an explicit API metrics collector. `/retrieve` records request count, latency, empty retrieval, and retrieval-error outcomes. `/answer` records answer request count, generation latency, insufficient evidence, selected provider, retrieval failure, generation failure, and LLM provider failure for generation errors. Prometheus server scrape configuration, Grafana dashboards, alerting, and persistent metrics storage remain planned work.
+Current implementation includes a Prometheus `/metrics` endpoint backed by `prometheus-client`. The API exposes process-local counters, histograms, and gauges from an explicit API metrics collector. `/retrieve` records request count, latency, empty retrieval, and retrieval-error outcomes. `/answer` records answer request count, generation latency, insufficient evidence, selected provider, retrieval failure, generation failure, and LLM provider failure for generation errors. Prometheus scrape configuration and Grafana dashboards are implemented for local observability. A deterministic local alerting layer is also implemented for typed alert events, JSONL/in-memory writers, default rules, and local rule evaluation. Prometheus alert rule files, Alertmanager, PostgreSQL alert persistence, API alert history, and Slack/email/webhook delivery remain planned work.
 
 ### Grounded answer validation
 
