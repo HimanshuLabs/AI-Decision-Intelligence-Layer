@@ -415,3 +415,195 @@ def test_openapi_schema_includes_answer_endpoint_without_changing_retrieve() -> 
     paths = response.json()["paths"]
     assert "/answer" in paths
     assert "/retrieve" in paths
+
+
+def test_answer_endpoint_records_insufficient_evidence_metrics() -> None:
+    from prometheus_client import CollectorRegistry, generate_latest
+
+    from project5_ai.api.metrics import create_api_metrics
+
+    registry = CollectorRegistry(auto_describe=True)
+    api_metrics = create_api_metrics(registry=registry)
+
+    app = create_app(
+        answer_handler=build_empty_answer_response,
+        api_metrics=api_metrics,
+    )
+
+    response = post(
+        app,
+        "/answer",
+        json={
+            "query": "show Project 4 anomaly records",
+            "top_k": 5,
+            "mode": "hybrid",
+            "llm_provider": "mock",
+        },
+    )
+
+    assert response.status_code == 200
+
+    metrics_output = generate_latest(registry).decode("utf-8")
+    assert (
+        'project5_answer_requests_total{'
+        'answer_status="insufficient_evidence",provider="mock",status="empty"} 1.0'
+        in metrics_output
+    )
+    assert 'project5_llm_provider_selected_total{provider="mock"} 1.0' in metrics_output
+    assert 'project5_insufficient_evidence_total{provider="mock"} 1.0' in metrics_output
+
+
+def test_answer_endpoint_records_success_generation_latency_metrics() -> None:
+    from prometheus_client import CollectorRegistry, generate_latest
+
+    from project5_ai.api.metrics import create_api_metrics
+
+    def successful_handler(
+        request: AnswerRequest,
+        context: ApiRequestContext,
+    ) -> AnswerResponse:
+        return AnswerResponse(
+            status="ok",
+            query=request.query,
+            request_id=context.request_id,
+            trace_id=context.trace_id,
+            total_results=1,
+            results=[],
+            debug_trace=None,
+            answer_status="ok",
+            answer="According to [1], Project 1 has retrieved evidence.",
+            evidence_count=1,
+            citations=["[1]"],
+            provider_name="mock",
+            model_name="mock-grounded-model",
+            model_version="test-v001",
+            prompt_version="grounded_answer_v001",
+            finish_reason="stop",
+            usage={"input_tokens": 10, "output_tokens": 5, "total_tokens": 15},
+            generation_latency_ms=25.0,
+            answer_metadata={"provider_called": True},
+        )
+
+    registry = CollectorRegistry(auto_describe=True)
+    api_metrics = create_api_metrics(registry=registry)
+
+    app = create_app(
+        answer_handler=successful_handler,
+        api_metrics=api_metrics,
+    )
+
+    response = post(
+        app,
+        "/answer",
+        json={
+            "query": "show Project 1 streaming events",
+            "top_k": 5,
+            "mode": "hybrid",
+            "llm_provider": "mock",
+        },
+    )
+
+    assert response.status_code == 200
+
+    metrics_output = generate_latest(registry).decode("utf-8")
+    assert (
+        'project5_answer_requests_total{'
+        'answer_status="ok",provider="mock",status="ok"} 1.0'
+        in metrics_output
+    )
+    assert (
+        'project5_answer_generation_latency_seconds_count{'
+        'answer_status="ok",provider="mock"} 1.0'
+        in metrics_output
+    )
+    assert (
+        'project5_answer_generation_latency_seconds_sum{'
+        'answer_status="ok",provider="mock"} 0.025'
+        in metrics_output
+    )
+    assert 'project5_llm_provider_selected_total{provider="mock"} 1.0' in metrics_output
+
+
+def test_answer_endpoint_records_retrieval_failure_metrics() -> None:
+    from prometheus_client import CollectorRegistry, generate_latest
+
+    from project5_ai.api.metrics import create_api_metrics
+
+    def failing_handler(
+        request: AnswerRequest,
+        context: ApiRequestContext,
+    ) -> AnswerResponse:
+        raise DocumentSearchServiceError("missing vector index file")
+
+    registry = CollectorRegistry(auto_describe=True)
+    api_metrics = create_api_metrics(registry=registry)
+
+    app = create_app(
+        answer_handler=failing_handler,
+        api_metrics=api_metrics,
+    )
+
+    response = post(
+        app,
+        "/answer",
+        json={
+            "query": "show Project 1 streaming events",
+            "llm_provider": "mock",
+        },
+    )
+
+    assert response.status_code == 503
+
+    metrics_output = generate_latest(registry).decode("utf-8")
+    assert (
+        'project5_answer_requests_total{'
+        'answer_status="retrieval_failed",provider="mock",status="error"} 1.0'
+        in metrics_output
+    )
+    assert 'project5_llm_provider_selected_total{provider="mock"} 1.0' in metrics_output
+    assert "project5_llm_provider_failure_total" in metrics_output
+    assert 'project5_llm_provider_failure_total{provider="mock"' not in metrics_output
+
+
+def test_answer_endpoint_records_generation_failure_metrics() -> None:
+    from prometheus_client import CollectorRegistry, generate_latest
+
+    from project5_ai.api.metrics import create_api_metrics
+
+    def failing_handler(
+        request: AnswerRequest,
+        context: ApiRequestContext,
+    ) -> AnswerResponse:
+        raise AnswerServiceError("LLM provider is unavailable: ollama")
+
+    registry = CollectorRegistry(auto_describe=True)
+    api_metrics = create_api_metrics(registry=registry)
+
+    app = create_app(
+        answer_handler=failing_handler,
+        api_metrics=api_metrics,
+    )
+
+    response = post(
+        app,
+        "/answer",
+        json={
+            "query": "show Project 1 streaming events",
+            "llm_provider": "ollama",
+        },
+    )
+
+    assert response.status_code == 503
+
+    metrics_output = generate_latest(registry).decode("utf-8")
+    assert (
+        'project5_answer_requests_total{'
+        'answer_status="generation_failed",provider="ollama",status="error"} 1.0'
+        in metrics_output
+    )
+    assert 'project5_llm_provider_selected_total{provider="ollama"} 1.0' in metrics_output
+    assert (
+        'project5_llm_provider_failure_total{'
+        'error_code="ANSWER_GENERATION_FAILED",provider="ollama"} 1.0'
+        in metrics_output
+    )

@@ -16,7 +16,13 @@ from project5_ai.api.answer_audit import (
 )
 from project5_ai.api.answer_service import AnswerServiceError, answer_with_local_index
 from project5_ai.api.dependencies import ApiRequestContext, get_request_context
-from project5_ai.api.metrics import ApiMetrics, create_api_metrics, observe_retrieval_response
+from project5_ai.api.metrics import (
+    ApiMetrics,
+    create_api_metrics,
+    observe_answer_response,
+    observe_llm_provider_failure,
+    observe_retrieval_response,
+)
 from project5_ai.api.retrieve_service import retrieve_documents_with_local_index
 from project5_ai.api.schemas import (
     AnswerRequest,
@@ -267,6 +273,13 @@ def create_app(
             try:
                 response = active_answer_handler(request=request, context=context)
             except DocumentSearchServiceError as exc:
+                observe_answer_response(
+                    metrics=active_api_metrics,
+                    status="error",
+                    answer_status="retrieval_failed",
+                    provider=request.llm_provider,
+                    generation_latency_ms=None,
+                )
                 audit_payload = answer_failure_audit_payload(
                     request=request,
                     context=context,
@@ -287,6 +300,18 @@ def create_app(
                     },
                 ) from exc
             except AnswerServiceError as exc:
+                observe_answer_response(
+                    metrics=active_api_metrics,
+                    status="error",
+                    answer_status="generation_failed",
+                    provider=request.llm_provider,
+                    generation_latency_ms=None,
+                )
+                observe_llm_provider_failure(
+                    metrics=active_api_metrics,
+                    provider=request.llm_provider,
+                    error_code="ANSWER_GENERATION_FAILED",
+                )
                 audit_payload = answer_failure_audit_payload(
                     request=request,
                     context=context,
@@ -307,6 +332,13 @@ def create_app(
                     },
                 ) from exc
 
+            observe_answer_response(
+                metrics=active_api_metrics,
+                status=response.status,
+                answer_status=response.answer_status,
+                provider=response.provider_name or request.llm_provider,
+                generation_latency_ms=response.generation_latency_ms,
+            )
             ANSWER_AUDIT_LOGGER.info(
                 "answer completed",
                 extra=answer_response_audit_payload(response),
