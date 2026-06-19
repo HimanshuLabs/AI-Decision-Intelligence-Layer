@@ -731,3 +731,30 @@ Operational interpretation:
 - Do not scrape it with Prometheus yet.
 - Do not claim Prometheus integration until `prometheus-client` is added and validated.
 - Use `/health`, `/index/status`, `/retrieve`, and `/answer` for current API smoke checks.
+
+## Grounded answer validation
+
+Implemented locally:
+
+- `/answer` retrieves evidence before generation.
+- Empty retrieval returns `answer_status="insufficient_evidence"` and does not call the provider.
+- Non-empty retrieval builds a grounded prompt from retrieved evidence.
+- Provider output is validated after generation before it is accepted as `answer_status="ok"`.
+- The validator requires generated output to cite available retrieved evidence labels such as `[1]`.
+- The validator rejects unknown citation labels that were not assigned to retrieved evidence.
+- The validator requires at least one stable evidence marker from retrieved context, such as a source record ID, document ID, source entity, domain tag, or signal token from retrieved text.
+- Unsupported provider output fails closed as answer generation failure instead of being returned as grounded.
+
+Current validation limits:
+
+- The validator is deterministic and local.
+- It is not semantic entailment.
+- It does not prove every sentence in an answer is true.
+- It does not replace retrieval quality, source validation, evaluation datasets, or future RAG evaluation metrics.
+- It is a first production guardrail to prevent obvious uncited or context-free LLM output from passing as grounded.
+
+Operational interpretation:
+
+- A successful `/answer` response means retrieval found evidence, the provider generated output, and deterministic grounding validation passed.
+- A failed grounding validation should be treated as unsafe provider output.
+- The correct remediation is to inspect the retrieved evidence, provider output, prompt version, and `answer_metadata`.

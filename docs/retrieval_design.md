@@ -538,3 +538,9 @@ Cross-encoder reranking is still optional and not implemented. If added later, i
 ### API observability status
 
 Current implementation includes a JSON `/metrics` placeholder endpoint. This is intentionally not a Prometheus endpoint yet. Runtime counters, histograms, gauges, and Prometheus exposition remain planned work. The repository does not currently require `prometheus-client`.
+
+### Grounded answer validation
+
+The answer layer now includes a deterministic post-generation validator. Prompt instructions alone are not treated as proof of grounding. After the provider returns output, the service validates that the answer cites retrieved evidence labels and contains at least one stable marker from the retrieved evidence.
+
+The validator is intentionally conservative. It can reject missing citations, unknown citations, and cited answers that do not reference retrieved evidence markers. It does not perform semantic entailment or full hallucination detection. Those belong to later RAG evaluation and answer-quality checkpoints.
