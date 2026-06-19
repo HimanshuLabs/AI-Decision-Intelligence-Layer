@@ -48,17 +48,20 @@ def test_dry_run_reports_full_pipeline_commands_without_execution(tmp_path: Path
     assert report["status"] == "planned"
     assert report["dry_run"] is True
     assert report["stage"] == "all"
-    assert report["stage_count"] == 7
+    assert report["stage_count"] == 10
     assert report["failed_stage_count"] == 0
 
     stage_names = [stage["name"] for stage in report["stages"]]
     assert stage_names == [
+        "preflight",
         "extract",
         "generate",
         "validate",
         "chunk",
         "embed",
         "index",
+        "evaluate",
+        "alerts",
         "status",
     ]
 
@@ -66,12 +69,15 @@ def test_dry_run_reports_full_pipeline_commands_without_execution(tmp_path: Path
     assert all(stage["skipped"] is True for stage in report["stages"])
 
     commands = {stage["name"]: stage["command"] for stage in report["stages"]}
+    assert "-c" in commands["preflight"]
     assert "scripts/extract_sources.py" in commands["extract"]
     assert "scripts/generate_documents.py" in commands["generate"]
     assert "scripts/validate_documents.py" in commands["validate"]
     assert "scripts/chunk_documents.py" in commands["chunk"]
     assert "scripts/embed_chunks.py" in commands["embed"]
     assert "scripts/incremental_index.py" in commands["index"]
+    assert "scripts/run_rag_evaluation.py" in commands["evaluate"]
+    assert "scripts/evaluate_alerts.py" in commands["alerts"]
     assert "scripts/check_pipeline_status.py" in commands["status"]
 
 
@@ -112,7 +118,7 @@ def test_pipeline_stops_after_first_failed_stage(
     assert report["status"] == "failed"
     assert report["failed_stage_count"] == 1
     assert report["stage_count"] == 1
-    assert report["stages"][0]["name"] == "extract"
+    assert report["stages"][0]["name"] == "preflight"
     assert report["stages"][0]["returncode"] == 1
     assert report["stages"][0]["stderr_tail"] == ["stage failed"]
     assert len(calls) == 1

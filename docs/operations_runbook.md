@@ -347,6 +347,25 @@ Boundary:
 
 ### Local RAG pipeline runner
 
+Current local runner order for `--stage all`:
+
+```text
+preflight
+extract
+generate
+validate
+chunk
+embed
+index
+evaluate
+alerts
+status
+```
+
+The runner delegates to existing local scripts. It does not implement Airflow,
+Docker, Kubernetes, cloud orchestration, paid APIs, or Ollama-dependent logic.
+
+
 Use this to run the local artifact pipeline end to end:
 
 ```bash

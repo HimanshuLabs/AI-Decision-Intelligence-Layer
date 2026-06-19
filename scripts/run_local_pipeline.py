@@ -52,12 +52,15 @@ def parse_args() -> argparse.Namespace:
         "--stage",
         choices=(
             "all",
+            "preflight",
             "extract",
             "generate",
             "validate",
             "chunk",
             "embed",
             "index",
+            "evaluate",
+            "alerts",
             "status",
         ),
         default="all",
@@ -128,6 +131,8 @@ def artifact_paths(repo_root: Path) -> dict[str, Path]:
         "embeddings": generated / "embeddings.jsonl",
         "index_dir": generated / "vector_index",
         "state_dir": generated / "state",
+        "alert_events": generated / "alerts" / "alert_events.jsonl",
+        "eval_dataset": repo_root / "evaluation" / "datasets" / "rag_eval_cases.jsonl",
     }
 
 
@@ -137,7 +142,37 @@ def build_stage_commands(args: argparse.Namespace) -> dict[str, list[str]]:
     paths = artifact_paths(repo_root)
     python = sys.executable
 
+    preflight_code = (
+        "import json, sys; "
+        "from pathlib import Path; "
+        "root = Path(sys.argv[1]); "
+        "required = ["
+        "'scripts/extract_sources.py', "
+        "'scripts/generate_documents.py', "
+        "'scripts/validate_documents.py', "
+        "'scripts/chunk_documents.py', "
+        "'scripts/embed_chunks.py', "
+        "'scripts/incremental_index.py', "
+        "'scripts/run_rag_evaluation.py', "
+        "'scripts/evaluate_alerts.py', "
+        "'scripts/check_pipeline_status.py', "
+        "'evaluation/datasets/rag_eval_cases.jsonl'"
+        "]; "
+        "missing = [item for item in required if not (root / item).exists()]; "
+        "payload = {'status': 'ok' if not missing else 'failed', "
+        "'repo_root': str(root), 'checked_count': len(required), "
+        "'missing': missing}; "
+        "print(json.dumps(payload, sort_keys=True)); "
+        "raise SystemExit(0 if not missing else 1)"
+    )
+
     return {
+        "preflight": [
+            python,
+            "-c",
+            preflight_code,
+            str(repo_root),
+        ],
         "extract": [
             python,
             "scripts/extract_sources.py",
@@ -202,6 +237,26 @@ def build_stage_commands(args: argparse.Namespace) -> dict[str, list[str]]:
             "--dimension",
             str(args.dimension),
         ],
+        "evaluate": [
+            python,
+            "scripts/run_rag_evaluation.py",
+            "--repo-root",
+            str(repo_root),
+            "--dataset-path",
+            str(paths["eval_dataset"]),
+            "--index-dir",
+            str(paths["index_dir"]),
+            "--mode",
+            "hybrid",
+        ],
+        "alerts": [
+            python,
+            "scripts/evaluate_alerts.py",
+            "--manifest-path",
+            str(paths["index_dir"] / "manifest.json"),
+            "--output-path",
+            str(paths["alert_events"]),
+        ],
         "status": [
             python,
             "scripts/check_pipeline_status.py",
@@ -214,7 +269,18 @@ def build_stage_commands(args: argparse.Namespace) -> dict[str, list[str]]:
 def selected_stage_names(stage: str) -> list[str]:
     """Return stage names to run for a requested stage selector."""
     if stage == "all":
-        return ["extract", "generate", "validate", "chunk", "embed", "index", "status"]
+        return [
+            "preflight",
+            "extract",
+            "generate",
+            "validate",
+            "chunk",
+            "embed",
+            "index",
+            "evaluate",
+            "alerts",
+            "status",
+        ]
     return [stage]
 
 
