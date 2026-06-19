@@ -1,0 +1,311 @@
+"""Run the local Project 5 RAG artifact pipeline.
+
+This wrapper is local-first orchestration glue. It delegates to existing stage
+scripts, records operator-friendly status, and keeps all runtime artifacts under
+data/generated.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+import time
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+
+@dataclass(frozen=True, slots=True)
+class PipelineStageResult:
+    """Execution result for one local pipeline stage."""
+
+    name: str
+    command: list[str]
+    status: str
+    returncode: int | None = None
+    duration_ms: float | None = None
+    stdout_tail: list[str] = field(default_factory=list)
+    stderr_tail: list[str] = field(default_factory=list)
+    skipped: bool = False
+
+
+def parse_args() -> argparse.Namespace:
+    """Parse command-line arguments."""
+    parser = argparse.ArgumentParser(
+        description="Run the local Project 5 RAG pipeline.",
+    )
+    parser.add_argument(
+        "--repo-root",
+        type=Path,
+        default=Path.cwd(),
+        help="Project 5 repository root. Defaults to current working directory.",
+    )
+    parser.add_argument(
+        "--mode",
+        choices=("sample", "local"),
+        default="sample",
+        help="Extraction mode passed to scripts/extract_sources.py.",
+    )
+    parser.add_argument(
+        "--stage",
+        choices=(
+            "all",
+            "extract",
+            "generate",
+            "validate",
+            "chunk",
+            "embed",
+            "index",
+            "status",
+        ),
+        default="all",
+        help="Run the full pipeline or one selected stage.",
+    )
+    parser.add_argument(
+        "--collection-name",
+        default="project5_local",
+        help="Logical vector collection name.",
+    )
+    parser.add_argument(
+        "--index-version",
+        default="local-index-v001",
+        help="Logical local index version.",
+    )
+    parser.add_argument(
+        "--dimension",
+        type=int,
+        default=64,
+        help="Deterministic embedding dimension.",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print planned commands without executing them.",
+    )
+    parser.add_argument(
+        "--pretty",
+        action="store_true",
+        help="Pretty-print JSON output.",
+    )
+    return parser.parse_args()
+
+
+def tail_lines(text: str, *, limit: int = 20) -> list[str]:
+    """Return the last non-empty output lines."""
+    lines = [line for line in text.splitlines() if line.strip()]
+    return lines[-limit:]
+
+
+def relative_command(command: list[str], repo_root: Path) -> list[str]:
+    """Return a command with repo-root paths made relative where possible."""
+    normalized: list[str] = []
+    resolved_root = repo_root.resolve()
+
+    for value in command:
+        try:
+            path = Path(value)
+            if path.is_absolute():
+                normalized.append(str(path.resolve().relative_to(resolved_root)))
+                continue
+        except (OSError, ValueError):
+            pass
+        normalized.append(value)
+
+    return normalized
+
+
+def artifact_paths(repo_root: Path) -> dict[str, Path]:
+    """Return canonical local generated artifact paths."""
+    generated = repo_root / "data" / "generated"
+    return {
+        "sources": generated / "source_extracts.jsonl",
+        "source_summary": generated / "source_extract_summary.json",
+        "documents": generated / "documents.jsonl",
+        "validated_documents": generated / "documents_validated.jsonl",
+        "chunks": generated / "chunks.jsonl",
+        "embeddings": generated / "embeddings.jsonl",
+        "index_dir": generated / "vector_index",
+        "state_dir": generated / "state",
+    }
+
+
+def build_stage_commands(args: argparse.Namespace) -> dict[str, list[str]]:
+    """Build command lines for each local pipeline stage."""
+    repo_root = args.repo_root.expanduser().resolve()
+    paths = artifact_paths(repo_root)
+    python = sys.executable
+
+    return {
+        "extract": [
+            python,
+            "scripts/extract_sources.py",
+            "--mode",
+            args.mode,
+            "--repo-root",
+            str(repo_root),
+            "--output",
+            str(paths["sources"]),
+            "--summary-output",
+            str(paths["source_summary"]),
+        ],
+        "generate": [
+            python,
+            "scripts/generate_documents.py",
+            "--input",
+            str(paths["sources"]),
+            "--output",
+            str(paths["documents"]),
+        ],
+        "validate": [
+            python,
+            "scripts/validate_documents.py",
+            "--input",
+            str(paths["documents"]),
+            "--output",
+            str(paths["validated_documents"]),
+        ],
+        "chunk": [
+            python,
+            "scripts/chunk_documents.py",
+            "--input",
+            str(paths["validated_documents"]),
+            "--output",
+            str(paths["chunks"]),
+        ],
+        "embed": [
+            python,
+            "scripts/embed_chunks.py",
+            "--input",
+            str(paths["chunks"]),
+            "--output",
+            str(paths["embeddings"]),
+            "--provider",
+            "deterministic",
+            "--dimension",
+            str(args.dimension),
+        ],
+        "index": [
+            python,
+            "scripts/incremental_index.py",
+            "--chunks",
+            str(paths["chunks"]),
+            "--index-dir",
+            str(paths["index_dir"]),
+            "--state-dir",
+            str(paths["state_dir"]),
+            "--collection-name",
+            args.collection_name,
+            "--index-version",
+            args.index_version,
+            "--dimension",
+            str(args.dimension),
+        ],
+        "status": [
+            python,
+            "scripts/check_pipeline_status.py",
+            "--repo-root",
+            str(repo_root),
+        ],
+    }
+
+
+def selected_stage_names(stage: str) -> list[str]:
+    """Return stage names to run for a requested stage selector."""
+    if stage == "all":
+        return ["extract", "generate", "validate", "chunk", "embed", "index", "status"]
+    return [stage]
+
+
+def run_stage(
+    *,
+    name: str,
+    command: list[str],
+    repo_root: Path,
+    dry_run: bool,
+) -> PipelineStageResult:
+    """Run one pipeline stage or return a dry-run result."""
+    display_command = relative_command(command, repo_root)
+
+    if dry_run:
+        return PipelineStageResult(
+            name=name,
+            command=display_command,
+            status="planned",
+            skipped=True,
+        )
+
+    started_at = time.perf_counter()
+
+    result = subprocess.run(
+        command,
+        cwd=repo_root,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    duration_ms = round((time.perf_counter() - started_at) * 1000, 3)
+    status = "ok" if result.returncode == 0 else "failed"
+
+    return PipelineStageResult(
+        name=name,
+        command=display_command,
+        status=status,
+        returncode=result.returncode,
+        duration_ms=duration_ms,
+        stdout_tail=tail_lines(result.stdout),
+        stderr_tail=tail_lines(result.stderr),
+    )
+
+
+def run_pipeline(args: argparse.Namespace) -> dict[str, Any]:
+    """Run selected local pipeline stages and return summary payload."""
+    repo_root = args.repo_root.expanduser().resolve()
+    commands_by_stage = build_stage_commands(args)
+    stage_names = selected_stage_names(args.stage)
+
+    stage_results: list[PipelineStageResult] = []
+    for stage_name in stage_names:
+        result = run_stage(
+            name=stage_name,
+            command=commands_by_stage[stage_name],
+            repo_root=repo_root,
+            dry_run=args.dry_run,
+        )
+        stage_results.append(result)
+
+        if result.status == "failed":
+            break
+
+    failed_stages = [result for result in stage_results if result.status == "failed"]
+    status = "ok" if not failed_stages else "failed"
+
+    if args.dry_run:
+        status = "planned"
+
+    return {
+        "status": status,
+        "repo_root": str(repo_root),
+        "mode": args.mode,
+        "stage": args.stage,
+        "dry_run": args.dry_run,
+        "stage_count": len(stage_results),
+        "failed_stage_count": len(failed_stages),
+        "stages": [asdict(result) for result in stage_results],
+    }
+
+
+def main() -> int:
+    """Run the local pipeline wrapper."""
+    args = parse_args()
+    report = run_pipeline(args)
+
+    indent = 2 if args.pretty else None
+    print(json.dumps(report, indent=indent, sort_keys=True))
+
+    return 0 if report["status"] in {"ok", "planned"} else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

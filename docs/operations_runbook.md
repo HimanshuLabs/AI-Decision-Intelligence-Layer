@@ -274,3 +274,154 @@ Boundary:
 - no PostgreSQL alert persistence
 - no Slack/email/webhook delivery
 - no API alert-history endpoint
+
+## Local operations scripts
+
+Project 5 includes local-first operations scripts for running and inspecting the RAG artifact pipeline before Airflow, Docker, or Kubernetes are introduced. These scripts are operator utilities, not production schedulers.
+
+### Pipeline status check
+
+Use this when you need a read-only health view of local generated artifacts:
+
+```bash
+python scripts/check_pipeline_status.py --repo-root . --pretty
+```
+
+This script checks:
+
+- `data/generated/source_extracts.jsonl`
+- `data/generated/documents.jsonl`
+- `data/generated/documents_validated.jsonl`
+- `data/generated/chunks.jsonl`
+- `data/generated/embeddings.jsonl`
+- `data/generated/vector_index/`
+- `data/generated/state/watermarks.json`
+- optional `data/generated/alerts/alert_events.jsonl`
+
+Expected healthy status:
+
+```text
+"status": "ok"
+"failed_required_artifact_count": 0
+```
+
+Missing optional alert events are allowed because alert JSONL output is created only when local alert evaluation is run in write mode.
+
+Boundary:
+
+- read-only
+- no API required
+- no Ollama required
+- no Prometheus or Grafana required
+- no generated artifact is committed
+
+### Local API smoke check
+
+Use this after starting the Project 5 API locally:
+
+```bash
+python -m uvicorn project5_ai.api.app:app --host 127.0.0.1 --port 8005
+```
+
+Then run:
+
+```bash
+python scripts/smoke_api.py --base-url http://127.0.0.1:8005 --pretty
+```
+
+The smoke check verifies:
+
+- `GET /health`
+- `GET /metrics`
+- `POST /retrieve`
+- `POST /answer` with the mock provider
+- metrics presence after retrieve and answer requests
+
+Boundary:
+
+- does not start the API
+- does not require Ollama
+- does not require paid APIs
+- does not require Prometheus or Grafana to be running
+- expects a running local API on the provided base URL
+
+### Local RAG pipeline runner
+
+Use this to run the local artifact pipeline end to end:
+
+```bash
+python scripts/run_local_pipeline.py --repo-root . --mode sample --pretty
+```
+
+Dry-run the planned commands first:
+
+```bash
+python scripts/run_local_pipeline.py --repo-root . --mode sample --dry-run --pretty
+```
+
+Run one stage only:
+
+```bash
+python scripts/run_local_pipeline.py --repo-root . --stage status --pretty
+```
+
+Full pipeline order:
+
+```text
+extract
+generate
+validate
+chunk
+embed
+index
+status
+```
+
+The runner delegates to the existing stage scripts:
+
+- `scripts/extract_sources.py`
+- `scripts/generate_documents.py`
+- `scripts/validate_documents.py`
+- `scripts/chunk_documents.py`
+- `scripts/embed_chunks.py`
+- `scripts/incremental_index.py`
+- `scripts/check_pipeline_status.py`
+
+Boundary:
+
+- local-first
+- no Ollama required
+- no paid APIs required
+- no API required
+- no Prometheus or Grafana required
+- generated runtime artifacts stay under `data/generated/`
+- generated runtime artifacts must not be staged or committed
+
+### Operator validation sequence
+
+After changing operations scripts, run:
+
+```bash
+python -m pytest tests/test_check_pipeline_status_script.py -q -W error
+python -m pytest tests/test_smoke_api_script.py -q -W error
+python -m pytest tests/test_run_local_pipeline_script.py -q -W error
+python scripts/run_local_pipeline.py --repo-root . --mode sample --dry-run --pretty
+python scripts/run_local_pipeline.py --repo-root . --mode sample --pretty
+python scripts/check_pipeline_status.py --repo-root . --pretty
+python -m pytest -q
+python -m ruff check .
+```
+
+Before committing, confirm generated artifacts are not tracked:
+
+```bash
+git ls-files   | grep -E '(^|/)(data/generated|__pycache__|\.pytest_cache|\.ruff_cache|\.venv|.*\.egg-info)(/|$)'   || echo "No generated/cache/venv poison tracked beyond allowed placeholders."
+```
+
+Current limitation:
+
+- Airflow orchestration is not implemented in this checkpoint.
+- Docker runtime is not implemented in this checkpoint.
+- Kubernetes runtime is not implemented in this checkpoint.
+- Cloud deployment is not implemented in this checkpoint.
+- Prometheus/Grafana do not need to be running for these scripts.
