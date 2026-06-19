@@ -1,0 +1,336 @@
+"""Grounded answer-generation service.
+
+This module connects retrieval output to the provider-neutral LLM layer.
+
+It does not retrieve documents, expose HTTP endpoints, or require a live LLM in
+tests. The service accepts an already-built RetrieveResponse, builds a grounded
+prompt from retrieved evidence, and calls an injected LlmProvider.
+
+Retrieval remains the source of truth. If retrieval returns no evidence, the
+service returns the configured insufficient-evidence message without calling an
+LLM provider.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from enum import StrEnum
+from pathlib import Path
+from typing import Any
+
+from project5_ai.api.schemas import RetrievedDocument, RetrieveResponse
+from project5_ai.llm.base import (
+    LlmGenerationResult,
+    LlmProvider,
+    LlmProviderError,
+    LlmValidationError,
+)
+from project5_ai.llm.prompts import (
+    DEFAULT_PROMPT_TEMPLATE_NAME,
+    PromptTemplate,
+    RetrievedEvidenceForPrompt,
+    build_grounded_prompt,
+    load_prompt_template,
+)
+
+DEFAULT_ANSWER_PROMPT_CONFIG_PATH = Path("config/prompts.yaml")
+
+
+class GroundedAnswerStatus(StrEnum):
+    """Status values for answer generation."""
+
+    OK = "ok"
+    INSUFFICIENT_EVIDENCE = "insufficient_evidence"
+
+
+class GroundedAnswerServiceError(RuntimeError):
+    """Raised when grounded answer generation cannot complete safely."""
+
+
+def _require_non_empty(value: str, field_name: str) -> str:
+    normalized = value.strip()
+    if not normalized:
+        raise LlmValidationError(f"{field_name} must not be empty.")
+    return normalized
+
+
+def _normalize_optional_string(value: str | None) -> str | None:
+    if value is None:
+        return None
+
+    normalized = value.strip()
+    return normalized or None
+
+
+def _validate_evidence_count(value: int) -> int:
+    if isinstance(value, bool) or value < 0:
+        raise LlmValidationError("evidence_count must be a non-negative integer.")
+    return value
+
+
+@dataclass(frozen=True, slots=True)
+class GroundedAnswerResult:
+    """Result returned by the grounded answer service."""
+
+    request_id: str
+    trace_id: str
+    query: str
+    status: GroundedAnswerStatus
+    answer: str
+    evidence_count: int
+    citations: Sequence[str] = field(default_factory=tuple)
+    provider_name: str | None = None
+    model_name: str | None = None
+    model_version: str | None = None
+    prompt_version: str | None = None
+    finish_reason: str | None = None
+    usage: Mapping[str, int] = field(default_factory=dict)
+    generation_latency_ms: float | None = None
+    metadata: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "request_id", _require_non_empty(self.request_id, "request_id"))
+        object.__setattr__(self, "trace_id", _require_non_empty(self.trace_id, "trace_id"))
+        object.__setattr__(self, "query", _require_non_empty(self.query, "query"))
+        object.__setattr__(self, "status", GroundedAnswerStatus(self.status))
+        object.__setattr__(self, "answer", _require_non_empty(self.answer, "answer"))
+        object.__setattr__(
+            self,
+            "evidence_count",
+            _validate_evidence_count(self.evidence_count),
+        )
+
+        citations = tuple(_require_non_empty(citation, "citation") for citation in self.citations)
+        object.__setattr__(self, "citations", citations)
+
+        for field_name in (
+            "provider_name",
+            "model_name",
+            "model_version",
+            "prompt_version",
+            "finish_reason",
+        ):
+            value = getattr(self, field_name)
+            object.__setattr__(
+                self,
+                field_name,
+                _normalize_optional_string(value),
+            )
+
+        if self.generation_latency_ms is not None and self.generation_latency_ms < 0:
+            raise LlmValidationError(
+                "generation_latency_ms must be non-negative when provided."
+            )
+
+        object.__setattr__(self, "usage", dict(self.usage))
+        object.__setattr__(self, "metadata", dict(self.metadata))
+
+    @property
+    def has_answer(self) -> bool:
+        """Return whether this result contains a generated answer."""
+        return self.status is GroundedAnswerStatus.OK
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return a JSON-serializable result payload."""
+        return {
+            "request_id": self.request_id,
+            "trace_id": self.trace_id,
+            "query": self.query,
+            "status": self.status.value,
+            "answer": self.answer,
+            "evidence_count": self.evidence_count,
+            "citations": list(self.citations),
+            "provider_name": self.provider_name,
+            "model_name": self.model_name,
+            "model_version": self.model_version,
+            "prompt_version": self.prompt_version,
+            "finish_reason": self.finish_reason,
+            "usage": dict(self.usage),
+            "generation_latency_ms": self.generation_latency_ms,
+            "metadata": dict(self.metadata),
+        }
+
+
+def citation_label(index: int) -> str:
+    """Return stable prompt citation label for one retrieved evidence record."""
+    if isinstance(index, bool) or index <= 0:
+        raise LlmValidationError("citation index must be a positive integer.")
+
+    return f"[{index}]"
+
+
+def _metadata_from_document(document: RetrievedDocument) -> dict[str, Any]:
+    """Return prompt metadata with citation and source lineage."""
+    metadata = dict(document.metadata)
+    citation = document.citation
+
+    citation_fields = {
+        "source_project": citation.source_project,
+        "source_system": citation.source_system,
+        "source_entity": citation.source_entity,
+        "source_record_id": citation.source_record_id,
+        "chunk_hash": citation.chunk_hash,
+        "event_timestamp": (
+            citation.event_timestamp.isoformat()
+            if citation.event_timestamp is not None
+            else None
+        ),
+    }
+
+    for key, value in citation_fields.items():
+        if value is not None and key not in metadata:
+            metadata[key] = value
+
+    metadata["document_id"] = document.document_id
+    metadata["score"] = document.score
+
+    if document.rerank_score is not None:
+        metadata["rerank_score"] = document.rerank_score
+
+    if document.rerank_explanation is not None:
+        metadata["rerank_explanation"] = document.rerank_explanation
+
+    return metadata
+
+
+def retrieved_document_to_prompt_evidence(
+    *,
+    document: RetrievedDocument,
+    index: int,
+) -> RetrievedEvidenceForPrompt:
+    """Convert one retrieved API document into prompt evidence."""
+    score = document.rerank_score if document.rerank_score is not None else document.score
+
+    return RetrievedEvidenceForPrompt(
+        document_id=document.document_id,
+        text=document.text,
+        citation=citation_label(index),
+        score=score,
+        metadata=_metadata_from_document(document),
+    )
+
+
+def build_prompt_evidence(
+    results: Sequence[RetrievedDocument],
+) -> tuple[RetrievedEvidenceForPrompt, ...]:
+    """Convert retrieved documents into ordered grounded prompt evidence."""
+    return tuple(
+        retrieved_document_to_prompt_evidence(document=document, index=index)
+        for index, document in enumerate(results, start=1)
+    )
+
+
+def build_insufficient_evidence_answer(
+    *,
+    retrieval_response: RetrieveResponse,
+    prompt_template: PromptTemplate,
+) -> GroundedAnswerResult:
+    """Return deterministic insufficient-evidence result without provider call."""
+    return GroundedAnswerResult(
+        request_id=retrieval_response.request_id,
+        trace_id=retrieval_response.trace_id,
+        query=retrieval_response.query,
+        status=GroundedAnswerStatus.INSUFFICIENT_EVIDENCE,
+        answer=prompt_template.insufficient_evidence_message,
+        evidence_count=0,
+        citations=(),
+        prompt_version=prompt_template.version,
+        metadata={
+            "retrieval_status": retrieval_response.status,
+            "retrieval_total_results": retrieval_response.total_results,
+            "provider_called": False,
+            "reason": "empty_retrieval",
+        },
+    )
+
+
+def build_generated_answer_result(
+    *,
+    retrieval_response: RetrieveResponse,
+    generation_result: LlmGenerationResult,
+    evidence: Sequence[RetrievedEvidenceForPrompt],
+) -> GroundedAnswerResult:
+    """Build a grounded answer service result from provider output."""
+    return GroundedAnswerResult(
+        request_id=retrieval_response.request_id,
+        trace_id=retrieval_response.trace_id,
+        query=retrieval_response.query,
+        status=GroundedAnswerStatus.OK,
+        answer=generation_result.content,
+        evidence_count=len(evidence),
+        citations=tuple(record.citation for record in evidence),
+        provider_name=generation_result.provider_name,
+        model_name=generation_result.model_name,
+        model_version=generation_result.model_version,
+        prompt_version=generation_result.prompt_version,
+        finish_reason=generation_result.finish_reason.value,
+        usage=generation_result.usage.to_dict(),
+        generation_latency_ms=generation_result.latency_ms,
+        metadata={
+            "retrieval_status": retrieval_response.status,
+            "retrieval_total_results": retrieval_response.total_results,
+            "llm_metadata": dict(generation_result.metadata),
+            "evidence_document_ids": [record.document_id for record in evidence],
+        },
+    )
+
+
+def generate_grounded_answer(
+    *,
+    retrieval_response: RetrieveResponse,
+    provider: LlmProvider,
+    prompt_template: PromptTemplate | None = None,
+    prompt_config_path: Path = DEFAULT_ANSWER_PROMPT_CONFIG_PATH,
+    prompt_template_name: str = DEFAULT_PROMPT_TEMPLATE_NAME,
+) -> GroundedAnswerResult:
+    """Generate a grounded answer from retrieved evidence.
+
+    Empty retrieval never calls the provider. Non-empty retrieval builds a
+    grounded prompt and calls the injected provider.
+    """
+    active_template = prompt_template or load_prompt_template(
+        prompt_config_path,
+        template_name=prompt_template_name,
+    )
+
+    evidence = build_prompt_evidence(retrieval_response.results)
+
+    if not evidence:
+        return build_insufficient_evidence_answer(
+            retrieval_response=retrieval_response,
+            prompt_template=active_template,
+        )
+
+    try:
+        provider_available = provider.is_available()
+    except LlmProviderError as exc:
+        raise GroundedAnswerServiceError(
+            f"LLM provider availability check failed: {provider.provider_key}"
+        ) from exc
+
+    if not provider_available:
+        raise GroundedAnswerServiceError(
+            f"LLM provider is unavailable: {provider.provider_key}"
+        )
+
+    prompt = build_grounded_prompt(
+        template=active_template,
+        request_id=retrieval_response.request_id,
+        question=retrieval_response.query,
+        evidence=evidence,
+        trace_id=retrieval_response.trace_id,
+    )
+
+    try:
+        generation_result = provider.generate(prompt.to_generation_request())
+    except LlmProviderError as exc:
+        raise GroundedAnswerServiceError(
+            f"LLM generation failed: {provider.provider_key}"
+        ) from exc
+
+    return build_generated_answer_result(
+        retrieval_response=retrieval_response,
+        generation_result=generation_result,
+        evidence=evidence,
+    )

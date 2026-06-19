@@ -1,5 +1,17 @@
 """LLM provider contracts for optional grounded answer generation."""
 
+from project5_ai.llm.answer_service import (
+    DEFAULT_ANSWER_PROMPT_CONFIG_PATH,
+    GroundedAnswerResult,
+    GroundedAnswerServiceError,
+    GroundedAnswerStatus,
+    build_generated_answer_result,
+    build_insufficient_evidence_answer,
+    build_prompt_evidence,
+    citation_label,
+    generate_grounded_answer,
+    retrieved_document_to_prompt_evidence,
+)
 from project5_ai.llm.base import (
     DEFAULT_LLM_MAX_OUTPUT_TOKENS,
     DEFAULT_LLM_TEMPERATURE,
@@ -48,6 +60,16 @@ from project5_ai.llm.prompts import (
 )
 
 __all__ = [
+    "DEFAULT_ANSWER_PROMPT_CONFIG_PATH",
+    "GroundedAnswerResult",
+    "GroundedAnswerServiceError",
+    "GroundedAnswerStatus",
+    "build_generated_answer_result",
+    "build_insufficient_evidence_answer",
+    "build_prompt_evidence",
+    "citation_label",
+    "generate_grounded_answer",
+    "retrieved_document_to_prompt_evidence",
     "OLLAMA_DEFAULT_BASE_URL",
     "OLLAMA_DEFAULT_TIMEOUT_SECONDS",
     "OLLAMA_EVALUATION_MODEL",
