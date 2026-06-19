@@ -12,6 +12,19 @@ from project5_ai.alerts.models import (
     AlertStatus,
     AlertType,
 )
+from project5_ai.alerts.observations import (
+    DEFAULT_ALERT_OBSERVATION_NAMES,
+    PROJECT5_CHUNK_VALIDATION_FAILURE_TOTAL_INCREASE_5M,
+    PROJECT5_EMBEDDING_FAILURE_TOTAL_INCREASE_5M,
+    PROJECT5_EMPTY_RETRIEVAL_TOTAL_INCREASE_5M,
+    PROJECT5_INDEX_AGE_SECONDS,
+    PROJECT5_LLM_PROVIDER_FAILURE_TOTAL_INCREASE_5M,
+    PROJECT5_LOW_SCORE_RETRIEVAL_TOTAL_INCREASE_5M,
+    PROJECT5_RAG_EVAL_REGRESSION_TOTAL_INCREASE_1H,
+    AlertObservationSnapshot,
+    build_alert_observation_snapshot,
+    build_index_age_observation_snapshot,
+)
 from project5_ai.alerts.rules import (
     AlertComparison,
     AlertRule,
@@ -31,6 +44,17 @@ from project5_ai.alerts.writer import (
 
 __all__ = [
     "DEFAULT_ALERT_RULES",
+    "DEFAULT_ALERT_OBSERVATION_NAMES",
+    "PROJECT5_CHUNK_VALIDATION_FAILURE_TOTAL_INCREASE_5M",
+    "PROJECT5_EMBEDDING_FAILURE_TOTAL_INCREASE_5M",
+    "PROJECT5_EMPTY_RETRIEVAL_TOTAL_INCREASE_5M",
+    "PROJECT5_INDEX_AGE_SECONDS",
+    "PROJECT5_LLM_PROVIDER_FAILURE_TOTAL_INCREASE_5M",
+    "PROJECT5_LOW_SCORE_RETRIEVAL_TOTAL_INCREASE_5M",
+    "PROJECT5_RAG_EVAL_REGRESSION_TOTAL_INCREASE_1H",
+    "AlertObservationSnapshot",
+    "build_alert_observation_snapshot",
+    "build_index_age_observation_snapshot",
     "AlertComparison",
     "AlertEvaluationRun",
     "AlertEvent",
