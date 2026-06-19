@@ -36,3 +36,11 @@ logs/*
 Thumbs.db
 .vscode/
 .idea/
+
+# Local Airflow runtime
+.venv-airflow/
+.airflow-local/
+airflow.db
+standalone_admin_password.txt
+airflow-webserver.pid
+airflow-scheduler.pid
