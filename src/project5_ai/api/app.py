@@ -19,6 +19,7 @@ from project5_ai.api.schemas import (
     DocumentSearchResponse,
     HealthResponse,
     IndexStatusResponse,
+    MetricsPlaceholderResponse,
     RetrieveRequest,
     RetrieveResponse,
 )
@@ -183,6 +184,11 @@ def create_app(
     def index_status() -> IndexStatusResponse:
         """Return local vector index status."""
         return build_index_status(index_path=index_path)
+
+    @app.get("/metrics", response_model=MetricsPlaceholderResponse)
+    def metrics() -> MetricsPlaceholderResponse:
+        """Return explicit JSON placeholder until Prometheus metrics are implemented."""
+        return MetricsPlaceholderResponse()
 
     @app.post("/documents/search", response_model=DocumentSearchResponse)
     def documents_search(
