@@ -544,3 +544,13 @@ Current implementation includes a JSON `/metrics` placeholder endpoint. This is 
 The answer layer now includes a deterministic post-generation validator. Prompt instructions alone are not treated as proof of grounding. After the provider returns output, the service validates that the answer cites retrieved evidence labels and contains at least one stable marker from the retrieved evidence.
 
 The validator is intentionally conservative. It can reject missing citations, unknown citations, and cited answers that do not reference retrieved evidence markers. It does not perform semantic entailment or full hallucination detection. Those belong to later RAG evaluation and answer-quality checkpoints.
+
+### Answer audit logging
+
+The `/answer` API now emits structured audit events at the API boundary. The audit path is intentionally separate from answer generation: response construction remains unchanged, and the audit payload is built from already-produced response or failure metadata.
+
+The success event is `answer.completed`. Failure events use `answer.failed` with either retrieval failure or answer-generation failure details. Audit payloads preserve replay fields such as request ID, trace ID, query, provider/model metadata, prompt version, citations, evidence document IDs, usage counters, latency, and grounding validation summary.
+
+The audit logger intentionally does not log answer text, retrieved evidence text, prompt text, or full result payloads. This keeps logs useful for replay and debugging without leaking bulky context or generated content.
+
+Current limitation: audit events are emitted to structured logs only. Durable PostgreSQL persistence for answer audit events remains planned.

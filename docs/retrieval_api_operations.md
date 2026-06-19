@@ -758,3 +758,30 @@ Operational interpretation:
 - A successful `/answer` response means retrieval found evidence, the provider generated output, and deterministic grounding validation passed.
 - A failed grounding validation should be treated as unsafe provider output.
 - The correct remediation is to inspect the retrieved evidence, provider output, prompt version, and `answer_metadata`.
+
+## Answer audit logging
+
+Implemented locally:
+
+- `/answer` emits a structured audit log when answer processing completes.
+- Successful answer processing emits `event="answer.completed"` at `INFO` level.
+- Retrieval failures from `/answer` emit `event="answer.failed"` at `WARNING` level.
+- Answer-generation failures from `/answer` emit `event="answer.failed"` at `WARNING` level.
+- The `/answer` endpoint binds `request_id` into the logging context while processing the request.
+- Audit payloads include `request_id`, `trace_id`, query, retrieval status, answer status, result counts, citations, provider/model metadata, prompt version, usage, generation latency, and grounding validation summary when available.
+- Failure audit payloads include `request_id`, `trace_id`, query, requested provider, request controls, error code, and error message.
+
+Audit safety rules:
+
+- Audit logs do not include generated answer text.
+- Audit logs do not include retrieved evidence text.
+- Audit logs do not include prompt text.
+- Audit logs do not include full response result payloads.
+- Grounding validation logs summarize marker counts instead of logging full matched evidence markers.
+
+Current limits:
+
+- Audit logs are emitted through the configured JSON logger.
+- PostgreSQL persistence for answer audit events is not implemented yet.
+- Trace ID is included in audit event payloads, but the logging context currently binds only `request_id`.
+- Log output is suitable for local replay/debugging, not yet a durable audit store.
