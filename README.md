@@ -202,6 +202,7 @@ Project 5 does not use Project 1's Airflow port `8080`.
 | `docs/operations_runbook.md` | Pipeline, API, alerting, and operator workflows |
 | `docs/airflow_local_runtime.md` | Isolated local Airflow runtime, DAG, and UI validation |
 | `docs/docker_api_runtime.md` | Local API Docker runtime |
+| `docs/kubernetes_local_runtime.md` | Optional local kind Kubernetes runtime and validation boundaries |
 | `docs/ci_cd_validation.md` | GitHub Actions validation workflow |
 
 ## Explicit boundaries

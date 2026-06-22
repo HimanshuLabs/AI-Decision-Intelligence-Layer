@@ -1,0 +1,69 @@
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: project5-rag-api
+  labels:
+    app.kubernetes.io/name: project5-rag-api
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: project5-decision-intelligence
+
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: project5-rag-api
+      app.kubernetes.io/component: api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: project5-rag-api
+        app.kubernetes.io/component: api
+        app.kubernetes.io/part-of: project5-decision-intelligence
+    spec:
+      containers:
+        - name: api
+          image: project5-rag-api:local
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 8005
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: project5-api-config
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          volumeMounts:
+            - name: runtime-tmp
+              mountPath: /tmp
+      volumes:
+        - name: runtime-tmp
+          emptyDir: {}

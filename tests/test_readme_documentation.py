@@ -76,6 +76,7 @@ def test_readme_links_to_current_documentation_map() -> None:
         "docs/operations_runbook.md",
         "docs/airflow_local_runtime.md",
         "docs/docker_api_runtime.md",
+        "docs/kubernetes_local_runtime.md",
         "docs/ci_cd_validation.md",
     )
 

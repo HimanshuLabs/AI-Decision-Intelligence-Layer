@@ -455,6 +455,8 @@ Current limitation:
   `docs/airflow_local_runtime.md`.
 - The API Docker runtime is implemented separately; see
   `docs/docker_api_runtime.md`.
-- Kubernetes runtime is not implemented in this checkpoint.
+- A local kind Kubernetes runtime is implemented separately; see
+  `docs/kubernetes_local_runtime.md`.
 - Cloud deployment is not implemented in this checkpoint.
+- Production Kubernetes deployment is not implemented in this checkpoint.
 - Prometheus/Grafana do not need to be running for these scripts.

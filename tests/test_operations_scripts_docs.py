@@ -63,6 +63,9 @@ def test_operations_runbook_states_current_orchestration_boundaries() -> None:
     assert "`docs/airflow_local_runtime.md`." in text
     assert "The API Docker runtime is implemented separately; see" in text
     assert "`docs/docker_api_runtime.md`." in text
+    assert "A local kind Kubernetes runtime is implemented separately; see" in text
+    assert "`docs/kubernetes_local_runtime.md`." in text
 
-    assert "Kubernetes runtime is not implemented in this checkpoint." in text
+    assert "Kubernetes runtime is not implemented in this checkpoint." not in text
     assert "Cloud deployment is not implemented in this checkpoint." in text
+    assert "Production Kubernetes deployment is not implemented in this checkpoint." in text

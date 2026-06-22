@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: project5-rag-api
+  labels:
+    app.kubernetes.io/name: project5-rag-api
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: project5-decision-intelligence
+
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: project5-rag-api
+    app.kubernetes.io/component: api
+  ports:
+    - name: http
+      port: 8005
+      targetPort: http
+      protocol: TCP

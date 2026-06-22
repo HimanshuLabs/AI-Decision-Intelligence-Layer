@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+
+metadata:
+  name: project5-api-config
+  labels:
+    app.kubernetes.io/name: project5-rag-api
+    app.kubernetes.io/part-of: project5-decision-intelligence
+
+data:
+  PROJECT5_API_HOST: "0.0.0.0"
+  PROJECT5_API_PORT: "8005"
+  PROJECT5_APP_MODE: "local"
+  PROJECT5_ENVIRONMENT: "local"
+  PROJECT5_LOG_LEVEL: "INFO"
