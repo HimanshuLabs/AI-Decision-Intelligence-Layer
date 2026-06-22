@@ -14,6 +14,7 @@ Implemented locally:
 - retrieval metric scoring
 - answer behavior metric scoring
 - aggregate metric summary
+- command-line evaluation runner
 - tests for retrieval and answer metric behavior
 
 The implementation lives in:
@@ -22,6 +23,7 @@ The implementation lives in:
 evaluation/datasets/rag_eval_cases.jsonl
 src/project5_ai/evaluation/dataset.py
 src/project5_ai/evaluation/metrics.py
+scripts/run_rag_evaluation.py
 tests/test_rag_eval_dataset.py
 tests/test_rag_eval_metrics.py
 ```
@@ -122,7 +124,6 @@ The current implementation is deterministic Python code with unit tests.
 
 Not implemented yet:
 
-- command-line evaluation runner
 - persisted evaluation run records
 - evaluation API endpoint
 - trend history across commits
@@ -145,12 +146,7 @@ python -m pytest -q
 python -m ruff check .
 ```
 
-Current validated state after metrics implementation:
-
-```text
-690 passed
-All checks passed
-```
+Current validation state changes as implementation and documentation evolve. Use the commands above rather than a historical fixed repository-wide test count.
 
 ## Architecture role
 

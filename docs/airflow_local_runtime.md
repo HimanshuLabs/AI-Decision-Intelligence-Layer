@@ -18,14 +18,16 @@ Implemented and validated locally:
 * Pipeline artifact validation after DAG execution
 * Clean runtime shutdown
 
-Not implemented in this checkpoint:
+Not implemented in the local Airflow runtime:
 
 * Dockerized Airflow
 * Kubernetes Airflow deployment
 * cloud Airflow deployment
-* GitHub Actions DAG parse test
 * production Airflow executor configuration
 * remote metadata database
+
+GitHub Actions DAG parse validation is implemented separately through the
+`airflow-dag-parse` job in `.github/workflows/project5-validation.yml`.
 
 ## Runtime separation
 

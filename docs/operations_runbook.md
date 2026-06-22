@@ -198,19 +198,30 @@ runtime state persistence
 retrieval API integration through /documents/search, /retrieve, and /answer
 local grounded answer generation with mock provider
 optional local Ollama answer smoke with llama3.2:3b
-Not implemented yet
 
-Not implemented yet:
+Implemented separately after this original runbook section:
+
+- Local Airflow orchestration; see `docs/airflow_local_runtime.md`.
+- API Docker runtime; see `docs/docker_api_runtime.md`.
+- Prometheus metrics and local Grafana dashboard provisioning; see
+  `docs/retrieval_api_operations.md`.
+- Deterministic RAG evaluation runner; see `docs/rag_evaluation.md`.
+- Deterministic local alert evaluation; see `docs/local_alerting.md`.
+
+Still not implemented:
 
 PostgreSQL-backed watermark store
 delete/tombstone propagation
 partial shard compaction
 concurrent writer locking
-Airflow orchestration
-Prometheus metrics
 cloud vector database integration
 
-Those are future checkpoints. Do not claim them as implemented. Retrieval API integration and grounded answer generation are now implemented locally. Endpoint operations are documented in `docs/retrieval_api_operations.md`.
+The remaining items are future work. Do not claim them as implemented.
+Retrieval API integration, grounded answer generation, local Airflow
+orchestration, the API Docker runtime, Prometheus/Grafana observability,
+deterministic RAG evaluation, and deterministic local alert evaluation are
+implemented locally. Endpoint operations are documented in
+`docs/retrieval_api_operations.md`.
 
 
 ## Retrieval and grounded answer API
@@ -277,7 +288,7 @@ Boundary:
 
 ## Local operations scripts
 
-Project 5 includes local-first operations scripts for running and inspecting the RAG artifact pipeline before Airflow, Docker, or Kubernetes are introduced. These scripts are operator utilities, not production schedulers.
+Project 5 includes local-first operations scripts for running and inspecting the RAG artifact pipeline. These scripts remain operator utilities, not production schedulers. Local Airflow orchestration and the API Docker runtime are implemented separately and do not replace the scripts as direct debugging and recovery entry points.
 
 ### Pipeline status check
 
@@ -362,8 +373,9 @@ alerts
 status
 ```
 
-The runner delegates to existing local scripts. It does not implement Airflow,
-Docker, Kubernetes, cloud orchestration, paid APIs, or Ollama-dependent logic.
+The runner delegates to existing local scripts. It does not start or manage
+the separate local Airflow runtime, the API Docker runtime, Kubernetes, cloud
+orchestration, paid APIs, or Ollama-dependent logic.
 
 
 Use this to run the local artifact pipeline end to end:
@@ -439,8 +451,10 @@ git ls-files   | grep -E '(^|/)(data/generated|__pycache__|\.pytest_cache|\.ruff
 
 Current limitation:
 
-- Airflow orchestration is not implemented in this checkpoint.
-- Docker runtime is not implemented in this checkpoint.
+- Local Airflow orchestration is implemented separately; see
+  `docs/airflow_local_runtime.md`.
+- The API Docker runtime is implemented separately; see
+  `docs/docker_api_runtime.md`.
 - Kubernetes runtime is not implemented in this checkpoint.
 - Cloud deployment is not implemented in this checkpoint.
 - Prometheus/Grafana do not need to be running for these scripts.

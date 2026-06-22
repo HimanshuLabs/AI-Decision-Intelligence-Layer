@@ -738,11 +738,18 @@ Current instrumentation coverage:
 - Empty retrieval is counted as an evidence outcome, not an exception.
 - Insufficient evidence is counted as a valid answer outcome when no usable context exists.
 
+Implemented local observability components:
+
+- Prometheus scrape configuration in
+  `monitoring/prometheus/project5-prometheus.yml`.
+- Grafana datasource and dashboard provisioning under `monitoring/grafana/`.
+- Local observability compose configuration in
+  `docker-compose.observability.yml`.
+
 Not implemented yet:
 
-- Prometheus server configuration for Project 5.
-- Grafana dashboard panels for Project 5.
-- Alert rules or SLO burn-rate alerts.
+- Prometheus alert rules or SLO burn-rate alerts.
+- Alertmanager configuration or external alert delivery.
 - Middleware-level HTTP metrics for every route.
 - Persistent metrics storage outside the local Prometheus scrape target.
 
@@ -776,7 +783,7 @@ Current validation limits:
 - The validator is deterministic and local.
 - It is not semantic entailment.
 - It does not prove every sentence in an answer is true.
-- It does not replace retrieval quality, source validation, evaluation datasets, or future RAG evaluation metrics.
+- It does not replace retrieval quality, source validation, or the implemented RAG evaluation dataset and metrics.
 - It is a first production guardrail to prevent obvious uncited or context-free LLM output from passing as grounded.
 
 Operational interpretation:

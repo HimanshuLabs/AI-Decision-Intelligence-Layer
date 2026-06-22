@@ -53,15 +53,16 @@ def test_operations_runbook_documents_script_boundaries() -> None:
         assert claim in text
 
 
-def test_operations_runbook_does_not_overclaim_orchestration_runtime() -> None:
+def test_operations_runbook_states_current_orchestration_boundaries() -> None:
     text = RUNBOOK.read_text(encoding="utf-8")
 
-    limitation_claims = [
-        "Airflow orchestration is not implemented in this checkpoint.",
-        "Docker runtime is not implemented in this checkpoint.",
-        "Kubernetes runtime is not implemented in this checkpoint.",
-        "Cloud deployment is not implemented in this checkpoint.",
-    ]
+    assert "Airflow orchestration is not implemented in this checkpoint." not in text
+    assert "Docker runtime is not implemented in this checkpoint." not in text
 
-    for claim in limitation_claims:
-        assert claim in text
+    assert "Local Airflow orchestration is implemented separately; see" in text
+    assert "`docs/airflow_local_runtime.md`." in text
+    assert "The API Docker runtime is implemented separately; see" in text
+    assert "`docs/docker_api_runtime.md`." in text
+
+    assert "Kubernetes runtime is not implemented in this checkpoint." in text
+    assert "Cloud deployment is not implemented in this checkpoint." in text
