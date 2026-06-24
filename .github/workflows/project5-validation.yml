@@ -40,7 +40,7 @@ jobs:
           set -euo pipefail
 
           if git grep -nIE \
-            'OPENAI_API_KEY|ANTHROPIC_API_KEY|GITHUB_TOKEN|AWS_SECRET_ACCESS_KEY|AWS_ACCESS_KEY_ID|password[[:space:]]*=|api[_-]?key[[:space:]]*=|secret[[:space:]]*=' \
+            'OPENAI_API_KEY|ANTHROPIC_API_KEY|GITHUB_TOKEN|AWS_SECRET_ACCESS_KEY|AWS_ACCESS_KEY_ID|(^|[^[:alnum:]_])(password|api[_-]?key|secret)[[:space:]]*=' \
             -- . ':!*.md' ':!.env.example' ':!docs/*' ':!.github/workflows/project5-validation.yml' ':!tests/test_ci_workflow_contract.py'
           then
             echo "Secret-looking tracked content found."

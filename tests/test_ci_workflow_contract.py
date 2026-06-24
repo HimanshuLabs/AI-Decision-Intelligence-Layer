@@ -89,3 +89,16 @@ def test_workflow_does_not_require_paid_or_local_llm_services() -> None:
     # provider keys without requiring those providers at runtime.
     assert "OPENAI_API_KEY" in workflow
     assert "ANTHROPIC_API_KEY" in workflow
+
+def test_secret_guard_uses_identifier_boundary_before_generic_assignments() -> None:
+    """Prevent identifier suffixes such as is_env_secret from failing CI."""
+    import pathlib
+
+    workflow = pathlib.Path(
+        ".github/workflows/project5-validation.yml"
+    ).read_text()
+
+    assert (
+        "(^|[^[:alnum:]_])(password|api[_-]?key|secret)[[:space:]]*="
+        in workflow
+    )
