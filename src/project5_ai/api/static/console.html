@@ -1,219 +1,274 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta
-    name="viewport"
-    content="width=device-width, initial-scale=1"
-  >
-  <title>Project 5 — Decision Intelligence Console</title>
-  <link rel="stylesheet" href="/console/assets/console.css">
-  <script src="/console/assets/console.js" defer></script>
-</head>
-<body>
-  <header class="app-header">
-    <div>
-      <p class="eyebrow">PROJECT 5 · RETRIEVAL-FIRST OPERATOR SURFACE</p>
-      <h1>Project 5 — Decision Intelligence Console</h1>
-      <p class="subheading">
-        Run evidence retrieval against the local index. Evidence remains the
-        source of truth.
-      </p>
-    </div>
-    <span id="console-status" class="status-chip status-idle">Ready</span>
-  </header>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Project 5 — Decision Intelligence Console</title>
+    <link rel="stylesheet" href="/console/assets/console.css" />
+    <script src="/console/assets/console.js" defer></script>
+  </head>
+  <body>
+    <main class="console-shell">
+      <header class="console-header">
+        <p class="eyebrow">Project 5 · Local-first retrieval operations</p>
+        <h1>Decision Intelligence Console</h1>
+        <p class="console-subtitle">
+          Retrieve evidence first. Generate only from returned evidence.
+        </p>
+      </header>
 
-  <main class="console-grid">
-    <section class="panel query-panel" aria-labelledby="query-controls-title">
-      <div class="panel-heading">
-        <div>
-          <p class="panel-kicker">RETRIEVAL CONTROL</p>
-          <h2 id="query-controls-title">Question and evidence filters</h2>
-        </div>
-      </div>
-
-      <form id="retrieval-form" novalidate>
-        <label class="field field-wide" for="query">
-          <span>Question</span>
-          <textarea
-            id="query"
-            name="query"
-            rows="3"
-            placeholder="Example: show Project 1 streaming events"
-            required
-          ></textarea>
-        </label>
-
-        <div class="control-grid">
-          <label class="field" for="mode">
-            <span>Retrieval mode</span>
-            <select id="mode" name="mode">
-              <option value="vector">Vector</option>
-              <option value="keyword">Keyword</option>
-              <option value="hybrid" selected>Hybrid</option>
-            </select>
-          </label>
-
-          <label class="field" for="top_k">
-            <span>Top-k</span>
-            <input
-              id="top_k"
-              name="top_k"
-              type="number"
-              min="1"
-              max="50"
-              step="1"
-              value="5"
-            >
-          </label>
-
-          <label class="field" for="min_score">
-            <span>Minimum score</span>
-            <input
-              id="min_score"
-              name="min_score"
-              type="number"
-              min="0"
-              max="1"
-              step="0.01"
-              placeholder="Optional"
-            >
-          </label>
-
-          <label class="field checkbox-field" for="rerank">
-            <input id="rerank" name="rerank" type="checkbox" checked>
-            <span>Apply heuristic reranking</span>
-          </label>
-        </div>
-
-        <details class="advanced-filters">
-          <summary>Supported metadata filters</summary>
-
-          <div class="filter-grid">
-            <label class="field" for="source_project">
-              <span>Source project</span>
-              <input id="source_project" name="source_project" type="text">
-            </label>
-
-            <label class="field" for="source_system">
-              <span>Source system</span>
-              <input id="source_system" name="source_system" type="text">
-            </label>
-
-            <label class="field" for="source_entity">
-              <span>Source entity</span>
-              <input id="source_entity" name="source_entity" type="text">
-            </label>
-
-            <label class="field" for="domain_tag">
-              <span>Domain tag</span>
-              <input id="domain_tag" name="domain_tag" type="text">
-            </label>
-
-            <label class="field" for="schema_version">
-              <span>Schema version</span>
-              <input id="schema_version" name="schema_version" type="text">
-            </label>
-
-            <label class="field" for="security_classification">
-              <span>Security classification</span>
-              <input
-                id="security_classification"
-                name="security_classification"
-                type="text"
-              >
-            </label>
-
-            <label class="field" for="event_timestamp_start">
-              <span>Event timestamp start</span>
-              <input
-                id="event_timestamp_start"
-                name="event_timestamp_start"
-                type="text"
-                placeholder="2026-06-01T00:00:00+00:00"
-              >
-            </label>
-
-            <label class="field" for="event_timestamp_end">
-              <span>Event timestamp end</span>
-              <input
-                id="event_timestamp_end"
-                name="event_timestamp_end"
-                type="text"
-                placeholder="2026-06-30T23:59:59+00:00"
-              >
-            </label>
+      <section class="console-grid">
+        <section class="panel query-panel" aria-labelledby="query-controls-title">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Query controls</p>
+              <h2 id="query-controls-title">Question and evidence filters</h2>
+            </div>
+            <span id="status-badge" class="status-badge neutral">Ready</span>
           </div>
-        </details>
 
-        <div class="actions">
-          <button id="run-retrieval" type="submit">Run retrieval</button>
-          <button id="clear-console" type="button" class="secondary-button">
-            Clear
-          </button>
-        </div>
-      </form>
-    </section>
+          <form id="retrieval-form" novalidate>
+            <div class="form-grid">
+              <label class="field field-wide" for="query">
+                Question
+                <textarea
+                  id="query"
+                  name="query"
+                  rows="3"
+                  required
+                  placeholder="Example: show Project 1 streaming events"
+                ></textarea>
+              </label>
 
-    <section class="panel request-panel" aria-labelledby="request-summary-title">
-      <div class="panel-heading">
-        <div>
-          <p class="panel-kicker">TRACEABLE REQUEST</p>
-          <h2 id="request-summary-title">Request summary</h2>
-        </div>
-      </div>
+              <label class="field" for="mode">
+                Retrieval mode
+                <select id="mode" name="mode">
+                  <option value="hybrid" selected>Hybrid</option>
+                  <option value="vector">Vector</option>
+                  <option value="keyword">Keyword</option>
+                </select>
+              </label>
 
-      <div
-        id="console-message"
-        class="console-message"
-        role="status"
-        aria-live="polite"
-      ></div>
+              <label class="field" for="top_k">
+                Top-k
+                <input id="top_k" name="top_k" type="number" min="1" max="50" value="5" />
+              </label>
 
-      <pre id="request-summary" class="json-panel">No retrieval request has run.</pre>
-    </section>
+              <label class="field" for="min_score">
+                Minimum score
+                <input
+                  id="min_score"
+                  name="min_score"
+                  type="number"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  placeholder="Optional"
+                />
+              </label>
 
-    <section class="panel inactive-panel" aria-labelledby="grounded-answer-title">
-      <div class="panel-heading">
-        <div>
-          <p class="panel-kicker">GROUNDED ANSWER</p>
-          <h2 id="grounded-answer-title">Generation remains inactive</h2>
-        </div>
-      </div>
-      <p>
-        This checkpoint is retrieval-only. Grounded generation will be enabled
-        only after evidence retrieval completes in Console-C.
-      </p>
-    </section>
+              <label class="field checkbox-field" for="rerank">
+                <input id="rerank" name="rerank" type="checkbox" checked />
+                Apply heuristic reranking
+              </label>
+            </div>
 
-    <section class="panel inactive-panel" aria-labelledby="index-inspector-title">
-      <div class="panel-heading">
-        <div>
-          <p class="panel-kicker">INDEX AND EMBEDDINGS</p>
-          <h2 id="index-inspector-title">Inspector pending</h2>
-        </div>
-      </div>
-      <p>
-        The final inspector will expose only safe index metadata. It will never
-        render local artifact paths, raw vectors, prompts, or secrets.
-      </p>
-    </section>
+            <fieldset class="filter-fieldset">
+              <legend>Metadata filters</legend>
 
-    <section class="panel evidence-panel panel-wide" aria-labelledby="evidence-title">
-      <div class="panel-heading evidence-heading">
-        <div>
-          <p class="panel-kicker">RETRIEVED EVIDENCE</p>
-          <h2 id="evidence-title">Evidence cards</h2>
-        </div>
-        <span id="evidence-count" class="count-chip">0 records</span>
-      </div>
+              <div class="form-grid">
+                <label class="field" for="source_project">
+                  Source project
+                  <input id="source_project" name="source_project" type="text" />
+                </label>
 
-      <div id="evidence-state" class="evidence-state">
-        Run a retrieval query to inspect evidence, scores, and source lineage.
-      </div>
+                <label class="field" for="source_system">
+                  Source system
+                  <input id="source_system" name="source_system" type="text" />
+                </label>
 
-      <div id="evidence-list" class="evidence-list"></div>
-    </section>
-  </main>
-</body>
+                <label class="field" for="source_entity">
+                  Source entity
+                  <input id="source_entity" name="source_entity" type="text" />
+                </label>
+
+                <label class="field" for="domain_tag">
+                  Domain tag
+                  <input id="domain_tag" name="domain_tag" type="text" />
+                </label>
+
+                <label class="field" for="schema_version">
+                  Schema version
+                  <input id="schema_version" name="schema_version" type="text" />
+                </label>
+
+                <label class="field" for="security_classification">
+                  Security classification
+                  <input
+                    id="security_classification"
+                    name="security_classification"
+                    type="text"
+                  />
+                </label>
+
+                <label class="field" for="event_timestamp_start">
+                  Event timestamp start
+                  <input
+                    id="event_timestamp_start"
+                    name="event_timestamp_start"
+                    type="text"
+                    placeholder="2026-06-01T00:00:00+00:00"
+                  />
+                </label>
+
+                <label class="field" for="event_timestamp_end">
+                  Event timestamp end
+                  <input
+                    id="event_timestamp_end"
+                    name="event_timestamp_end"
+                    type="text"
+                    placeholder="2026-06-30T23:59:59+00:00"
+                  />
+                </label>
+              </div>
+            </fieldset>
+
+            <div class="button-row">
+              <button id="run-retrieval" type="submit">Run evidence retrieval</button>
+              <button id="clear-console" type="button" class="secondary-button">
+                Clear
+              </button>
+            </div>
+          </form>
+
+          <p id="console-message" class="console-message" role="status" aria-live="polite"></p>
+
+          <div class="request-summary-panel">
+            <h3>Request summary</h3>
+            <pre id="request-summary">No retrieval request has run.</pre>
+          </div>
+        </section>
+
+        <section class="panel answer-panel" aria-labelledby="grounded-answer-title">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Grounded answer</p>
+              <h2 id="grounded-answer-title">Generation after evidence</h2>
+            </div>
+            <span id="answer-status" class="status-badge neutral">
+              Awaiting evidence
+            </span>
+          </div>
+
+          <p class="panel-description">
+            Answer generation is explicit. The API performs retrieval again with
+            the same controls and returns only grounded output.
+          </p>
+
+          <div class="answer-controls">
+            <label class="field" for="llm_provider">
+              Provider
+              <select id="llm_provider" name="llm_provider">
+                <option value="mock" selected>Mock — local deterministic</option>
+                <option value="ollama">Ollama — local runtime required</option>
+              </select>
+            </label>
+
+            <button id="generate-answer" type="button" disabled>
+              Generate grounded answer
+            </button>
+          </div>
+
+          <p id="answer-state" class="answer-state" aria-live="polite">
+            Run successful evidence retrieval before requesting an answer.
+          </p>
+
+          <div id="answer-content" class="answer-content">
+            No grounded answer has been requested.
+          </div>
+
+          <dl id="answer-metadata" class="detail-list"></dl>
+        </section>
+
+        <section class="panel inspector-panel" aria-labelledby="index-inspector-title">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Index and embeddings</p>
+              <h2 id="index-inspector-title">Safe index summary</h2>
+            </div>
+            <button
+              id="refresh-index-summary"
+              type="button"
+              class="secondary-button compact-button"
+            >
+              Refresh
+            </button>
+          </div>
+
+          <p class="panel-description">
+            This inspector exposes safe operational metadata only. It does not
+            expose local paths, raw vectors, document payloads, prompts, or secrets.
+          </p>
+
+          <div id="index-summary" class="index-summary" aria-live="polite">
+            Loading safe index metadata…
+          </div>
+        </section>
+
+        <section class="panel operations-panel" aria-labelledby="operations-title">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Operations</p>
+              <h2 id="operations-title">Operator links</h2>
+            </div>
+          </div>
+
+          <p class="panel-description">
+            These links do not imply that the target runtime is currently running.
+          </p>
+
+          <nav class="operations-links" aria-label="Project 5 operations">
+            <a href="/docs">Swagger API</a>
+            <a
+              href="http://127.0.0.1:3005"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Grafana
+            </a>
+            <a
+              href="http://127.0.0.1:8085"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Airflow
+            </a>
+            <a
+              href="https://github.com/HimanshuLabs/AI-Decision-Intelligence-Layer/actions"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Actions
+            </a>
+          </nav>
+        </section>
+
+        <section class="panel evidence-panel panel-wide" aria-labelledby="evidence-title">
+          <div class="panel-heading evidence-heading">
+            <div>
+              <p class="eyebrow">Retrieved evidence</p>
+              <h2 id="evidence-title">Evidence cards</h2>
+            </div>
+            <span id="evidence-count" class="count-chip">0 records</span>
+          </div>
+
+          <div id="evidence-state" class="evidence-state">
+            Run a retrieval query to inspect evidence, scores, and source lineage.
+          </div>
+
+          <div id="evidence-list" class="evidence-list"></div>
+        </section>
+      </section>
+    </main>
+  </body>
 </html>

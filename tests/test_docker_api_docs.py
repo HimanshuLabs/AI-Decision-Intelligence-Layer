@@ -49,6 +49,8 @@ def test_docker_api_runtime_doc_documents_read_only_vector_index_mount() -> None
     required = {
         "./data/generated/vector_index",
         "/app/data/generated/vector_index",
+        "./data/generated/state",
+        "/app/data/generated/state",
         "read-only",
         "generated retrieval artifacts are not baked into the image",
     }
@@ -80,6 +82,7 @@ def test_docker_api_runtime_doc_documents_validated_endpoints() -> None:
         "/health",
         "/docs",
         "/index/status",
+        "/index/summary",
         "/retrieve",
         "/answer",
         "/metrics",

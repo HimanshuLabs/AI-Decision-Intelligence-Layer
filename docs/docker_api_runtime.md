@@ -220,3 +220,18 @@ The latest live validation proved:
 - Metrics included retrieval, answer, and mock-provider counters.
 - The container shut down cleanly.
 - Port 8005 was released.
+
+## Console index-summary watermark state
+
+The API console reads safe index freshness metadata from the local watermark
+state. The API Compose service therefore mounts this generated state directory
+read-only alongside the vector index:
+
+- Host path: `./data/generated/state`
+- Container path: `/app/data/generated/state`
+- Mount mode: read-only
+
+The browser does not receive the mounted file directly. The API exposes only
+the scoped `/index/summary` fields required by the operator console, including
+the safe high-watermark summary. Local paths, raw index files, prompts,
+vectors, and full generated artifacts are not returned to the browser.

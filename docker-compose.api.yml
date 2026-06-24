@@ -19,6 +19,10 @@ services:
         source: ./data/generated/vector_index
         target: /app/data/generated/vector_index
         read_only: true
+      - type: bind
+        source: ./data/generated/state
+        target: /app/data/generated/state
+        read_only: true
     read_only: true
     tmpfs:
       - /tmp

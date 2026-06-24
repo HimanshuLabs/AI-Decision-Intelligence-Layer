@@ -31,12 +31,14 @@ def test_api_compose_binds_only_project5_api_port() -> None:
     assert "5436" not in text
 
 
-def test_api_compose_mounts_vector_index_read_only() -> None:
+def test_api_compose_mounts_index_and_watermark_state_read_only() -> None:
     text = COMPOSE_FILE.read_text(encoding="utf-8")
 
     assert "source: ./data/generated/vector_index" in text
     assert "target: /app/data/generated/vector_index" in text
-    assert "read_only: true" in text
+    assert "source: ./data/generated/state" in text
+    assert "target: /app/data/generated/state" in text
+    assert text.count("read_only: true") >= 3
 
 
 def test_api_compose_does_not_define_non_api_runtime_services() -> None:
@@ -64,3 +66,10 @@ def test_api_compose_uses_basic_container_hardening() -> None:
     assert "- /tmp" in text
     assert "no-new-privileges:true" in text
     assert 'restart: "no"' in text
+
+
+def test_api_compose_mounts_single_watermark_state_directory() -> None:
+    text = COMPOSE_FILE.read_text(encoding="utf-8")
+
+    assert text.count("source: ./data/generated/state") == 1
+    assert text.count("target: /app/data/generated/state") == 1

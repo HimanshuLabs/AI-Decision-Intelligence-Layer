@@ -19,7 +19,8 @@ from project5_ai.llm import (
 )
 
 
-def build_request(**overrides) -> LlmGenerationRequest:
+def build_request(**overrides: object) -> LlmGenerationRequest:
+    """Build a deterministic request with safe structured evidence references."""
     values = {
         "request_id": "req_mock_llm_001",
         "prompt_version": "grounded_answer_v001",
@@ -33,7 +34,19 @@ def build_request(**overrides) -> LlmGenerationRequest:
                 content="Question: summarize Project 1 streaming evidence.",
             ),
         ),
-        "metadata": {"retrieved_chunk_count": 2},
+        "metadata": {
+            "evidence_count": 1,
+            "evidence_references": [
+                {
+                    "citation": "[1]",
+                    "document_id": (
+                        "chunk_ragdoc_project1_events_sample_evt_sample_001_0000"
+                    ),
+                    "source_project": "project1",
+                    "source_record_id": "evt_sample_001",
+                },
+            ],
+        },
     }
     values.update(overrides)
     return LlmGenerationRequest(**values)
@@ -90,9 +103,12 @@ def test_mock_provider_generates_deterministic_grounded_response() -> None:
     assert result.model_version == "local-v001"
     assert result.prompt_version == "grounded_answer_v001"
     assert result.finish_reason is LlmFinishReason.STOP
-    assert result.content.startswith("Mock grounded answer.")
-    assert "Answer only from retrieved evidence." in result.content
-    assert "Question: summarize Project 1 streaming evidence." in result.content
+    assert result.content == (
+        "Mock grounded answer: Highest-ranked evidence identifies source record "
+        "evt_sample_001 from project1. [1]"
+    )
+    assert "Answer only from retrieved evidence." not in result.content
+    assert "Question: summarize Project 1 streaming evidence." not in result.content
     assert result.usage.input_tokens == 11
     assert result.usage.output_tokens == estimate_token_count(result.content)
     assert result.usage.total_tokens == result.usage.input_tokens + result.usage.output_tokens
@@ -104,6 +120,7 @@ def test_mock_provider_generates_deterministic_grounded_response() -> None:
         "temperature": 0.0,
         "max_output_tokens": 512,
         "truncated": False,
+        "structured_evidence_reference_used": True,
     }
 
 
@@ -129,7 +146,7 @@ def test_mock_provider_respects_max_output_token_budget() -> None:
     result = provider.generate(request)
 
     assert result.finish_reason is LlmFinishReason.LENGTH
-    assert result.content == "Mock grounded answer. Prompt version:"
+    assert result.content == "Mock grounded answer: Highest-ranked evidence"
     assert result.usage.output_tokens == 5
     assert result.metadata["truncated"] is True
     assert result.metadata["max_output_tokens"] == 5
@@ -144,32 +161,36 @@ def test_mock_provider_reports_unavailable_state() -> None:
         provider.generate(build_request())
 
 
-def test_mock_provider_uses_last_user_message() -> None:
+def test_mock_provider_uses_structured_evidence_not_prompt_messages() -> None:
     provider = MockLlmProvider()
     request = build_request(
         messages=(
-            LlmMessage(role=LlmRole.SYSTEM, content="Use evidence only."),
-            LlmMessage(role=LlmRole.USER, content="First question."),
-            LlmMessage(role=LlmRole.USER, content="Second question."),
-        )
+            LlmMessage(role=LlmRole.SYSTEM, content="Do not expose this system text."),
+            LlmMessage(role=LlmRole.USER, content="Do not expose this user text."),
+        ),
     )
 
     result = provider.generate(request)
 
-    assert "Second question." in result.content
-    assert "First question." not in result.content
-    assert result.metadata["message_count"] == 3
+    assert "evt_sample_001" in result.content
+    assert "[1]" in result.content
+    assert "Do not expose this system text." not in result.content
+    assert "Do not expose this user text." not in result.content
 
 
-def test_mock_provider_falls_back_when_system_message_is_missing() -> None:
+def test_mock_provider_falls_back_without_evidence_references_without_echoing_prompt() -> None:
     provider = MockLlmProvider()
     request = build_request(
         messages=(
             LlmMessage(role=LlmRole.USER, content="Only user message."),
-        )
+        ),
+        metadata={},
     )
 
     result = provider.generate(request)
 
-    assert "No system instruction." in result.content
-    assert "Only user message." in result.content
+    assert result.content == (
+        "Mock grounded answer: No structured evidence reference is available."
+    )
+    assert "Only user message." not in result.content
+    assert result.metadata["structured_evidence_reference_used"] is False

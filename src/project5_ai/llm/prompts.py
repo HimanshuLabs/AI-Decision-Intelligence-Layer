@@ -197,12 +197,35 @@ class PromptTemplate:
             insufficient_evidence_message=self.insufficient_evidence_message,
         )
 
+        evidence_references: list[dict[str, str]] = []
+
+        for record in evidence_records:
+            reference = {
+                "citation": record.citation,
+                "document_id": record.document_id,
+            }
+
+            for metadata_key in (
+                "source_project",
+                "source_system",
+                "source_entity",
+                "source_record_id",
+                "domain_tag",
+            ):
+                value = record.metadata.get(metadata_key)
+
+                if isinstance(value, str) and value.strip():
+                    reference[metadata_key] = value.strip()
+
+            evidence_references.append(reference)
+
         metadata: dict[str, Any] = {
             "template_name": self.name,
             "prompt_version": self.version,
             "evidence_count": len(evidence_records),
             "has_evidence": bool(evidence_records),
             "max_context_chars": self.max_context_chars,
+            "evidence_references": evidence_references,
         }
 
         if trace_id is not None:

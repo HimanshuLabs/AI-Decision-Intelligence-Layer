@@ -272,6 +272,36 @@ class IndexStatusResponse(BaseModel):
     last_updated_at: datetime | None = None
 
 
+
+class IndexSummaryResponse(BaseModel):
+    """Safe browser-facing summary of local vector-index metadata.
+
+    This model intentionally excludes local filesystem paths, source input
+    paths, raw vectors, raw index files, prompt content, and per-document
+    watermark state.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: ApiStatus
+    index_name: str
+    backend: str
+    collection_name: str | None = None
+    index_version: str | None = None
+    document_count: int = Field(ge=0)
+    vector_count: int = Field(ge=0)
+    embedding_dimension: int | None = Field(default=None, ge=1)
+    vector_dtype: str | None = None
+    embedding_model: str | None = None
+    embedding_model_version: str | None = None
+    input_sha256: str | None = None
+    index_updated_at: str | None = None
+    watermark_state_version: str | None = None
+    watermarks_updated_at: str | None = None
+    high_watermark_count: int = Field(ge=0)
+    high_watermarks: dict[str, str] = Field(default_factory=dict)
+
+
 class MetricsPlaceholderResponse(BaseModel):
     """Placeholder response until Prometheus metrics are implemented."""
 

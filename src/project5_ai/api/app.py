@@ -34,6 +34,7 @@ from project5_ai.api.schemas import (
     DocumentSearchResponse,
     HealthResponse,
     IndexStatusResponse,
+    IndexSummaryResponse,
     RetrieveRequest,
     RetrieveResponse,
 )
@@ -120,6 +121,105 @@ def build_index_status(
         embedding_model_version=(
             embedding_model_version if isinstance(embedding_model_version, str) else None
         ),
+    )
+
+
+
+def _read_json_object(path: Path) -> dict[str, Any]:
+    """Return a JSON object from a local artifact, or an empty object on failure."""
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return {}
+
+    return payload if isinstance(payload, dict) else {}
+
+
+def _optional_string(value: Any) -> str | None:
+    """Return a stripped non-empty string, otherwise None."""
+    if not isinstance(value, str):
+        return None
+
+    normalized = value.strip()
+    return normalized or None
+
+
+def _non_negative_integer(value: Any, *, fallback: int) -> int:
+    """Return a non-negative integer or a safe fallback."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return fallback
+
+    return value
+
+
+def build_index_summary(
+    *,
+    index_path: Path = DEFAULT_INDEX_PATH,
+    index_name: str = DEFAULT_INDEX_NAME,
+    backend: str = DEFAULT_INDEX_BACKEND,
+) -> IndexSummaryResponse:
+    """Build a safe browser-facing index summary from local artifacts."""
+    index_status = build_index_status(
+        index_path=index_path,
+        index_name=index_name,
+        backend=backend,
+    )
+    manifest = _read_json_object(index_path / "manifest.json")
+    watermark_state = _read_json_object(
+        index_path.parent / "state" / "watermarks.json"
+    )
+
+    document_count = index_status.document_count
+    vector_count = _non_negative_integer(
+        manifest.get("vector_count"),
+        fallback=document_count,
+    )
+
+    dimension_value = manifest.get("dimension")
+    embedding_dimension = (
+        dimension_value
+        if (
+            isinstance(dimension_value, int)
+            and not isinstance(dimension_value, bool)
+            and dimension_value > 0
+        )
+        else None
+    )
+
+    high_watermarks: dict[str, str] = {}
+    raw_high_watermarks = watermark_state.get("high_watermarks")
+
+    if isinstance(raw_high_watermarks, dict):
+        for source_key, watermark in raw_high_watermarks.items():
+            normalized_source_key = _optional_string(source_key)
+            normalized_watermark = _optional_string(watermark)
+
+            if normalized_source_key and normalized_watermark:
+                high_watermarks[normalized_source_key] = normalized_watermark
+
+    return IndexSummaryResponse(
+        status="ok" if max(document_count, vector_count) > 0 else "empty",
+        index_name=index_name,
+        backend=backend,
+        collection_name=_optional_string(manifest.get("collection_name")) or index_name,
+        index_version=(
+            _optional_string(manifest.get("index_version"))
+            or _optional_string(watermark_state.get("index_version"))
+        ),
+        document_count=document_count,
+        vector_count=vector_count,
+        embedding_dimension=embedding_dimension,
+        vector_dtype=_optional_string(manifest.get("vector_dtype")),
+        embedding_model=index_status.embedding_model,
+        embedding_model_version=index_status.embedding_model_version,
+        input_sha256=_optional_string(manifest.get("input_sha256")),
+        index_updated_at=_optional_string(manifest.get("updated_at")),
+        watermark_state_version=_optional_string(
+            watermark_state.get("schema_version")
+        ),
+        watermarks_updated_at=_optional_string(watermark_state.get("updated_at")),
+        high_watermark_count=len(high_watermarks),
+        high_watermarks=high_watermarks,
     )
 
 
@@ -215,6 +315,11 @@ def create_app(
     def index_status() -> IndexStatusResponse:
         """Return local vector index status."""
         return build_index_status(index_path=index_path)
+
+    @app.get("/index/summary", response_model=IndexSummaryResponse)
+    def index_summary() -> IndexSummaryResponse:
+        """Return safe local index metadata for the operator console."""
+        return build_index_summary(index_path=index_path)
 
     @app.get("/metrics", response_class=Response)
     def metrics() -> Response:
