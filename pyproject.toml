@@ -39,3 +39,6 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+
+[tool.setuptools.package-data]
+"project5_ai.api" = ["static/*.html", "static/*.css", "static/*.js"]

@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from project5_ai.api.answer_audit import (
@@ -46,6 +48,8 @@ ANSWER_AUDIT_LOGGER = get_logger("project5_ai.api.answer_audit")
 DEFAULT_INDEX_NAME = "project5_local"
 DEFAULT_INDEX_BACKEND = "numpy_local"
 DEFAULT_INDEX_PATH = Path("data/generated/vector_index")
+CONSOLE_STATIC_DIRECTORY = Path(__file__).resolve().parent / "static"
+CONSOLE_PAGE_PATH = CONSOLE_STATIC_DIRECTORY / "console.html"
 
 DocumentSearchHandler = Callable[
     [DocumentSearchRequest, ApiRequestContext],
@@ -190,6 +194,17 @@ def create_app(
         ),
         version=API_VERSION,
     )
+
+    app.mount(
+        "/console/assets",
+        StaticFiles(directory=str(CONSOLE_STATIC_DIRECTORY)),
+        name="decision-console-assets",
+    )
+
+    @app.get("/console", include_in_schema=False, response_class=FileResponse)
+    def console() -> FileResponse:
+        """Serve the retrieval-first decision intelligence console."""
+        return FileResponse(CONSOLE_PAGE_PATH, media_type="text/html")
 
     @app.get("/health", response_model=HealthResponse)
     def health() -> HealthResponse:
