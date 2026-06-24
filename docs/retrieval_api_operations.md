@@ -1,16 +1,27 @@
-# Retrieval API Operations
+# Retrieval API and Decision Intelligence Console Operations
 
-This document describes the currently implemented local retrieval and grounded answer API for Project 5.
+This document describes the currently implemented local retrieval API, grounded
+answer API, and Decision Intelligence Console for Project 5.
 
-Project 5 is a local-first AI Decision Intelligence Layer. The API is not a generic chatbot endpoint. It is an evidence-first boundary over generated Project 1-4 context. Retrieval remains the source of truth. The grounded answer endpoint runs retrieval first and uses an optional LLM only after evidence is selected.
+Project 5 is a local-first AI Decision Intelligence Layer. It is not a generic
+chatbot endpoint. Retrieval remains the source of truth. The grounded answer
+endpoint runs retrieval first and uses an optional LLM only after evidence is
+selected.
+
+`GET /console` is a native HTML, CSS, and JavaScript operator surface served by
+the existing FastAPI process. It does not create a separate frontend service,
+call model providers directly from the browser, or reimplement retrieval,
+reranking, grounding validation, or lineage.
 
 ## Implemented status
 
 Implemented locally:
 
 - FastAPI application shell.
+- `GET /console` local operator console.
 - `GET /health`.
 - `GET /index/status`.
+- `GET /index/summary` safe browser-facing index summary.
 - `GET /metrics` Prometheus text exposition endpoint.
 - `POST /documents/search`.
 - `POST /retrieve`.
@@ -41,6 +52,20 @@ Not implemented yet:
 - Direct in-process retrieval service replacing the local CLI adapter.
 - Cloud vector database integration.
 - OpenAI, Anthropic, Hugging Face, Pinecone, Milvus Cloud, AWS, GCP, or Databricks runtime dependency.
+
+## Current sample corpus boundary
+
+The currently validated local index contains two deterministic Project 1
+streaming-event chunks for `evt_sample_001` and `evt_sample_002`.
+
+Project 2, Project 3, and Project 4 source contracts and retrieval metadata are
+represented in Project 5, but their runtime evidence is not currently indexed.
+A Project 2, Project 3, or Project 4 question must not be presented as evidence
+from those projects unless the relevant documents have been extracted, chunked,
+embedded, and indexed.
+
+When no matching evidence exists, `/retrieve` returns an empty result and
+`/answer` returns insufficient evidence rather than inventing an answer.
 
 ## Local runtime
 
@@ -75,6 +100,38 @@ data/generated/vector_index/manifest.json
 ```
 
 ## Endpoints
+
+### `GET /console`
+
+Purpose:
+
+- Serves the local Decision Intelligence Console from the existing FastAPI process.
+- Provides retrieval controls, evidence cards, citations, source lineage, safe
+  index details, and operation links.
+- Enables answer generation only after retrieval completes.
+
+The browser uses the existing API contracts. It does not directly access local
+index files, raw vectors, prompts, secrets, arbitrary filesystem paths, or LLM
+provider endpoints.
+
+This route is intentionally excluded from OpenAPI because it serves HTML rather
+than an API contract.
+
+Example: `http://127.0.0.1:8005/console`
+
+### `GET /index/summary`
+
+Purpose:
+
+- Returns safe aggregate index, embedding, and watermark metadata for the console.
+- Reports index counts, embedding model/version, vector dimension, index hash,
+  index update time, and high-watermark summary.
+- Excludes local filesystem paths, source input paths, raw vectors, raw index
+  files, prompt content, and full generated artifact payloads.
+
+Example:
+
+    curl -s http://127.0.0.1:8005/index/summary | python -m json.tool
 
 ### `GET /health`
 

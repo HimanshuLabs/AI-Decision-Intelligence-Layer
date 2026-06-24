@@ -30,8 +30,10 @@ def test_readme_documents_implemented_api_routes() -> None:
     app_source = APP_PATH.read_text(encoding="utf-8")
 
     expected_routes = (
+        ("GET /console", '@app.get("/console"'),
         ("GET /health", '@app.get("/health"'),
         ("GET /index/status", '@app.get("/index/status"'),
+        ("GET /index/summary", '@app.get("/index/summary"'),
         ("GET /metrics", '@app.get("/metrics"'),
         ("POST /documents/search", '@app.post("/documents/search"'),
         ("POST /retrieve", '@app.post("/retrieve"'),
@@ -83,3 +85,22 @@ def test_readme_links_to_current_documentation_map() -> None:
     for document_path in expected_docs:
         assert document_path in readme
         assert Path(document_path).is_file()
+
+
+def test_readme_documents_console_and_current_sample_corpus_boundary() -> None:
+    readme = read_readme()
+
+    required = (
+        "## Decision Intelligence Console",
+        "`GET /console`",
+        "`GET /index/summary`",
+        "two deterministic Project 1",
+        "`evt_sample_001` and `evt_sample_002`",
+        "not comprehensive Projects 1–4 runtime ingestion",
+        "runtime evidence is not currently indexed",
+        "raw vectors",
+        "prompt content",
+    )
+
+    for item in required:
+        assert item in readme

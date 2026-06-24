@@ -79,6 +79,7 @@ def test_docker_api_runtime_doc_documents_validated_endpoints() -> None:
     text = DOC_PATH.read_text(encoding="utf-8")
 
     required = {
+        "/console",
         "/health",
         "/docs",
         "/index/status",

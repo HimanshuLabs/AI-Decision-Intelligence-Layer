@@ -12,7 +12,7 @@ Implemented locally:
 - Dockerfile for the Project 5 FastAPI retrieval API.
 - .dockerignore for excluding local runtime state from the image build context.
 - docker-compose.api.yml for running the API on 127.0.0.1:8005.
-- Read-only bind mount for ./data/generated/vector_index.
+- Read-only bind mounts for ./data/generated/vector_index and ./data/generated/state.
 - Runtime packaging for scripts/search_vector_index.py.
 - Runtime packaging for config/prompts.yaml.
 - Mock LLM provider support inside the container.
@@ -47,14 +47,18 @@ The API image contains only the runtime files required by the API:
 
 Generated retrieval artifacts are not baked into the image.
 
-The vector index is mounted at runtime:
+The generated vector index and watermark state are mounted at runtime:
 
-- Host path: ./data/generated/vector_index
-- Container path: /app/data/generated/vector_index
+- Vector-index host path: ./data/generated/vector_index
+- Vector-index container path: /app/data/generated/vector_index
+- Watermark-state host path: ./data/generated/state
+- Watermark-state container path: /app/data/generated/state
 - Mount mode: read-only
 
-This keeps generated artifacts outside Git and outside the image while still
-allowing /retrieve and /answer to use the local NumPy vector index.
+This keeps generated artifacts outside Git and outside the image while allowing
+/retrieve and /answer to use the local NumPy vector index. It also allows
+/index/summary to expose safe aggregate freshness metadata for /console without
+returning local paths, raw vectors, prompts, or generated artifact payloads.
 
 ## Ports
 
@@ -110,6 +114,10 @@ Open the API docs locally:
 
     http://127.0.0.1:8005/docs
 
+Open the Decision Intelligence Console:
+
+    http://127.0.0.1:8005/console
+
 ## Smoke checks
 
 Health:
@@ -119,6 +127,10 @@ Health:
 Index status:
 
     curl -fsS http://127.0.0.1:8005/index/status | python -m json.tool
+
+Safe index summary:
+
+    curl -fsS http://127.0.0.1:8005/index/summary | python -m json.tool
 
 Metrics:
 
@@ -151,7 +163,9 @@ Grounded answer with the mock provider:
 Expected behavior:
 
 - /health returns status=ok.
+- /console returns the Decision Intelligence Console HTML.
 - /index/status returns document_count > 0 when the vector index exists.
+- /index/summary returns safe index, embedding, and watermark metadata.
 - /retrieve returns evidence records and citations.
 - /answer performs retrieval first and then uses provider_name=mock.
 - /metrics exposes Prometheus text metrics.
@@ -199,7 +213,7 @@ The Docker runtime is validated by tests for:
 
 - .dockerignore poison prevention.
 - Dockerfile API entrypoint and scoped runtime files.
-- Compose API service, port binding, read-only vector index mount, and hardening.
+- Compose API service, port binding, read-only index and watermark-state mounts, and hardening.
 - Documentation truth checks.
 
 Run:
@@ -214,24 +228,11 @@ The latest live validation proved:
 
 - /health returned 200 OK.
 - /docs returned 200 OK.
+- /console returned 200 OK.
 - /index/status returned document_count=2.
+- /index/summary returned safe metadata with one high watermark.
 - /retrieve returned 200 OK.
 - /answer returned 200 OK with provider_name=mock.
 - Metrics included retrieval, answer, and mock-provider counters.
 - The container shut down cleanly.
 - Port 8005 was released.
-
-## Console index-summary watermark state
-
-The API console reads safe index freshness metadata from the local watermark
-state. The API Compose service therefore mounts this generated state directory
-read-only alongside the vector index:
-
-- Host path: `./data/generated/state`
-- Container path: `/app/data/generated/state`
-- Mount mode: read-only
-
-The browser does not receive the mounted file directly. The API exposes only
-the scoped `/index/summary` fields required by the operator console, including
-the safe high-watermark summary. Local paths, raw index files, prompts,
-vectors, and full generated artifacts are not returned to the browser.

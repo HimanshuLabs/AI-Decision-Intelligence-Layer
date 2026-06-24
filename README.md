@@ -41,8 +41,11 @@ insufficient-evidence outcome rather than inventing an answer.
 | Project 3      | Warehouse, marts, SCD2, and reporting context within the Project 2 platform |
 | Project 4      | Model-version, anomaly, drift, rollback, and ML operations context          |
 
-The validated local corpus uses deterministic source extracts and sample
-artifacts. It does not demonstrate live ingestion from every upstream platform.
+The validated local corpus currently contains two deterministic Project 1
+streaming-event chunks for `evt_sample_001` and `evt_sample_002`. It is a
+small local proof corpus, not comprehensive Projects 1–4 runtime ingestion.
+Project 2, Project 3, and Project 4 source contracts and retrieval metadata
+are represented, but their runtime evidence is not currently indexed.
 
 ## Implemented locally
 
@@ -81,7 +84,7 @@ tests, CI, Docker validation, Prometheus, Grafana, or Airflow.
 * Provisioned local Grafana datasource and dashboard
 * Deterministic local alert rules, alert evaluation, and JSONL alert events
 * Local Airflow runtime and RAG artifact DAG
-* API-only Docker runtime with a read-only vector-index mount
+* API-only Docker runtime with read-only vector-index and watermark-state mounts
 * Local kind Kubernetes validation path
 * GitHub Actions repository guard, tests, Ruff, Docker build, and Airflow DAG parse
 
@@ -159,8 +162,10 @@ http://127.0.0.1:8005/docs
 
 | Route                    | Purpose                                    |
 | ------------------------ | ------------------------------------------ |
+| `GET /console`           | Evidence-first local operator console      |
 | `GET /health`            | API process and local runtime identity     |
 | `GET /index/status`      | Local vector-index presence and metadata   |
+| `GET /index/summary`     | Safe index, embedding, and freshness view  |
 | `GET /metrics`           | Prometheus text metrics                    |
 | `POST /documents/search` | Retrieved evidence-chunk search            |
 | `POST /retrieve`         | No-LLM retrieval evidence and citations    |
@@ -169,6 +174,25 @@ http://127.0.0.1:8005/docs
 Detailed request bodies, response shapes, failure behavior, mock-provider use,
 and optional Ollama prerequisites are documented in
 [`docs/retrieval_api_operations.md`](docs/retrieval_api_operations.md).
+
+## Decision Intelligence Console
+
+`GET /console` serves the local evidence-first operator console from the
+existing FastAPI process. It is not a separate frontend service or chatbot.
+
+The console submits retrieval through `POST /retrieve`. Its grounded-answer
+control becomes available only after retrieval completes, then calls
+`POST /answer`, which independently preserves the server-side retrieval-first
+contract.
+
+The console renders retrieved evidence, citations, reranking details, source
+lineage, provider status, and insufficient-evidence behavior. It uses
+`GET /index/summary` for safe aggregate index, embedding, and watermark
+metadata.
+
+`GET /index/summary` intentionally excludes local filesystem paths, source
+input paths, raw vectors, raw index files, prompt content, and full generated
+artifact payloads.
 
 ## Local runtime validation
 
