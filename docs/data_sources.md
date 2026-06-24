@@ -20,7 +20,7 @@ Implemented now:
 - Contract tests: `tests/test_source_contracts.py`
 - This documentation file
 
-Planned later:
+Current local boundaries:
 
 - Local source probes
 - PostgreSQL readers

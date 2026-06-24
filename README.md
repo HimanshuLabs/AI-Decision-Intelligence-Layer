@@ -1,29 +1,26 @@
 # Project 5: AI Decision Intelligence Layer
 
-A local-first Retrieval-Augmented Generation platform that turns validated data
-artifacts into traceable retrieval evidence and grounded answers.
+A local-first Retrieval-Augmented Generation platform that converts validated data
+artifacts into traceable retrieval evidence and, when explicitly requested,
+grounded answers.
 
-This is a **Data Engineering platform layer**, not a generic chatbot. Retrieval
-is the evidence layer. The LLM, when enabled, is only the final reasoning layer
-after retrieval.
+This is a **Data Engineering platform layer**, not a generic chatbot.
+
+Retrieval is the evidence layer. The LLM, when enabled, is only the final reasoning layer after retrieval.
 
 ## Purpose
 
-Project 5 extends the earlier platform projects with a local Decision Intelligence
-layer:
+Project 5 extends Projects 1–4 with a local Decision Intelligence Layer that
+keeps evidence, lineage, validation, and operational boundaries visible.
 
 ```text
 Projects 1–4 source contracts and local extracts
         ↓
-RAG document generation
+document generation, validation, hashing, and chunking
         ↓
-validation, hashing, chunking, and lineage metadata
+deterministic embeddings and local vector indexing
         ↓
-deterministic local embeddings
-        ↓
-local NumPy vector index and incremental indexing watermarks
-        ↓
-vector, keyword, and hybrid retrieval with metadata filters
+metadata-filtered vector, keyword, and hybrid retrieval
         ↓
 heuristic reranking and controlled query routing
         ↓
@@ -32,93 +29,83 @@ retrieval evidence API
 optional grounded answer generation
 ```
 
-The platform fails safely when evidence is missing: it returns an explicit
-insufficient-evidence outcome instead of inventing an answer.
+When usable evidence is absent, the platform returns an explicit
+insufficient-evidence outcome rather than inventing an answer.
 
-## Project inputs
+## Projects 1–4 relationship
 
-Project 5 is designed to consume governed data contracts from the earlier work:
+| Source project | Role represented in Project 5                                               |
+| -------------- | --------------------------------------------------------------------------- |
+| Project 1      | Streaming-event, feature-serving, replay, and operational context           |
+| Project 2      | Batch lakehouse and marketing analytics context                             |
+| Project 3      | Warehouse, marts, SCD2, and reporting context within the Project 2 platform |
+| Project 4      | Model-version, anomaly, drift, rollback, and ML operations context          |
 
-| Source project | Intended role in Project 5 |
-|---|---|
-| Project 1 | Streaming events, feature-serving context, replay, and operational evidence |
-| Project 2 | Batch lakehouse and marketing analytics context |
-| Project 3 | Warehouse, marts, SCD2, and reporting context within the Project 2 platform |
-| Project 4 | Model versions, anomaly outputs, drift checks, rollback, and ML operations context |
-
-The current local pipeline is validated with deterministic local source extracts
-and sample artifacts. It does not claim live ingestion from every upstream
-system.
+The validated local corpus uses deterministic source extracts and sample
+artifacts. It does not demonstrate live ingestion from every upstream platform.
 
 ## Implemented locally
 
-### RAG artifact pipeline
+### Artifact and lineage pipeline
 
-- Source extraction contracts and lineage metadata
-- Deterministic document generation from structured source records
-- Document validation and SHA-256 hash verification
-- Deterministic word-overlap chunking
-- Chunk-level lineage, metadata, and hash preservation
-- Deterministic local hash embeddings for repeatable tests
-- Local NumPy vector index
-- Incremental indexing with document state and high-watermarks
-- Local pipeline runner, pipeline status inspection, and operator smoke scripts
+* Source contracts, source availability probing, and lineage metadata
+* Deterministic document generation from structured source records
+* Document validation and SHA-256 hash verification
+* Deterministic word-overlap chunking with chunk-level lineage
+* Deterministic local hash embeddings for repeatable tests
+* Local NumPy vector index and incremental indexing watermarks
+* Local pipeline runner, status inspection, evaluation, and alert scripts
 
-### Retrieval and answer layer
+### Retrieval and grounded answers
 
-- Dense vector retrieval
-- Local BM25-style keyword retrieval
-- Hybrid keyword/vector retrieval using reciprocal-rank fusion
-- Metadata filtering by source, entity, domain, timestamps, schema version, and
+* Dense vector retrieval, local keyword retrieval, and hybrid reciprocal-rank fusion
+* Metadata filters for source, entity, domain, timestamps, schema version, and
   security-classification placeholder
-- Deterministic heuristic reranking
-- Controlled query router with safe, non-executing SQL, anomaly, metrics, and
-  vector-tool boundaries
-- `POST /documents/search` for evidence search
-- `POST /retrieve` for no-LLM evidence retrieval
-- `POST /answer` for retrieval-first grounded answers
-- Mock LLM provider as the default for tests and local validation
-- Optional local Ollama provider for `/answer`
-- Deterministic grounded-answer validation
-- Structured answer audit logging without answer text, evidence text, prompt
-  text, or full response payloads
+* Deterministic heuristic reranking
+* Controlled router with non-executing SQL, anomaly, metrics, and vector-tool
+  boundaries
+* Evidence-only search and retrieval endpoints
+* Retrieval-first grounded answer endpoint
+* Deterministic grounding validation and structured answer audit events
 
-### Evaluation and observability
+The default answer provider is `mock`. It is deterministic and safe for tests,
+CI, Docker validation, and local API smoke checks.
 
-- Deterministic RAG evaluation dataset
-- Precision@K, recall@K, MRR, citation coverage, unsupported-answer rate, and
-  insufficient-evidence correctness metrics
-- Prometheus metrics exposed through `GET /metrics`
-- Local Prometheus scrape configuration
-- Local Grafana datasource and dashboard provisioning
-- Deterministic local alert events, rules, evaluation, and JSONL output
-- Local operations runbook and alert evaluation script
+Ollama is optional and local-only. It is not required for the default runtime,
+tests, CI, Docker validation, Prometheus, Grafana, or Airflow.
 
-### Local orchestration and delivery
+### Observability and operations
 
-- Local RAG pipeline runner
-- Isolated local Airflow runtime in `.venv-airflow`
-- Airflow DAG for the local RAG artifact pipeline
-- Validated local Airflow CLI and UI DAG runs on `127.0.0.1:8085`
-- API-only Docker runtime on `127.0.0.1:8005`
-- GitHub Actions validation workflow with repository guards, application tests,
-  Docker build validation, and Airflow DAG parse validation
+* Prometheus text metrics through `GET /metrics`
+* Local Prometheus scrape configuration
+* Provisioned local Grafana datasource and dashboard
+* Deterministic local alert rules, alert evaluation, and JSONL alert events
+* Local Airflow runtime and RAG artifact DAG
+* API-only Docker runtime with a read-only vector-index mount
+* Local kind Kubernetes validation path
+* GitHub Actions repository guard, tests, Ruff, Docker build, and Airflow DAG parse
 
-## API surface
+## Retrieval-first rule
 
-| Route | Purpose |
-|---|---|
-| `GET /health` | API health status |
-| `GET /index/status` | Local vector-index status |
-| `GET /metrics` | Prometheus text metrics |
-| `POST /documents/search` | Evidence search |
-| `POST /retrieve` | No-LLM retrieval evidence and citations |
-| `POST /answer` | Retrieval-first grounded answer generation |
+`POST /retrieve` is evidence-only. It never generates an answer or calls an LLM.
 
-`/retrieve` never generates an answer. `/answer` retrieves evidence first, then
-uses the selected provider only after evidence is available.
+`POST /answer` retrieves evidence first. It invokes the selected provider only
+after retrieval returns usable evidence. If retrieval is empty or falls below
+the configured evidence threshold, the provider is not used.
 
-## Local quick start
+## Local runtime stack
+
+| Component            | Address or state                                        |
+| -------------------- | ------------------------------------------------------- |
+| FastAPI / RAG API    | `127.0.0.1:8005`                                        |
+| Prometheus           | `127.0.0.1:9095`                                        |
+| Grafana              | `127.0.0.1:3005`                                        |
+| Project 5 Airflow UI | `127.0.0.1:8085`                                        |
+| Project 5 PostgreSQL | `5436` reserved; not provisioned by the default runtime |
+
+Project 5 does not use Project 1's Airflow port `8080`.
+
+## Quick start
 
 Activate the Project 5 application environment:
 
@@ -127,7 +114,7 @@ cd "$HOME/Desktop/Project-5-AI-Decision-Intelligence-Layer"
 source .venv/bin/activate
 ```
 
-Run the deterministic local pipeline:
+Run the deterministic local artifact pipeline:
 
 ```bash
 python scripts/run_local_pipeline.py \
@@ -136,7 +123,7 @@ python scripts/run_local_pipeline.py \
   --pretty
 ```
 
-Inspect local artifacts and index state:
+Inspect generated artifacts, index state, and watermark state:
 
 ```bash
 python scripts/check_pipeline_status.py \
@@ -152,76 +139,94 @@ python -m uvicorn project5_ai.api.app:app \
   --port 8005
 ```
 
-Open the local API documentation:
+In another terminal, run the API smoke check:
+
+```bash
+source .venv/bin/activate
+
+python scripts/smoke_api.py \
+  --base-url http://127.0.0.1:8005 \
+  --pretty
+```
+
+Open local API documentation:
 
 ```text
 http://127.0.0.1:8005/docs
 ```
 
-Run the full local validation suite:
+## API surface
 
-```bash
-python -m pytest -q
-python -m ruff check .
-```
+| Route                    | Purpose                                    |
+| ------------------------ | ------------------------------------------ |
+| `GET /health`            | API process and local runtime identity     |
+| `GET /index/status`      | Local vector-index presence and metadata   |
+| `GET /metrics`           | Prometheus text metrics                    |
+| `POST /documents/search` | Retrieved evidence-chunk search            |
+| `POST /retrieve`         | No-LLM retrieval evidence and citations    |
+| `POST /answer`           | Retrieval-first grounded answer generation |
 
-## Optional local Ollama
+Detailed request bodies, response shapes, failure behavior, mock-provider use,
+and optional Ollama prerequisites are documented in
+[`docs/retrieval_api_operations.md`](docs/retrieval_api_operations.md).
 
-The default answer provider is `mock`. It requires no model server, API key, or
-paid service.
+## Local runtime validation
 
-Ollama is optional and local-only. It is not required for tests, CI, Docker
-smoke checks, local pipeline execution, Prometheus, Grafana, or Airflow.
+The repository includes validated local runtime paths:
 
-See `docs/retrieval_api_operations.md` for the validated Ollama request shape
-and runtime prerequisites.
+* Airflow DAG execution and UI validation on `127.0.0.1:8085`
+* API Docker runtime on `127.0.0.1:8005`
+* Local kind Kubernetes API validation with a transient local index overlay
+* Prometheus and Grafana operator visibility
+* GitHub Actions validation for repository hygiene, application tests, Ruff,
+  Docker builds, and Airflow DAG parsing
 
-## Local runtime ports
-
-| Service | Address |
-|---|---|
-| FastAPI / RAG API | `127.0.0.1:8005` |
-| Prometheus | `127.0.0.1:9095` |
-| Grafana | `127.0.0.1:3005` |
-| Project 5 Airflow UI | `127.0.0.1:8085` |
-
-Project 5 does not use Project 1's Airflow port `8080`.
+The final local validation record and its explicit limitations are documented in
+[`docs/final_validation.md`](docs/final_validation.md).
 
 ## Documentation map
 
-| Document | Scope |
-|---|---|
-| `docs/architecture.md` | Local architecture, flows, lineage, and boundaries |
-| `docs/data_sources.md` | Source contracts and Projects 1–4 roles |
-| `docs/document_generation.md` | Document generation, validation, hashing, and metadata |
-| `docs/embedding_and_indexing.md` | Deterministic embeddings, vector indexing, and watermarks |
-| `docs/retrieval_design.md` | Retrieval, filtering, hybrid search, routing, reranking, and observability |
-| `docs/retrieval_api_operations.md` | API contracts, answers, metrics, validation, and audit logs |
-| `docs/rag_evaluation.md` | Evaluation dataset, metrics, and limitations |
-| `docs/local_alerting.md` | Local alert rules, events, and evaluation |
-| `docs/operations_runbook.md` | Pipeline, API, alerting, and operator workflows |
-| `docs/airflow_local_runtime.md` | Isolated local Airflow runtime, DAG, and UI validation |
-| `docs/docker_api_runtime.md` | Local API Docker runtime |
-| `docs/kubernetes_local_runtime.md` | Optional local kind Kubernetes runtime and validation boundaries |
-| `docs/ci_cd_validation.md` | GitHub Actions validation workflow |
+### Architecture and data contracts
 
-## Explicit boundaries
+* [`docs/architecture.md`](docs/architecture.md) — architecture, lineage, and boundaries
+* [`docs/data_sources.md`](docs/data_sources.md) — source contracts and Projects 1–4 roles
+* [`docs/document_generation.md`](docs/document_generation.md) — document generation, validation, hashing, and metadata
+* [`docs/embedding_and_indexing.md`](docs/embedding_and_indexing.md) — embeddings, local vector indexing, and watermarks
 
-Implemented locally does **not** mean production deployment.
+### Retrieval, answers, and evaluation
 
-Not implemented:
+* [`docs/retrieval_design.md`](docs/retrieval_design.md) — retrieval, metadata filters, hybrid search, routing, reranking, and observability
+* [`docs/retrieval_api_operations.md`](docs/retrieval_api_operations.md) — API contracts, grounding, metrics, and answer audit logging
+* [`docs/rag_evaluation.md`](docs/rag_evaluation.md) — deterministic evaluation dataset, metrics, and limits
 
-- Cloud deployment
-- Managed vector database
-- Production Airflow deployment or executor configuration
-- Production Kubernetes runtime
-- Enterprise authentication, SSO, or RBAC
-- SQL execution through the query router
-- Live anomaly or metrics backend execution through the router
-- PostgreSQL persistence for answer audit events
-- Prometheus alert rules, Alertmanager, or external alert delivery
-- External paid LLM APIs
+### Operations and local runtimes
 
-Planned work must remain optional, config-driven, and independently validated.
-No paid API, cloud service, or Ollama runtime is required for the default test
-and CI path.
+* [`docs/operations_runbook.md`](docs/operations_runbook.md) — pipeline, API, evaluation, and operator commands
+* [`docs/local_alerting.md`](docs/local_alerting.md) — local alert rules, events, and evaluation
+* [`docs/airflow_local_runtime.md`](docs/airflow_local_runtime.md) — isolated Airflow runtime, DAG, and UI validation
+* [`docs/docker_api_runtime.md`](docs/docker_api_runtime.md) — API-only Docker runtime
+* [`docs/kubernetes_local_runtime.md`](docs/kubernetes_local_runtime.md) — optional local kind validation path
+* [`docs/ci_cd_validation.md`](docs/ci_cd_validation.md) — GitHub Actions validation workflow
+* [`docs/final_validation.md`](docs/final_validation.md) — recorded final local validation evidence
+
+## Current boundaries
+
+Implemented local behavior is not a production deployment claim.
+
+This repository does not implement:
+
+* Cloud deployment
+* Managed vector database
+* Production Airflow deployment or executor configuration
+* Production Kubernetes runtime
+* Enterprise authentication, SSO, or RBAC
+* SQL execution through the query router
+* Live anomaly or metrics backend execution through the router
+* PostgreSQL persistence for answer audit events
+* Prometheus alert rules, Alertmanager, or external alert delivery
+* External paid LLM APIs
+
+The validated local corpus is intentionally small and deterministic. It proves
+pipeline, retrieval, grounding, and operator-control behavior; it does not
+prove comprehensive live ingestion, production scale, production SLA, or
+production resilience.

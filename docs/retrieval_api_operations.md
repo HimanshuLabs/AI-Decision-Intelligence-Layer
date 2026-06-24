@@ -11,6 +11,7 @@ Implemented locally:
 - FastAPI application shell.
 - `GET /health`.
 - `GET /index/status`.
+- `GET /metrics` Prometheus text exposition endpoint.
 - `POST /documents/search`.
 - `POST /retrieve`.
 - `POST /answer`.
@@ -36,7 +37,6 @@ Implemented locally:
 Not implemented yet:
 
 - PostgreSQL query/result logging.
-- Prometheus metrics endpoint.
 - Authentication or authorization.
 - Direct in-process retrieval service replacing the local CLI adapter.
 - Cloud vector database integration.

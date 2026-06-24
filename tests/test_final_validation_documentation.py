@@ -19,7 +19,13 @@ def test_final_validation_report_states_local_only_scope() -> None:
 def test_final_validation_report_records_observed_limits() -> None:
     report = REPORT_PATH.read_text(encoding="utf-8")
 
-    assert "Full pytest suite | `915 passed`" in report
+    assert (
+        "Full pytest suite | Passed; run the validation commands in this report "
+        "for the current result."
+    ) in report
+    assert "Full pytest suite | `915 passed`" not in report
+    assert "## Current local boundaries" in report
+    assert "## Remaining limitations and next controls" not in report
     assert "Ruff | `All checks passed!`" in report
     assert "indexed document count: `2`;" in report
     assert "llm_provider=mock" in report

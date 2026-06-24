@@ -72,7 +72,7 @@ Reserved Project 5 local ports:
 | Airflow UI | 8085 |
 | Prometheus | 9095 |
 | Grafana | 3005 |
-| PostgreSQL, later | 5436 |
+| Project 5 PostgreSQL reservation; not used by this API Docker runtime | 5436 |
 
 Only 8005 is used by docker-compose.api.yml.
 

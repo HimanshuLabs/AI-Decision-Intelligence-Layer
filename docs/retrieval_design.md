@@ -1,418 +1,197 @@
 # Retrieval Engine Design
 
-## Status
+## Current local implementation
+
+Project 5 implements a local evidence-retrieval layer over generated RAG chunks.
 
 Implemented locally:
 
-- Retrieval request and response contracts.
-- Query embedding through the provider abstraction.
-- Vector search through the vector store abstraction.
-- Metadata equality filters.
-- Top-k retrieval.
-- Minimum similarity score filtering.
-- Retrieved chunks with source citations.
-- Retrieval trace IDs.
-- Embedding, vector search, and total latency tracking.
-- Empty retrieval response when no usable evidence is found.
-- FastAPI application shell.
-- `GET /health`.
-- `GET /index/status`.
-- `POST /documents/search`.
-- `POST /retrieve` no-LLM evidence endpoint.
-- Local CLI-backed document search service for the API.
-- Hybrid vector and keyword search through the local search path.
-- Deterministic heuristic reranking through the local search path.
-- API debug trace for document search and retrieve.
-- Minimum score filtering for retrieve responses.
-- HTTP 503 mapping for retrieval execution failures.
-- Provider-neutral LLM contracts.
-- Grounded prompt templates for retrieved evidence.
-- Mock LLM provider for deterministic local and CI answer tests.
-- Optional local Ollama provider using `llama3.2:3b`.
-- Grounded answer service from `RetrieveResponse` to cited answer output.
-- `POST /answer` grounded answer API endpoint.
-- `AnswerRequest` and `AnswerResponse` API schemas.
-- Insufficient-evidence answer behavior when retrieval returns no usable context.
+* retrieval request and response contracts;
+* deterministic query embedding through the provider abstraction;
+* local NumPy vector-store search;
+* top-k retrieval and minimum-score filtering;
+* source citations, metadata, and retrieval trace IDs;
+* embedding, vector-search, and total-retrieval latency tracking;
+* empty-evidence responses when no usable context exists;
+* `GET /health` and `GET /index/status`;
+* `POST /documents/search` for retrieved evidence chunks;
+* `POST /retrieve` for no-LLM retrieval evidence;
+* `POST /answer` for retrieval-first grounded answers;
+* local CLI-backed search integration for API execution;
+* metadata-filtered retrieval;
+* vector, keyword, and hybrid retrieval;
+* deterministic heuristic reranking;
+* mock-provider answer tests and optional local Ollama answer execution;
+* HTTP 503 mapping for local retrieval execution failures.
 
-Not implemented yet:
+The current local API retrieval path uses a CLI adapter over the local vector-index
+snapshot. The API does not claim a direct in-process retrieval-service
+implementation.
 
-- Query cache.
-- PostgreSQL persistence for retrieval logs.
-- Authentication or authorization.
-- Direct in-process API retrieval service replacing the local CLI adapter.
+## Retrieval-first behavior
 
-## Design principle
-
-Retrieval is the evidence layer. The optional LLM answer layer must not be treated
-as a database and must not answer from memory. The implemented `/answer` path
-runs retrieval first, builds a grounded prompt from retrieved evidence, and only
-then calls the selected provider. The runtime sequence is:
+Retrieval is the evidence layer. The optional answer layer is not a database and
+does not answer from model memory.
 
 ```text
 natural-language query
         ↓
-RetrievalRequest
+retrieval request
         ↓
-query embedding provider
+query embedding and local search mode
         ↓
-VectorSearchRequest
+metadata and score filtering
         ↓
-vector store search
+retrieved chunks, citations, and trace metadata
         ↓
-metadata + score filtering
+POST /retrieve returns evidence only
         ↓
-RetrievedChunk records
-        ↓
-citations and retrieval trace
-        ↓
-`/retrieve` evidence response or `/answer` grounded answer layer
+POST /answer uses the selected provider only after usable evidence exists
+```
 
-If retrieval returns no usable chunks, `/answer` returns an insufficient-evidence
-response and does not call the selected provider.
+`POST /retrieve` never generates natural-language answer text and never calls an
+LLM.
 
-Engine boundary
+`POST /answer` retrieves evidence first, builds its prompt from retrieved
+evidence, and invokes the selected provider only when usable evidence is
+available. Empty retrieval returns insufficient evidence and does not call the
+provider.
 
-The retrieval engine is implemented in:
+The validated default path uses deterministic local embeddings, a local NumPy
+vector store, local generated index artifacts, and the mock answer provider.
+The deterministic embedding provider validates retrieval plumbing and repeatable
+tests; it is not presented as a production semantic embedding model.
 
-src/project5_ai/retrieval/engine.py
+## Retrieval trace and citations
 
-The public contracts are implemented in:
+Every retrieval response includes trace metadata used to inspect why evidence was
+returned.
 
-src/project5_ai/retrieval/models.py
+The trace records:
 
-The engine depends only on stable abstractions:
-
-EmbeddingProvider
-VectorStore
-RetrievalRequest
-RetrievalResponse
-
-It does not depend on OpenAI, Hugging Face, Chroma, FAISS, Pinecone, Milvus, or
-any paid/cloud SDK. This keeps tests local-first and repeatable.
-
-Query embedding
-
-For each request, the engine creates an EmbeddingRequest with:
-
-input_id: retrieval trace ID
-text: user query
-metadata:
-retrieval trace ID
-original query
-metadata filters
-
-The configured EmbeddingProvider returns an EmbeddingResult containing:
-
-query vector
-provider name
-model name
-model version
-embedding dimension
-text hash
-embedding metadata
-
-The current validated path uses the deterministic local embedding provider. That
-provider is suitable for tests and local pipeline validation. It is not claimed
-as a production semantic model.
-
-Vector search
-
-The engine converts retrieval filters into a VectorStoreFilter and submits a
-VectorSearchRequest containing:
-
-query vector
-top-k
-metadata filters
-include-vectors flag
-
-The current local backend is LocalNumpyVectorStore.
-
-The engine receives VectorSearchResult records and converts usable records into
-RetrievedChunk records. A result is usable only when it has non-empty text and
-passes the configured score threshold.
-
-Metadata filtering
-
-Checkpoint 15 supports equality filters through a simple mapping:
-
-{"source_project": "project1"}
-
-These are converted into vector store metadata equality conditions. This is
-enough for local retrieval validation and for proving the separation between
-semantic search and structured metadata constraints.
-
-Planned later:
-
-range filters for timestamps
-multiple-value filters
-domain routing
-source security filters
-query parser for common filter phrases
-Score threshold
-
-RetrievalRequest.min_score is applied after vector search.
-
-If min_score is not provided, all returned vector results with usable text are
-kept.
-
-If min_score is provided, results below the threshold are discarded.
-
-When all candidates are discarded, the response status is empty.
-
-This behavior is intentional. It prevents weak matches from being passed into a
-future answer generator as if they were evidence.
-
-Source citations
-
-Every RetrievedChunk exposes a citation built from vector metadata:
-
-document ID
-rank
-score
-source project
-source system
-source entity
-source record ID
-event timestamp
-schema version
-chunk hash
-
-The citation key format is:
-
-{source_project}.{source_entity}:{source_record_id}#{chunk_hash_prefix}
-
-Example:
-
-project1.events_sample:evt_sample_001#498f2e7bda2d
-
-This gives the grounded answer layer a compact citation while preserving full
-lineage in metadata.
-
-Retrieval trace
-
-Every response contains a RetrievalTrace with:
-
+```text
 trace ID
 query embedding provider
-query embedding model
-query embedding model version
+query embedding model and version
 embedding dimension
 vector backend
 collection name
 requested top-k
 filters
-min score
-started timestamp
-completed timestamp
-embedding latency in milliseconds
-vector search latency in milliseconds
-total retrieval latency in milliseconds
+minimum score
+started and completed timestamps
+embedding latency
+vector-search latency
+total retrieval latency
+```
 
-This trace is the debugging spine for replaying why evidence was returned.
+Each retrieved chunk exposes a citation built from source metadata and chunk
+lineage. Citation details preserve document identity, rank, score, source
+project, source system, source entity, source record ID, event timestamp,
+schema version, and chunk hash.
 
-Future persistence should write this trace to the metadata store tables created
-earlier for retrieval query logs and retrieval result logs.
+The local retrieval response states are:
 
-Response states
+* `success` when usable chunks are returned;
+* `empty` when no usable chunks remain after retrieval and filtering;
+* `failed` when the API maps a retrieval execution failure.
 
-The retrieval response supports:
+## Current local boundaries
 
-success
-empty
-failed
+The local implementation does not include:
 
-Currently implemented behavior:
-
-success: at least one usable chunk was returned.
-empty: no usable chunks were returned.
-failed: reserved for future error-handling paths.
-
-The engine currently lets unexpected exceptions propagate. A later API layer can
-translate those exceptions into structured failure responses and HTTP status
-codes.
-
-Local-first behavior
-
-The current implementation uses:
-
-deterministic local embeddings
-local NumPy vector store
-local generated vector index artifacts
-local pytest validation
-
-No paid provider is required for tests.
-
-This is deliberate. Project 5 must remain runnable without cloud credentials,
-API keys, or vendor services.
-
-Validation
-
-The retrieval engine is validated in:
-
-tests/test_retrieval_engine.py
-
-The tests cover:
-
-request validation
-chunk validation
-citation generation
-response evidence semantics
-trace serialization
-query embedding and ranked retrieval
-metadata filtering
-minimum score filtering
-empty result behavior
-skipping vector results that have no text
-
-Current validated command set:
-
-python -m pytest tests/test_retrieval_engine.py -q
-python -m pytest -q
-python -m ruff check .
-How this fits Projects 1-5
-
-Project 5 exists to retrieve evidence across Projects 1-4 before any answer is
-generated.
-
-The current local sample index contains Project 1 streaming event chunks. The
-retrieval engine can already retrieve those chunks by semantic query and filter
-them by metadata.
-
-As more sources from Projects 2, 3, and 4 are indexed, the same retrieval engine
-will work without changing the answer layer contract.
-
-That is the point of this checkpoint: it creates a reusable evidence layer, not
-a chatbot shortcut.
+* query caching;
+* PostgreSQL persistence for retrieval logs;
+* authentication or authorization;
+* a direct in-process API retrieval service replacing the CLI adapter;
+* external vector databases or paid retrieval providers.
 
 ## Metadata filtering
 
-Metadata filtering is now part of the retrieval layer. It constrains semantic
-search before answer formatting or LLM generation. This keeps retrieval
-grounded by source, domain, event time, schema version, and governance metadata
-instead of relying on nearest-neighbor similarity alone.
-
-Vector similarity can retrieve semantically related but operationally wrong
-context. A query about Project 4 anomaly output should not drift into Project 1
-event features or Project 2/3 marketing marts unless the caller explicitly
-allows that. Filters turn retrieval from a foggy lantern into bounded evidence
-search.
+Metadata filtering constrains retrieval before answer formatting or provider
+invocation. It keeps retrieval bounded by source, domain, time, schema, and
+governance metadata rather than nearest-neighbor similarity alone.
 
 ### Implemented filter fields
 
-| Filter | Metadata field | Purpose |
-| --- | --- | --- |
-| source_project | source_project | Restrict retrieval to Project 1, Project 2/3, or Project 4 evidence. |
-| source_system | source_system | Restrict retrieval to a concrete source system such as local_file or a future database/service adapter. |
-| source_table | source_entity | Restrict retrieval to a source table/entity. The CLI uses source_table; stored metadata uses source_entity. |
-| domain_tag | domain_tag | Restrict retrieval to one or more business or technical domains. |
-| event_timestamp_start | event_timestamp | Inclusive lower bound for event-time filtering. |
-| event_timestamp_end | event_timestamp | Inclusive upper bound for event-time filtering. |
-| schema_version | schema_version | Restrict retrieval to a specific source or feature schema version. |
-| security_classification | security_classification | Local-first governance placeholder for future authorization controls. |
+| Filter                    | Metadata field            | Purpose                                                          |
+| ------------------------- | ------------------------- | ---------------------------------------------------------------- |
+| `source_project`          | `source_project`          | Restrict retrieval to a source project.                          |
+| `source_system`           | `source_system`           | Restrict retrieval to a concrete source system.                  |
+| `source_table`            | `source_entity`           | Restrict retrieval to a source table or entity.                  |
+| `domain_tag`              | `domain_tag`              | Restrict retrieval to one or more technical or business domains. |
+| `event_timestamp_start`   | `event_timestamp`         | Inclusive event-time lower bound.                                |
+| `event_timestamp_end`     | `event_timestamp`         | Inclusive event-time upper bound.                                |
+| `schema_version`          | `schema_version`          | Restrict retrieval to a schema version.                          |
+| `security_classification` | `security_classification` | Apply a local metadata constraint.                               |
 
-Supported security classification placeholders:
+Supported local security-classification values are:
 
-- public
-- internal
-- confidential
-- restricted
+```text
+public
+internal
+confidential
+restricted
+```
 
-The security classification field is currently a metadata constraint only. It is
-not yet a role-aware authorization system. API-level access control is planned
-for a later checkpoint.
+`security_classification` is a metadata filter only. It is not authentication,
+authorization, RBAC, or role-aware access control.
 
-### Retrieval-layer behavior
+### Filter behavior
 
-RetrievalMetadataFilters is the typed filter contract. It validates filter input
-and converts it into vector-store filter conditions.
+`RetrievalMetadataFilters` is the typed filtering contract. It validates filter
+input and converts it into local vector-store conditions.
 
-The retrieval engine now supports both generic equality filters and typed
-metadata filters.
+The retrieval path supports generic equality filters and typed metadata filters.
+Typed filters support equality, membership, and timestamp-range conditions.
 
-Generic equality filter example:
+The local NumPy vector store enforces:
 
-    RetrievalRequest(
-        query="show Project 1 streaming events",
-        filters={"source_project": "project1"},
-    )
+```text
+EQ
+IN
+GTE
+LTE
+```
 
-Typed metadata filter example:
+The API and local search path expose their supported metadata-filter fields.
+When the local index has no evidence matching a filter, retrieval returns an
+empty result rather than inventing evidence.
 
-    RetrievalRequest(
-        query="show Project 4 anomaly alerts",
-        metadata_filters=RetrievalMetadataFilters(
-            source_project="project4",
-            source_entity="anomaly_predictions",
-            domain_tags=("ml_anomalies",),
-            event_timestamp_start=...,
-            event_timestamp_end=...,
-            schema_version="feature_schema_v001",
-            security_classification="internal",
-        ),
-    )
+For example, filtering to `source_project=project4` correctly returns zero
+results when Project 4 artifacts are not present in the local index snapshot.
 
-Generic filters are converted into equality conditions. Typed metadata filters
-can produce equality, membership, and timestamp range conditions.
+### Local CLI usage
 
-### Local vector-store enforcement
+Generic equality-filter example:
 
-The local NumPy vector store enforces the operators needed by this checkpoint:
+```bash
+python scripts/search_vector_index.py \
+  --index-dir data/generated/vector_index \
+  --query "anomaly alerts" \
+  --top-k 5 \
+  --filter source_project=project1
+```
 
-- EQ
-- IN
-- GTE
-- LTE
+Typed metadata-filter example:
 
-This means Project 5 can run metadata-filtered retrieval locally without
-Pinecone, Chroma, Milvus, OpenAI, hosted LLMs, or paid APIs.
+```bash
+python scripts/search_vector_index.py \
+  --index-dir data/generated/vector_index \
+  --query "streaming events" \
+  --top-k 5 \
+  --source-project project1 \
+  --source-system local_file \
+  --source-table events_sample \
+  --domain-tag streaming_events \
+  --event-timestamp-start 2026-06-17T08:00:00+00:00 \
+  --event-timestamp-end 2026-06-17T09:00:00+00:00 \
+  --schema-version source_schema_v001 \
+  --security-classification internal
+```
 
-### CLI usage
-
-The local search CLI supports both generic filters and typed metadata flags.
-
-Generic equality filter example:
-
-    python scripts/search_vector_index.py \
-      --index-dir data/generated/vector_index \
-      --query "anomaly alerts" \
-      --top-k 5 \
-      --filter source_project=project1
-
-Typed metadata filter example:
-
-    python scripts/search_vector_index.py \
-      --index-dir data/generated/vector_index \
-      --query "anomaly alerts" \
-      --top-k 5 \
-      --source-project project1 \
-      --source-system local_file \
-      --source-table events_sample \
-      --domain-tag streaming_events \
-      --event-timestamp-start 2026-06-17T08:00:00+00:00 \
-      --event-timestamp-end 2026-06-17T09:00:00+00:00 \
-      --schema-version source_schema_v001 \
-      --security-classification internal
-
-### Implemented versus planned
-
-Implemented:
-
-- typed metadata filter model
-- retrieval engine integration
-- local NumPy backend enforcement for metadata filters
-- typed metadata flags in the local search CLI
-- validation tests for filter construction
-- retrieval integration tests
-- local vector-store filter tests
-- CLI typed-filter smoke tests
-
-Planned:
-
-- API-level metadata filter request schema
-- persisted retrieval query logs with filter details
-- metrics for filtered retrieval count, empty filtered retrieval count, and low-score filtered results
-- role-aware authorization using security_classification
-- richer Project 2/3 and Project 4 sample artifacts for stronger filter demos
+Filtering remains retrieval-only. It does not execute router tools, generate an
+answer, or call an LLM.
 
 ## Hybrid keyword + vector retrieval
 
@@ -483,74 +262,130 @@ This is still retrieval-only. No answer generation and no LLM call happen in thi
 
 ## Query Router and Controlled Tool Boundaries
 
-Project 5 uses a deterministic query router to select one approved decision-intelligence path before any execution layer runs. This is deliberately not an open-ended agent. The router can select only these controlled routes:
+Project 5 uses a deterministic query router to classify a request into one
+approved decision-intelligence path. It is not an open-ended agent and does not
+execute arbitrary tools.
 
-- `sql_query` for structured warehouse-style analytics questions.
-- `vector_search` for semantic retrieval fallback.
-- `anomaly_search` for Project 4 anomaly/model-output questions.
-- `metric_summary` for observability, latency, freshness, and platform metric questions.
+The router can select only these controlled routes:
 
-The router returns a `QueryRouteDecision` containing the original query, selected route, selected tool name, confidence, reason, filters, and a route trace. The trace records every evaluated rule and whether it matched, so a future audit log can replay why a query was sent to a given path.
+* `sql_query` for structured warehouse-style analytics questions.
+* `vector_search` for semantic retrieval questions.
+* `anomaly_search` for Project 4 anomaly or model-output questions.
+* `metric_summary` for observability, latency, freshness, and platform-metric questions.
+
+The router returns a `QueryRouteDecision` containing the original query, selected
+route, selected tool name, confidence, reason, filters, and route trace. The
+trace records the evaluated rules and their outcomes so an operator can inspect
+why the request was classified into a particular route.
 
 Current local implementation:
 
-- `project5_ai.routing.models` defines the route contract.
-- `project5_ai.routing.router.classify_query()` performs deterministic rule-based classification.
-- `project5_ai.tools.*` defines safe tool boundaries for SQL, vector search, anomaly search, and metric summaries.
-- Tool stubs currently return `not_executed` payloads with route traces and backend requirements.
+* `project5_ai.routing.models` defines the route contract.
+* `project5_ai.routing.router.classify_query()` performs deterministic rule-based classification.
+* `project5_ai.tools.*` defines controlled SQL, vector, anomaly, and metric tool boundaries.
+* Tool stubs return `not_executed` payloads with route traces and backend requirements.
+* `POST /documents/search` and `POST /retrieve` provide the implemented direct local retrieval execution paths.
+* `POST /answer` retrieves evidence first and invokes the selected provider only after usable evidence is available.
 
-Current non-implemented boundaries:
+Current local boundaries:
 
-- SQL execution is not implemented yet.
-- Vector retrieval execution through the router is not implemented yet.
-- Project 4 anomaly lookup is not implemented yet.
-- Metrics backend lookup is not implemented yet.
-- No LLM is involved in routing.
+* The router itself does not invoke the retrieval service.
+* SQL execution is not implemented.
+* Project 4 anomaly backend lookup is not implemented.
+* Metrics backend lookup is not implemented.
+* No LLM participates in query routing.
 
-This keeps the platform aligned with the retrieval-first architecture: route selection happens before retrieval or structured execution, and answer generation must still use retrieved or tool-returned evidence only.
+This preserves the retrieval-first architecture: route selection is controlled,
+retrieval remains the evidence layer, and answer generation can use only
+retrieved or tool-returned evidence.
+
 ### Heuristic reranking
 
-Project 5 supports deterministic local reranking after vector, keyword, or hybrid retrieval. Reranking is a post-retrieval step only: it does not replace metadata filtering, hybrid fusion, source lineage, or the rule-based query router.
+Project 5 supports deterministic local reranking after vector, keyword, or
+hybrid retrieval. Reranking is a post-retrieval step only. It does not replace
+metadata filtering, hybrid fusion, source lineage, or controlled routing.
 
-The local reranker scores each retrieved candidate using these components:
+The local reranker scores each retrieved candidate using:
 
-- original retrieval similarity or fused retrieval score
-- keyword overlap between the user query and candidate text
-- metadata freshness from event or ingestion timestamps
-- controlled route alignment from the query router
-- source-project priority
+* original retrieval similarity or fused retrieval score;
+* keyword overlap between the query and candidate text;
+* metadata freshness from event or ingestion timestamps;
+* controlled-route alignment;
+* source-project priority.
 
-The CLI exposes this path with the `--rerank` flag:
+The CLI exposes reranking through `--rerank`:
 
-    python scripts/search_vector_index.py \
-      --index-dir data/generated/vector_index \
-      --query "revenue anomaly caused by campaign change" \
-      --top-k 5 \
-      --mode hybrid \
-      --rerank
+```bash
+python scripts/search_vector_index.py \
+  --index-dir data/generated/vector_index \
+  --query "revenue anomaly caused by campaign change" \
+  --top-k 5 \
+  --mode hybrid \
+  --rerank
+```
 
-When reranking is enabled, each JSON result includes the original retrieval score, rerank score, rerank rank, inferred route, and an explanation object. The explanation records the similarity, keyword-overlap, freshness, route-match, source-priority, matched-keyword, and weight components used to produce the final score.
+When reranking is enabled, each result includes the original retrieval score,
+rerank score, rerank rank, inferred route, and explanation metadata. The
+explanation records similarity, keyword overlap, freshness, route match,
+source priority, matched keywords, and weighting components.
 
-Route matching intentionally uses only route-relevant metadata fields such as source project, source entity, source record ID, domain tag, pipeline run ID, and security classification. Generic embedding metadata is ignored for route matching so that fields like `embedding_model` do not accidentally make every chunk appear related to model or anomaly queries.
+Route matching uses route-relevant metadata such as source project, source
+entity, source record ID, domain tag, pipeline run ID, and security
+classification. Generic embedding metadata is excluded from route matching.
 
-Cross-encoder reranking is still optional and not implemented. If added later, it should sit behind a provider abstraction, remain disabled for local tests, and preserve the same explanation and lineage contract.
+Cross-encoder reranking is not part of the local implementation. The implemented
+reranker is deterministic, heuristic, and explainable.
 
 ### API observability status
 
-Current implementation includes a Prometheus `/metrics` endpoint backed by `prometheus-client`. The API exposes process-local counters, histograms, and gauges from an explicit API metrics collector. `/retrieve` records request count, latency, empty retrieval, and retrieval-error outcomes. `/answer` records answer request count, generation latency, insufficient evidence, selected provider, retrieval failure, generation failure, and LLM provider failure for generation errors. Prometheus scrape configuration and Grafana dashboards are implemented for local observability. A deterministic local alerting layer is also implemented for typed alert events, JSONL/in-memory writers, default rules, and local rule evaluation. Prometheus alert rule files, Alertmanager, PostgreSQL alert persistence, API alert history, and Slack/email/webhook delivery remain planned work.
+The API exposes Prometheus text metrics at `GET /metrics` through an explicit
+process-local metrics collector.
+
+`POST /retrieve` records request count, latency, empty-retrieval outcomes, and
+retrieval-error outcomes. `POST /answer` records answer request count,
+generation latency, insufficient-evidence outcomes, selected provider,
+retrieval failures, generation failures, and provider failures.
+
+Local Prometheus scrape configuration, Grafana datasource and dashboard
+provisioning, and deterministic local alert evaluation are implemented.
+
+Current local boundaries:
+
+* No Prometheus alert-rule files.
+* No Alertmanager configuration.
+* No PostgreSQL alert-event persistence.
+* No API alert-history endpoint.
+* No Slack, email, or webhook delivery.
 
 ### Grounded answer validation
 
-The answer layer now includes a deterministic post-generation validator. Prompt instructions alone are not treated as proof of grounding. After the provider returns output, the service validates that the answer cites retrieved evidence labels and contains at least one stable marker from the retrieved evidence.
+The answer layer includes a deterministic post-generation validator. Prompt
+instructions alone are not treated as proof of grounding.
 
-The validator is intentionally conservative. It can reject missing citations, unknown citations, and cited answers that do not reference retrieved evidence markers. It does not perform semantic entailment or full hallucination detection. Those belong to later RAG evaluation and answer-quality checkpoints.
+After the provider returns output, the service validates that the answer cites
+retrieved evidence labels and contains at least one stable marker from the
+retrieved evidence.
+
+The validator can reject missing citations, unknown citations, and cited answers
+that do not reference retrieved evidence markers. It does not perform semantic
+entailment or full hallucination detection. Those checks are outside the current
+deterministic validation scope.
 
 ### Answer audit logging
 
-The `/answer` API now emits structured audit events at the API boundary. The audit path is intentionally separate from answer generation: response construction remains unchanged, and the audit payload is built from already-produced response or failure metadata.
+The `/answer` API emits structured audit events at the API boundary. The audit
+path is separate from answer generation, and response construction remains
+unchanged.
 
-The success event is `answer.completed`. Failure events use `answer.failed` with either retrieval failure or answer-generation failure details. Audit payloads preserve replay fields such as request ID, trace ID, query, provider/model metadata, prompt version, citations, evidence document IDs, usage counters, latency, and grounding validation summary.
+Successful responses emit `answer.completed`. Failure events emit
+`answer.failed` with retrieval-failure or answer-generation-failure details.
 
-The audit logger intentionally does not log answer text, retrieved evidence text, prompt text, or full result payloads. This keeps logs useful for replay and debugging without leaking bulky context or generated content.
+Audit payloads preserve replay metadata including request ID, trace ID, query,
+provider and model metadata, prompt version, citations, evidence document IDs,
+usage counters, latency, and grounding-validation summary.
 
-Current limitation: audit events are emitted to structured logs only. Durable PostgreSQL persistence for answer audit events remains planned.
+The audit logger excludes answer text, retrieved evidence text, prompt text, and
+full result payloads.
+
+Audit events are emitted to structured logs only. Durable PostgreSQL persistence
+for answer audit events is not implemented.

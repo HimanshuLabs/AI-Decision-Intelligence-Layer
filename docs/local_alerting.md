@@ -60,8 +60,7 @@ The implemented flow is:
       -> AlertEventWriter
       -> AlertEvaluationRun
 
-The alert layer does not invent observations. Observations must be supplied by a
-caller, script, test, or future collector.
+The alert layer does not invent observations. Observations must be supplied by a caller, script, or test.
 
 ## Writers
 
@@ -144,17 +143,3 @@ Non-dry-run mode writes JSONL alert events only when rules trigger. Files under
 
 The script remains local-only. It does not scrape Prometheus, write PostgreSQL
 records, call Slack/email, send webhooks, or expose an API alert-history endpoint.
-
-## Production direction
-
-A future production path can add:
-
-1. an observation collector that derives observations from API metrics, index
-   status, embedding/indexing jobs, and RAG evaluation summaries;
-2. a PostgreSQL-backed writer for `project5_metadata.alert_events`;
-3. Prometheus alert rules for live metric-based alerting;
-4. operator workflows for acknowledgement and resolution;
-5. optional notification adapters.
-
-These should remain optional and config-driven. Tests must continue to pass
-without external services, paid APIs, cloud services, or running Prometheus.

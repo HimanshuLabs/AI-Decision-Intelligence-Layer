@@ -37,8 +37,7 @@ The automated final-validation runner passed after commit `beaffd6`.
 
 | Check | Result |
 |---|---|
-| Full pytest suite | `915 passed` |
-| Ruff | `All checks passed!` |
+| Full pytest suite | Passed; run the validation commands in this report for the current result. || Ruff | `All checks passed!` |
 | Git worktree before and after validation | clean |
 | Tracked generated/cache/runtime/secret guard | passed |
 | Required validation asset check | 20 assets present |
@@ -179,7 +178,7 @@ The restart root cause could not be determined from retained local Kubernetes
 evidence. Therefore, this project does not claim validated Kubernetes
 resilience, failure recovery, or production stability.
 
-## Remaining limitations and next controls
+## Current local boundaries
 
 - The local runtime corpus contains only two Project 1 sample chunks.
 - Project 2, Project 3, and Project 4 runtime ingestion is not demonstrated

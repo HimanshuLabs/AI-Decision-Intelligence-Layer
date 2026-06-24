@@ -1,245 +1,225 @@
-# Embedding and Indexing
+# Embedding and Local Indexing
 
-Project 5 uses embeddings as the bridge between validated RAG chunks and future vector retrieval.
+Project 5 converts validated RAG chunks into deterministic local embedding
+artifacts and a local NumPy vector-index snapshot.
 
-This layer is local-first by default. The current implementation does not require an API key, paid SDK, model download, cloud account, or network call.
+The default path is local-first and reproducible. It does not require an API
+key, model download, cloud account, paid SDK, or network call for the pipeline,
+tests, or CI path.
 
-## Implemented
+## Current implementation
 
-The repository currently supports deterministic local chunk embeddings.
-
-Implemented files:
-
-- `src/project5_ai/embeddings/base.py`
-- `src/project5_ai/embeddings/models.py`
-- `src/project5_ai/embeddings/registry.py`
-- `src/project5_ai/embeddings/deterministic.py`
-- `scripts/embed_chunks.py`
-- `tests/test_deterministic_embeddings.py`
-
-Implemented flow:
+The implemented local artifact flow is:
 
 ```text
-validated RAG documents
+data/generated/documents_validated.jsonl
         ↓
-word-overlap chunks
+scripts/chunk_documents.py
         ↓
-deterministic local embedding provider
-        ↓
-local embeddings JSONL artifact
-        ↓
-future vector index
-```
-
-The deterministic provider is intended for:
-
-- CI validation
-- local demos
-- retrieval pipeline plumbing
-- no-paid-key development
-- repeatable tests
-- embedding artifact shape validation
-
-It is not a production semantic embedding model.
-
-## Deterministic provider
-
-Provider name:
-
-```text
-deterministic
-```
-
-Model name:
-
-```text
-deterministic-hash-embedding
-```
-
-Model version:
-
-```text
-local-v001
-```
-
-Default dimension:
-
-```text
-64
-```
-
-The provider uses stable feature hashing over normalized text features. It does not use Python's randomized built-in hash function. The same input text, model version, and dimension produce the same vector across runs.
-
-The vector is L2-normalized and validated by `EmbeddingResult`.
-
-## Why this exists
-
-A production RAG platform needs provider abstraction before real model integration.
-
-This project must be able to validate the pipeline without OpenAI, Hugging Face, Pinecone, Chroma, FAISS, Milvus, or any paid/cloud service.
-
-The deterministic provider gives us a cheap, repeatable baseline so the rest of the platform can be built and tested first:
-
-```text
-chunk validation
-embedding generation
-embedding metadata
-future vector indexing
-future retrieval evaluation
-future no-LLM fallback
-```
-
-Real semantic embeddings can be added later behind the same `EmbeddingProvider` interface.
-
-## Input artifact
-
-The embedding script reads chunk JSONL records from:
-
-```text
 data/generated/chunks.jsonl
+        ↓
+scripts/embed_chunks.py
+        ↓
+data/generated/embeddings.jsonl
+        ↓
+scripts/incremental_index.py
+        ↓
+data/generated/vector_index/
+data/generated/state/watermarks.json
 ```
 
-Each chunk record is expected to contain:
+The local vector-index snapshot is used by the evidence-search, retrieval, and
+grounded-answer paths after retrieval selects usable context.
 
-- `chunk_id`
-- `chunk_hash`
-- `text`
-- `metadata`
-- `word_count`
+## Deterministic embedding provider
 
-The chunk metadata should already contain source lineage such as:
+The default embedding provider is deterministic and repeatable.
 
-- source project
-- source system
-- source entity
-- source record ID
-- event timestamp
-- ingestion timestamp
-- schema version
-- pipeline run ID
-- domain tag
-- parent document ID
-- parent document hash
-- source document hash
+| Field             | Value                          |
+| ----------------- | ------------------------------ |
+| Provider          | `deterministic`                |
+| Model             | `deterministic-hash-embedding` |
+| Model version     | `local-v001`                   |
+| Default dimension | `64`                           |
 
-## Output artifact
+The provider uses stable feature hashing over normalized text features. It does
+not use Python's randomized built-in hash function. The same input text, model
+version, and dimension produce the same vector across runs.
 
-The embedding script writes:
+Embedding results are validated for non-empty finite vectors, expected
+dimension, provider identity, model identity, and model version. Vectors are
+L2-normalized before they become local index input.
+
+The deterministic provider validates pipeline mechanics and retrieval plumbing.
+It is not presented as a production semantic embedding model.
+
+## Chunk and embedding artifacts
+
+`data/generated/chunks.jsonl` contains retrieval-ready chunks with stable chunk
+identity, chunk hash, text, word count, and lineage metadata.
+
+Chunk metadata preserves:
+
+```text
+source_project
+source_system
+source_entity
+source_record_id
+event_timestamp
+ingestion_timestamp
+schema_version
+pipeline_run_id
+domain_tag
+parent_document_id
+parent_document_hash
+source_document_hash
+security_classification
+```
+
+`scripts/embed_chunks.py` writes embedding records to:
 
 ```text
 data/generated/embeddings.jsonl
 ```
 
-Each output record contains:
+Each embedding record includes:
 
-- `input_id`
-- `vector`
-- `dimension`
-- `provider_name`
-- `model_name`
-- `model_version`
-- `text_hash`
-- `created_at`
-- `metadata`
+```text
+input_id
+vector
+dimension
+provider_name
+model_name
+model_version
+text_hash
+created_at
+metadata
+```
 
-The metadata is enriched with:
+Embedding metadata preserves the chunk hash, word count, embedding provider,
+embedding model, embedding-model version, embedding dimension, and embedding
+algorithm.
 
-- `chunk_hash`
-- `word_count`
-- `embedding_provider`
-- `embedding_model`
-- `embedding_model_version`
-- `embedding_dimension`
-- `embedding_algorithm`
+Files under `data/generated/` are local runtime artifacts and remain ignored by
+Git.
 
-Generated embedding artifacts are local runtime outputs and should not be committed.
+## Local vector-index snapshot
 
-## Run locally
+`scripts/incremental_index.py` maintains the local NumPy vector-index snapshot:
 
-From the repo root:
+```text
+data/generated/vector_index/vectors.npy
+data/generated/vector_index/documents.jsonl
+data/generated/vector_index/manifest.json
+```
+
+The snapshot contains vectors and document records required for local vector,
+keyword, hybrid, metadata-filtered, and reranked retrieval.
+
+The manifest records collection identity, index version, dimension, input hash,
+source input path, vector count, upsert count, skipped count, and update time.
+
+The validated local collection is:
+
+```text
+project5_local
+```
+
+The validated index version is:
+
+```text
+local-index-v001
+```
+
+## Incremental indexing and watermarks
+
+Incremental state is stored in:
+
+```text
+data/generated/state/watermarks.json
+```
+
+The state tracks source high-watermarks and stable indexed-document state.
+High-watermark keys use:
+
+```text
+source_project.source_system.source_entity
+```
+
+Example:
+
+```text
+project1.local_file.events_sample
+```
+
+A record is selected for upsert when it is new or when index-relevant stable
+content changes, including text or content hash, chunk hash, source-document
+hash, embedding model, embedding-model version, or index version.
+
+Records that persisted state proves are unchanged are skipped. Late or
+reprocessed records do not move a source high-watermark backward.
+
+## Local execution
+
+Run the complete deterministic sample pipeline:
 
 ```bash
-source .venv/bin/activate
+python scripts/run_local_pipeline.py \
+  --repo-root . \
+  --mode sample \
+  --pretty
+```
 
+Run the embedding stage directly:
+
+```bash
 python scripts/embed_chunks.py \
   --input data/generated/chunks.jsonl \
   --output data/generated/embeddings.jsonl \
   --provider deterministic
 ```
 
-Expected output shape:
-
-```text
-embedded_chunks=2 provider=deterministic model=deterministic-hash-embedding version=local-v001 dimension=64 output=data/generated/embeddings.jsonl
-```
-
-Inspect the artifact:
+Run incremental index maintenance directly:
 
 ```bash
-test -s data/generated/embeddings.jsonl
-wc -l data/generated/embeddings.jsonl
-head -2 data/generated/embeddings.jsonl
+python scripts/incremental_index.py \
+  --chunks data/generated/chunks.jsonl \
+  --index-dir data/generated/vector_index \
+  --state-dir data/generated/state
+```
+
+Inspect generated artifacts, local index state, and watermark state:
+
+```bash
+python scripts/check_pipeline_status.py \
+  --repo-root . \
+  --pretty
 ```
 
 ## Validation
 
-Focused validation:
+The local embedding and indexing path is validated through deterministic tests,
+artifact validation, local pipeline checks, and retrieval behavior.
+
+Run focused checks:
 
 ```bash
-python -m pytest tests/test_deterministic_embeddings.py -q
+python -m pytest -q -W error \
+  tests/test_deterministic_embeddings.py \
+  tests/test_incremental_indexing.py
 ```
 
-Full validation:
+Run repository-wide checks during final validation:
 
 ```bash
 python -m pytest -q
 python -m ruff check .
 ```
 
-## Current boundary
+## Boundary
 
-Implemented:
+The default embedding and local-index path does not use external vector
+databases, paid embedding APIs, or cloud-managed indexing services.
 
-- provider-neutral embedding interface
-- embedding request/result validation
-- deterministic local provider
-- deterministic batch behavior through the base provider contract
-- chunk-to-embedding JSONL script
-- local embedding artifact generation
-- metadata and lineage preservation in embedding output
-
-Not implemented yet:
-
-- persistent vector index
-- vector similarity search
-- metadata-filtered retrieval
-- retrieval API
-- retrieval evaluation harness
-- no-LLM answer fallback
-- optional LLM answer generation
-
-## Future indexing design
-
-The next layer should take `embeddings.jsonl` and build a local vector index.
-
-Expected index responsibilities:
-
-- load embedding vectors
-- validate vector dimension
-- validate finite numeric values
-- preserve chunk metadata
-- support top-k similarity search
-- expose scores
-- expose source lineage
-- support metadata filters
-- return insufficient evidence when no relevant context exists
-
-The first local vector store should remain free and local. A simple in-process index is acceptable before adding FAISS, Chroma, Milvus, Pinecone, or any managed provider.
-
-## Production notes
-
-The deterministic provider is useful for pipeline correctness, not semantic quality.
-
-For production semantic retrieval, a real embedding model should be added later as another `EmbeddingProvider` implementation. Tests must still pass without that provider. Paid or cloud-backed providers must remain optional and config-driven.
-
-Retrieval remains the source of truth. The LLM, when added, must only reason over retrieved context and must not become the database.
+Retrieval remains the evidence layer. The optional answer layer can use only
+retrieved context and cannot treat embeddings or an LLM as the source of truth.

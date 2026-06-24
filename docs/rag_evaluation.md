@@ -90,7 +90,7 @@ Unsupported answer detection is deterministic. It can flag obvious failures such
 - failed grounding validator result
 - citation present when citations are not expected
 
-It does not perform semantic entailment. It does not prove that every sentence in an answer is logically supported. That remains a future enhancement.
+It does not perform semantic entailment. It does not prove that every sentence in an answer is logically supported. This is outside the current deterministic evaluation scope.
 
 ## Aggregate summary
 
@@ -122,7 +122,7 @@ The current implementation is deterministic Python code with unit tests.
 
 ## Current limitations
 
-Not implemented yet:
+Current local boundaries:
 
 - persisted evaluation run records
 - evaluation API endpoint
@@ -133,7 +133,7 @@ Not implemented yet:
 - human feedback loop
 - Grafana dashboard panels for evaluation metrics
 
-These are future checkpoints. Do not claim them as implemented.
+These capabilities are outside the current local implementation and must not be described as implemented.
 
 ## Validation
 

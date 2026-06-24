@@ -53,13 +53,12 @@ def test_local_alerting_doc_preserves_not_implemented_boundary() -> None:
         assert planned_item in text
 
 
-def test_retrieval_design_mentions_local_alerting_without_external_delivery_claims() -> None:
+def test_retrieval_design_preserves_local_alerting_boundaries() -> None:
     text = RETRIEVAL_DESIGN_PATH.read_text()
 
-    assert "deterministic local alerting layer" in text
-    assert "PostgreSQL alert persistence" in text
-    assert "Slack/email/webhook delivery remain planned work" in text
-
+    assert "deterministic local alert evaluation" in text
+    assert "No PostgreSQL alert-event persistence." in text
+    assert "No Slack, email, or webhook delivery." in text
 
 def test_local_alerting_doc_describes_evaluate_alerts_script() -> None:
     text = DOC_PATH.read_text()

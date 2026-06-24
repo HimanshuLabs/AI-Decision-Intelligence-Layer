@@ -1,147 +1,165 @@
 # RAG Document Generation and Validation
 
-Project 5 converts extracted source records from Projects 1-4 into generated RAG documents before chunking, embedding, vector indexing, retrieval, or LLM answer generation.
+Project 5 converts local source-extract records into validated RAG documents
+before chunking, embedding, indexing, retrieval, or grounded answer generation.
 
-This layer is a data engineering boundary, not a chatbot feature. If documents are malformed, stale, weakly identified, or missing lineage, they must fail before they become retrieval context.
+This is a data-engineering control boundary. Retrieval treats indexed chunks as
+evidence, so malformed, weakly identified, stale, or lineage-free documents
+must be rejected before they become retrieval context.
 
-## Implemented status
+## Current implementation
 
-Implemented locally:
+The implemented local artifact flow is:
 
-- deterministic document generation from extracted source records
-- RagDocument and RagDocumentMetadata models
-- deterministic SHA-256 hashing helpers
-- generated document payload validation
-- JSONL validation CLI
-- tests for hashing, validation contracts, payload validation, and CLI behavior
+```text
+source extract JSONL
+        ↓
+scripts/generate_documents.py
+        ↓
+data/generated/documents.jsonl
+        ↓
+scripts/validate_documents.py
+        ↓
+data/generated/documents_validated.jsonl
+        ↓
+scripts/chunk_documents.py
+        ↓
+embedding, indexing, retrieval, and answer layers
+```
 
-Not implemented yet:
+The local validation corpus uses deterministic sample extracts. It does not
+demonstrate live ingestion from every Projects 1–4 runtime.
 
-- chunk generation
-- embedding providers
-- vector store indexing
-- retrieval API
-- LLM answer generation
-- observability metrics for validation failures
-
-## Current flow
-
-    source extract JSONL
-            ↓
-    scripts/generate_documents.py
-            ↓
-    data/generated/documents.jsonl
-            ↓
-    scripts/validate_documents.py
-            ↓
-    data/generated/documents_validated.jsonl
-            ↓
-    chunking later
-            ↓
-    embedding later
-            ↓
-    vector indexing later
-            ↓
-    retrieval later
-
-## Generated document shape
+## Document contract
 
 Each generated document is a JSON object with these top-level fields:
 
-    content_hash
-    document_id
-    generated_at
-    metadata
-    status
-    text
+```text
+content_hash
+document_id
+generated_at
+metadata
+status
+text
+```
 
-The validator requires all top-level fields to exist.
+The validator requires every top-level field.
 
-## Required metadata
+`document_id` is deterministic and derived from source identity. `text` is the
+retrieval-ready rendered record text. `status` records the document lifecycle
+state. `generated_at` is timezone-aware generation metadata.
 
-Each document must include metadata needed for lineage, governance, filtering, and future replay:
+## Required lineage metadata
 
-    domain_tag
-    embedding_model
-    embedding_model_version
-    event_timestamp
-    ingestion_timestamp
-    schema_version
-    source_document_hash
-    source_entity
-    source_id
-    source_project
-    source_record_id
-    source_system
+Each document preserves metadata needed for traceability, metadata filtering,
+replay, and incremental indexing:
 
-Optional metadata currently supported:
+```text
+domain_tag
+embedding_model
+embedding_model_version
+event_timestamp
+ingestion_timestamp
+schema_version
+source_document_hash
+source_entity
+source_id
+source_project
+source_record_id
+source_system
+```
 
-    pipeline_run_id
-    extra
+Optional metadata fields:
 
-pipeline_run_id is optional because some locally simulated or early-stage sources may not have an orchestrator run ID yet. When provided, it must be non-empty.
+```text
+pipeline_run_id
+extra
+```
 
-extra is optional. When provided, it must be an object.
+When supplied, `pipeline_run_id` must be non-empty. When supplied, `extra` must
+be an object.
 
-## Hashing rules
+Generated document records use `not_embedded` values for embedding fields.
+Downstream chunking and embedding artifacts preserve their actual provider,
+model, version, and dimension metadata.
 
-content_hash is computed from stable document content only:
+## Hashing and identity
 
-    document_id
-    text
-    metadata
-    status
+`content_hash` is a lowercase 64-character SHA-256 digest computed from stable
+document content:
 
-The following fields are intentionally excluded from the content hash:
+```text
+document_id
+text
+metadata
+status
+```
 
-    content_hash
-    generated_at
+`generated_at` and `content_hash` itself are excluded from the hash input. A
+document regenerated at a different time retains the same content hash when its
+stable content is unchanged.
 
-This prevents the hash from changing only because the document was regenerated at a different time.
-
-source_document_hash is a separate hash from the extracted source record. It ties the generated document back to the source extraction layer and supports future incremental indexing decisions.
-
-Both hashes must be lowercase 64-character SHA-256 hex digests.
+`source_document_hash` is distinct from `content_hash`. It ties the generated
+document back to the extracted source record and supports downstream
+change-detection and incremental-indexing decisions.
 
 ## Validation rules
 
-The document validator fails on:
+Document validation rejects:
 
-- missing required top-level fields
-- missing required metadata fields
-- empty document_id
-- empty text
-- text longer than the configured max document length
-- invalid document status
-- invalid SHA-256 hash format
-- mismatched content_hash
-- malformed timestamps
-- timezone-naive timestamps
-- non-object metadata
-- non-object metadata.extra
-- empty metadata.pipeline_run_id when provided
+* missing required top-level fields;
+* missing required lineage metadata;
+* blank document IDs or text;
+* text beyond the configured document-length bound;
+* invalid document status;
+* invalid or mismatched SHA-256 hashes;
+* malformed timestamps;
+* timezone-naive timestamps;
+* non-object metadata;
+* non-object `metadata.extra`;
+* blank `metadata.pipeline_run_id` when it is supplied.
 
-metadata.event_timestamp may be null for source records where no event time exists. metadata.ingestion_timestamp must always be present and timezone-aware.
+`metadata.event_timestamp` may be null when a source record has no event time.
+`metadata.ingestion_timestamp` must always be present and timezone-aware.
 
-## CLI usage
+Validation failure prevents the record from becoming retrieval context.
 
-Validate generated documents:
+## Local execution
 
-    python scripts/validate_documents.py \
-      --input data/generated/documents.jsonl \
-      --output data/generated/documents_validated.jsonl
+Run the complete deterministic sample pipeline:
 
-Expected successful output:
+```bash
+python scripts/run_local_pipeline.py \
+  --repo-root . \
+  --mode sample \
+  --pretty
+```
 
-    Document validation passed.
-    Input: data/generated/documents.jsonl
-    Output: data/generated/documents_validated.jsonl
-    Validated documents: <count>
+Run document generation and validation directly when isolating this artifact
+boundary:
 
-Invalid documents fail loudly and do not write the validated output file.
+```bash
+python scripts/generate_documents.py \
+  --input data/generated/source_extracts.jsonl \
+  --output data/generated/documents.jsonl
 
-## Why this matters
+python scripts/validate_documents.py \
+  --input data/generated/documents.jsonl \
+  --output data/generated/documents_validated.jsonl
+```
 
-The retrieval system will treat indexed chunks as evidence. That means validation must happen before chunking and indexing. A malformed document is not just a bad row; it can become bad context, and bad context becomes bad reasoning.
+Expected validation output includes:
 
-This checkpoint creates the gate that protects later retrieval from corrupted text, weak lineage, missing metadata, and unstable hashes.
+```text
+Document validation passed.
+Validated documents: <count>
+```
+
+Files under `data/generated/` are local runtime artifacts and remain ignored by
+Git.
+
+## Boundary
+
+Document generation creates validated, lineage-bearing retrieval input. It does
+not retrieve evidence, execute a query-router tool, call an LLM, or generate an
+answer.
