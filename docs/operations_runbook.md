@@ -107,6 +107,23 @@ A new document ID is also selected for upsert.
 
 Unchanged records are skipped.
 
+Deleted records
+
+By default the command removes nothing. A record that is no longer in the input stays in the index.
+
+With --delete-missing the command removes an index entry, and its watermark state, only when both of these hold:
+
+the entry belongs to a source (project, system, entity) that has at least one record in the input
+the document ID of the entry is not in the input
+
+Entries from sources that the input does not contain are never removed. An empty input fails and changes nothing. The run is refused, and nothing is changed, when it would remove more than --max-delete-fraction (default 0.5) of the indexed entries from the sources in the input. A delete never moves a high watermark.
+
+The output line ends with deleted=<count> dimension=<n>. scripts/run_local_pipeline.py passes the option to the index stage when it is started with --delete-missing.
+
+Embedding dimension
+
+The command refuses to run, before writing anything, when --dimension differs from the dimension of the existing index or watermark state. The error names both dimensions. To rebuild at a new dimension, remove the generated index and state directories and run the full pipeline again.
+
 Watermark state
 
 Watermark state is stored at:
@@ -162,6 +179,7 @@ source input path
 vector count
 upserted count
 skipped count
+deleted count
 updated timestamp
 Failure handling
 
@@ -228,7 +246,7 @@ Implemented separately after this original runbook section:
 Still not implemented:
 
 PostgreSQL-backed watermark store
-delete/tombstone propagation
+tombstone propagation from upstream delete events
 partial shard compaction
 concurrent writer locking
 cloud vector database integration

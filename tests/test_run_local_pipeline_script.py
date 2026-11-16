@@ -35,6 +35,7 @@ def build_args(
         collection_name="project5_local",
         index_version="local-index-v001",
         dimension=64,
+        delete_missing=False,
         dry_run=dry_run,
         pretty=False,
     )

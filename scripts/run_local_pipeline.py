@@ -83,6 +83,14 @@ def parse_args() -> argparse.Namespace:
         help="Deterministic embedding dimension.",
     )
     parser.add_argument(
+        "--delete-missing",
+        action="store_true",
+        help=(
+            "Pass --delete-missing to the index stage: remove indexed entries that this "
+            "run no longer produces, for the sources this run covers. Off by default."
+        ),
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Print planned commands without executing them.",
@@ -236,6 +244,7 @@ def build_stage_commands(args: argparse.Namespace) -> dict[str, list[str]]:
             args.index_version,
             "--dimension",
             str(args.dimension),
+            *(["--delete-missing"] if args.delete_missing else []),
         ],
         "evaluate": [
             python,

@@ -7,7 +7,7 @@ embedding provider, mutate a vector index, or reach external systems.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -180,6 +180,7 @@ class WatermarkState:
     updated_at: datetime = field(default_factory=current_utc_timestamp)
     high_watermarks: Mapping[str, str] = field(default_factory=dict)
     documents: Mapping[str, IndexedDocumentState] = field(default_factory=dict)
+    embedding_dimension: int | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -209,6 +210,13 @@ class WatermarkState:
         )
         object.__setattr__(self, "documents", dict(self.documents))
 
+        if self.embedding_dimension is not None and (
+            isinstance(self.embedding_dimension, bool)
+            or not isinstance(self.embedding_dimension, int)
+            or self.embedding_dimension <= 0
+        ):
+            raise ValueError("embedding_dimension must be a positive integer when set.")
+
     def document_count(self) -> int:
         """Return number of tracked indexed documents."""
         return len(self.documents)
@@ -227,6 +235,25 @@ class WatermarkState:
             documents=documents,
             updated_at=current_utc_timestamp(),
         )
+
+    def without_documents(self, document_ids: Iterable[str]) -> WatermarkState:
+        """Return a new state without the given documents. High watermarks are kept."""
+        removed = set(document_ids)
+        documents = {
+            document_id: document
+            for document_id, document in self.documents.items()
+            if document_id not in removed
+        }
+
+        return replace(
+            self,
+            documents=documents,
+            updated_at=current_utc_timestamp(),
+        )
+
+    def with_embedding_dimension(self, embedding_dimension: int) -> WatermarkState:
+        """Return a new state that records the embedding dimension of the index."""
+        return replace(self, embedding_dimension=embedding_dimension)
 
     def with_high_watermark(self, key: str, value: str) -> WatermarkState:
         """Return a new state with one high-watermark inserted or replaced."""
@@ -249,6 +276,7 @@ class WatermarkState:
             "index_version": self.index_version,
             "updated_at": self.updated_at.isoformat(),
             "high_watermarks": dict(self.high_watermarks),
+            "embedding_dimension": self.embedding_dimension,
             "documents": {
                 document_id: document.to_dict()
                 for document_id, document in sorted(self.documents.items())
@@ -273,6 +301,7 @@ class WatermarkState:
             collection_name=str(payload.get("collection_name", "")),
             index_version=str(payload.get("index_version", "")),
             updated_at=_parse_datetime(payload.get("updated_at"), "updated_at"),
+            embedding_dimension=payload.get("embedding_dimension"),
             high_watermarks={
                 str(key): str(value) for key, value in raw_high_watermarks.items()
             },

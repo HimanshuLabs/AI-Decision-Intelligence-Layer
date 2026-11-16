@@ -1,7 +1,8 @@
 """Incremental indexing change detection.
 
-This module decides whether embedding records should be skipped or upserted.
-It does not mutate a vector store or write index files.
+This module decides whether embedding records should be skipped or upserted,
+and which indexed entries a run is allowed to delete. It does not mutate a
+vector store or write index files.
 """
 
 from __future__ import annotations
@@ -216,6 +217,72 @@ class IncrementalIndexPlan:
         )
 
 
+def build_source_key(source_project: Any, source_system: Any, source_entity: Any) -> str | None:
+    """Return the project.system.entity source key, or None when a part is missing."""
+    parts = (source_project, source_system, source_entity)
+    if not all(isinstance(part, str) and part.strip() for part in parts):
+        return None
+    return ".".join(part.strip() for part in parts)
+
+
+@dataclass(frozen=True, slots=True)
+class IndexDeletionPlan:
+    """Index entries that one run is allowed to delete.
+
+    A run covers a source only when its input holds at least one record from
+    that source. An entry may be deleted only when it belongs to a covered
+    source and its document ID is absent from the input. Entries from sources
+    the input does not mention, and entries whose source is unknown, are never
+    selected.
+    """
+
+    covered_source_keys: tuple[str, ...]
+    in_scope_document_ids: tuple[str, ...]
+    document_ids_to_delete: tuple[str, ...]
+
+    @property
+    def delete_count(self) -> int:
+        """Return how many entries are selected for deletion."""
+        return len(self.document_ids_to_delete)
+
+    @property
+    def delete_fraction(self) -> float:
+        """Return the selected share of the entries that belong to covered sources."""
+        if not self.in_scope_document_ids:
+            return 0.0
+        return self.delete_count / len(self.in_scope_document_ids)
+
+
+def plan_index_deletions(
+    plan: IncrementalIndexPlan,
+    indexed_source_keys: Mapping[str, str | None],
+) -> IndexDeletionPlan:
+    """Select the indexed entries that the input no longer contains.
+
+    indexed_source_keys maps every document ID now in the index or the
+    watermark state to its source key, or to None when the source is unknown.
+    """
+    input_document_ids = {decision.record.document_id for decision in plan.decisions}
+    covered_source_keys = {decision.record.source_watermark_key for decision in plan.decisions}
+    in_scope_document_ids = tuple(
+        sorted(
+            document_id
+            for document_id, source_key in indexed_source_keys.items()
+            if source_key is not None and source_key in covered_source_keys
+        )
+    )
+
+    return IndexDeletionPlan(
+        covered_source_keys=tuple(sorted(covered_source_keys)),
+        in_scope_document_ids=in_scope_document_ids,
+        document_ids_to_delete=tuple(
+            document_id
+            for document_id in in_scope_document_ids
+            if document_id not in input_document_ids
+        ),
+    )
+
+
 def is_late_or_reprocessed(
     record: EmbeddingIndexRecord,
     state: WatermarkState,
@@ -310,6 +377,7 @@ class IncrementalIndexApplyResult:
     upserted_count: int
     skipped_count: int
     late_or_reprocessed_count: int
+    deleted_count: int = 0
 
     @property
     def document_count(self) -> int:
@@ -334,12 +402,21 @@ def apply_incremental_plan(
     plan: IncrementalIndexPlan,
     *,
     index_version: str,
+    deleted_document_ids: Sequence[str] = (),
 ) -> IncrementalIndexApplyResult:
     """Apply an incremental indexing plan to persisted watermark state.
 
     This updates only local state. It does not upsert vectors, write index files,
-    call embedding providers, or delete old records.
+    or call embedding providers. Documents named in deleted_document_ids are
+    removed from the state. A delete never changes a high watermark.
     """
+    input_document_ids = {decision.record.document_id for decision in plan.decisions}
+    conflicting = sorted(input_document_ids.intersection(deleted_document_ids))
+    if conflicting:
+        raise ValueError(
+            "cannot delete documents that are present in the input: " + ", ".join(conflicting)
+        )
+
     updated_state = state
 
     for decision in plan.decisions:
@@ -362,10 +439,19 @@ def apply_incremental_plan(
                 record.to_indexed_state(index_version=index_version),
             )
 
+    tracked_deletes = [
+        document_id
+        for document_id in dict.fromkeys(deleted_document_ids)
+        if document_id in updated_state.documents
+    ]
+    if tracked_deletes:
+        updated_state = updated_state.without_documents(tracked_deletes)
+
     return IncrementalIndexApplyResult(
         state=updated_state,
         requested_count=plan.requested_count,
         upserted_count=plan.upsert_count,
         skipped_count=plan.skipped_count,
         late_or_reprocessed_count=plan.late_or_reprocessed_count,
+        deleted_count=len(tracked_deletes),
     )

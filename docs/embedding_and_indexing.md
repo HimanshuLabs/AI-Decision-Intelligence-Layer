@@ -117,7 +117,8 @@ The snapshot contains vectors and document records required for local vector,
 keyword, hybrid, metadata-filtered, and reranked retrieval.
 
 The manifest records collection identity, index version, dimension, input hash,
-source input path, vector count, upsert count, skipped count, and update time.
+source input path, vector count, upsert count, skipped count, deleted count, and
+update time.
 
 The validated local collection is:
 
@@ -158,6 +159,11 @@ hash, embedding model, embedding-model version, or index version.
 
 Records that persisted state proves are unchanged are skipped. Late or
 reprocessed records do not move a source high-watermark backward.
+
+Nothing is removed from the index by default. With `--delete-missing`, a run
+removes entries that are absent from its input, but only for sources that the
+input contains, and never more than `--max-delete-fraction` of them. A run with
+a different `--dimension` than the existing index is refused before any write.
 
 ## Local execution
 

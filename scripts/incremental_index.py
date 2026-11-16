@@ -6,6 +6,7 @@ chunks.jsonl
     -> deterministic embedding payloads
     -> incremental change plan
     -> selected vector upserts
+    -> optional removal of entries missing from the input (--delete-missing)
     -> local vector index snapshot
     -> persisted watermark state
 
@@ -37,9 +38,14 @@ from project5_ai.embeddings.deterministic import (  # noqa: E402
 from project5_ai.embeddings.models import EmbeddingRequest  # noqa: E402
 from project5_ai.indexing.indexer import (  # noqa: E402
     apply_incremental_plan,
+    build_source_key,
     plan_incremental_index,
+    plan_index_deletions,
 )
-from project5_ai.indexing.watermarks import FileWatermarkStore  # noqa: E402
+from project5_ai.indexing.watermarks import (  # noqa: E402
+    FileWatermarkStore,
+    WatermarkState,
+)
 from project5_ai.vector_store import VectorDocument  # noqa: E402
 
 DEFAULT_COLLECTION_NAME = "project5_local"
@@ -89,6 +95,23 @@ def parse_args() -> argparse.Namespace:
         default=DEFAULT_DETERMINISTIC_DIMENSION,
         type=int,
         help="Deterministic embedding dimension.",
+    )
+    parser.add_argument(
+        "--delete-missing",
+        action="store_true",
+        help=(
+            "Remove indexed entries that are absent from the input, but only for "
+            "sources that the input contains. Off by default."
+        ),
+    )
+    parser.add_argument(
+        "--max-delete-fraction",
+        default=0.5,
+        type=float,
+        help=(
+            "With --delete-missing, refuse the run when it would delete more than "
+            "this share of the indexed entries from the sources in the input."
+        ),
     )
     return parser.parse_args()
 
@@ -311,6 +334,7 @@ def write_vector_index_snapshot(
     documents: Mapping[str, VectorDocument],
     upserted_count: int,
     skipped_count: int,
+    deleted_count: int = 0,
 ) -> None:
     """Write local vector index snapshot files."""
     if not documents:
@@ -350,6 +374,7 @@ def write_vector_index_snapshot(
         "updated_at": current_utc_isoformat(),
         "upserted_count": upserted_count,
         "skipped_count": skipped_count,
+        "deleted_count": deleted_count,
         "vector_count": len(ordered_documents),
         "vector_dtype": str(vectors.dtype),
     }
@@ -360,24 +385,94 @@ def write_vector_index_snapshot(
     )
 
 
+def source_keys_by_document_id(
+    existing_documents: Mapping[str, VectorDocument],
+    state: WatermarkState,
+) -> dict[str, str | None]:
+    """Return the source key of every entry in the index or the watermark state."""
+    source_keys: dict[str, str | None] = {}
+
+    for document_id, document in existing_documents.items():
+        metadata = document.metadata
+        source_keys[document_id] = build_source_key(
+            metadata.get("source_project"),
+            metadata.get("source_system"),
+            metadata.get("source_entity"),
+        )
+
+    for document_id, tracked in state.documents.items():
+        source_keys.setdefault(
+            document_id,
+            build_source_key(
+                tracked.source_project,
+                tracked.source_system,
+                tracked.source_entity,
+            ),
+        )
+
+    return source_keys
+
+
+def require_matching_dimension(
+    *,
+    requested_dimension: int,
+    existing_documents: Mapping[str, VectorDocument],
+    state: WatermarkState,
+    index_dir: Path,
+    state_dir: Path,
+) -> None:
+    """Refuse to continue when the existing index uses another embedding dimension."""
+    index_dimension = (
+        len(next(iter(existing_documents.values())).vector) if existing_documents else None
+    )
+
+    for location, found_dimension in (
+        ("index", index_dimension),
+        ("watermark state", state.embedding_dimension),
+    ):
+        if found_dimension is not None and found_dimension != requested_dimension:
+            raise ValueError(
+                f"embedding dimension mismatch: the existing {location} uses dimension "
+                f"{found_dimension}, but this run requested --dimension "
+                f"{requested_dimension}. Nothing was changed. To keep the existing index, "
+                f"rerun with --dimension {found_dimension}. To rebuild at dimension "
+                f"{requested_dimension}, remove {index_dir} and {state_dir}, then run the "
+                f"full pipeline with --dimension {requested_dimension}."
+            )
+
+
 def run() -> int:
     """Run incremental local indexing."""
     args = parse_args()
 
     try:
+        if not 0.0 <= args.max_delete_fraction <= 1.0:
+            raise ValueError("--max-delete-fraction must be between 0 and 1.")
+
         provider = DeterministicEmbeddingProvider(vector_dimension=args.dimension)
         chunk_records = list(read_jsonl(args.chunks))
 
         if not chunk_records:
-            raise ValueError("no chunks found in input file.")
-
-        embedding_records = embed_chunk_records(chunk_records, provider=provider)
+            raise ValueError(
+                "no chunks found in input file. The index and state were not changed."
+            )
 
         watermark_store = FileWatermarkStore(state_dir=args.state_dir)
         state = watermark_store.load(
             default_collection_name=args.collection_name,
             default_index_version=args.index_version,
         )
+        existing_documents = load_existing_vector_documents(args.index_dir)
+
+        require_matching_dimension(
+            requested_dimension=args.dimension,
+            existing_documents=existing_documents,
+            state=state,
+            index_dir=args.index_dir,
+            state_dir=args.state_dir,
+        )
+
+        embedding_records = embed_chunk_records(chunk_records, provider=provider)
 
         plan = plan_incremental_index(
             embedding_records,
@@ -385,7 +480,22 @@ def run() -> int:
             index_version=args.index_version,
         )
 
-        existing_documents = load_existing_vector_documents(args.index_dir)
+        deleted_document_ids: tuple[str, ...] = ()
+        if args.delete_missing:
+            deletion_plan = plan_index_deletions(
+                plan,
+                source_keys_by_document_id(existing_documents, state),
+            )
+            if deletion_plan.delete_fraction > args.max_delete_fraction:
+                raise ValueError(
+                    f"refusing to delete {deletion_plan.delete_count} of "
+                    f"{len(deletion_plan.in_scope_document_ids)} indexed entries from the "
+                    "sources in this input: that is more than --max-delete-fraction "
+                    f"{args.max_delete_fraction}. Nothing was changed. If the input is "
+                    "complete, rerun with a higher --max-delete-fraction."
+                )
+            deleted_document_ids = deletion_plan.document_ids_to_delete
+
         documents = dict(existing_documents)
 
         for record in plan.records_to_upsert():
@@ -398,6 +508,9 @@ def run() -> int:
                 matching_payload,
             )
 
+        for document_id in deleted_document_ids:
+            documents.pop(document_id, None)
+
         chunks_sha256 = compute_sha256(args.chunks)
 
         write_vector_index_snapshot(
@@ -409,14 +522,18 @@ def run() -> int:
             documents=documents,
             upserted_count=plan.upsert_count,
             skipped_count=plan.skipped_count,
+            deleted_count=len(deleted_document_ids),
         )
 
         apply_result = apply_incremental_plan(
             state,
             plan,
             index_version=args.index_version,
+            deleted_document_ids=deleted_document_ids,
         )
-        state_path = watermark_store.save(apply_result.state)
+        state_path = watermark_store.save(
+            apply_result.state.with_embedding_dimension(args.dimension),
+        )
 
         print(
             "incremental_index "
@@ -428,7 +545,9 @@ def run() -> int:
             f"collection={args.collection_name} "
             f"index_version={args.index_version} "
             f"index_dir={args.index_dir} "
-            f"state={state_path}"
+            f"state={state_path} "
+            f"deleted={len(deleted_document_ids)} "
+            f"dimension={args.dimension}"
         )
 
         return 0
