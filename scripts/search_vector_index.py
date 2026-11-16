@@ -25,6 +25,7 @@ if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
 from project5_ai.embeddings import deterministic_text_embedding  # noqa: E402
+from project5_ai.embeddings.deterministic import DETERMINISTIC_MODEL_VERSION  # noqa: E402
 from project5_ai.indexing.index_snapshot import (  # noqa: E402
     MANIFEST_FILENAME,
     LoadedIndexSnapshot,
@@ -280,6 +281,39 @@ def build_keyword_index_from_snapshot(
     return LocalKeywordIndex(keyword_documents)
 
 
+def query_embedding_model_version(snapshot: LoadedIndexSnapshot) -> str:
+    """Return the embedding model version that the query must be embedded with.
+
+    A manifest written with a manifest_version must name the version. An older
+    manifest is still readable: the version is taken from the indexed documents.
+    """
+    manifest = snapshot.manifest
+    recorded = manifest.get("embedding_model_version")
+    if isinstance(recorded, str) and recorded.strip():
+        return recorded.strip()
+
+    if "manifest_version" in manifest:
+        raise ValueError(
+            "manifest is missing embedding_model_version, so the query cannot be embedded "
+            "with the same model as the index. Run the index stage again to rewrite it."
+        )
+
+    versions = set()
+    for document in snapshot.documents:
+        metadata = document.get("metadata")
+        version = metadata.get("embedding_model_version") if isinstance(metadata, dict) else None
+        if isinstance(version, str) and version.strip():
+            versions.add(version.strip())
+
+    if len(versions) > 1:
+        raise ValueError(
+            "indexed documents name more than one embedding_model_version "
+            f"({sorted(versions)}). Rebuild the index."
+        )
+
+    return versions.pop() if versions else DETERMINISTIC_MODEL_VERSION
+
+
 def build_store_from_snapshot(
     *,
     snapshot: LoadedIndexSnapshot,
@@ -496,7 +530,7 @@ def run() -> int:
             if not isinstance(dimension, int) or dimension <= 0:
                 raise ValueError("manifest dimension must be a positive integer.")
 
-            model_version = str(manifest.get("embedding_model_version") or "local-v001")
+            model_version = query_embedding_model_version(snapshot)
             query_vector = deterministic_text_embedding(
                 args.query,
                 dimension=dimension,
@@ -644,7 +678,7 @@ def run() -> int:
         if not isinstance(dimension, int) or dimension <= 0:
             raise ValueError("manifest dimension must be a positive integer.")
 
-        model_version = str(manifest.get("embedding_model_version") or "local-v001")
+        model_version = query_embedding_model_version(snapshot)
         query_vector = deterministic_text_embedding(
             args.query,
             dimension=dimension,

@@ -380,6 +380,7 @@ def check_vector_index(index_dir: Path, repo_root: Path) -> ArtifactStatus:
         "source_input": manifest.get("source_input"),
         "upserted_count": manifest.get("upserted_count"),
         "skipped_count": manifest.get("skipped_count"),
+        "deleted_count": manifest.get("deleted_count"),
     }
 
     if mismatches:
@@ -430,12 +431,6 @@ def build_status(repo_root: Path) -> dict[str, Any]:
         check_jsonl_artifact(
             name="chunks",
             path=generated / "chunks.jsonl",
-            repo_root=repo_root,
-            required=True,
-        ),
-        check_jsonl_artifact(
-            name="embeddings",
-            path=generated / "embeddings.jsonl",
             repo_root=repo_root,
             required=True,
         ),

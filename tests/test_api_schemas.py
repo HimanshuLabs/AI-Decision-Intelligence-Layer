@@ -323,7 +323,7 @@ def test_index_status_response_tracks_local_index_metadata() -> None:
     response = IndexStatusResponse(
         status="ok",
         index_name="project5_local",
-        backend="numpy_local",
+        backend="local_numpy",
         index_path="data/generated/vector_index",
         document_count=2,
         embedding_model="deterministic-hash-embedding",
@@ -331,7 +331,7 @@ def test_index_status_response_tracks_local_index_metadata() -> None:
     )
 
     assert response.document_count == 2
-    assert response.backend == "numpy_local"
+    assert response.backend == "local_numpy"
     assert response.embedding_model_version == "local-v001"
 
 

@@ -3,8 +3,8 @@
 This script is the local-first indexing smoke path:
 
 chunks.jsonl
-    -> deterministic embedding payloads
-    -> incremental change plan
+    -> incremental change plan (no embedding needed)
+    -> deterministic embeddings for new or changed chunks only
     -> selected vector upserts
     -> optional removal of entries missing from the input (--delete-missing)
     -> local vector index snapshot, staged and then renamed into place
@@ -211,22 +211,26 @@ def build_embedding_request(
     )
 
 
-def embed_chunk_records(
+def build_index_requests(
     chunk_records: Sequence[Mapping[str, Any]],
     *,
     provider: DeterministicEmbeddingProvider,
-) -> list[dict[str, Any]]:
-    """Embed chunk records into local embedding payloads."""
-    embedded: list[dict[str, Any]] = []
+) -> list[EmbeddingRequest]:
+    """Return one embedding request per chunk record. Nothing is embedded here."""
+    return [
+        build_embedding_request(chunk_record, provider=provider)
+        for chunk_record in chunk_records
+    ]
 
-    for chunk_record in chunk_records:
-        request = build_embedding_request(chunk_record, provider=provider)
-        result = provider.embed(request)
-        payload = result.to_dict()
-        payload["text"] = request.text
-        embedded.append(payload)
 
-    return embedded
+def request_to_plan_record(request: EmbeddingRequest) -> dict[str, Any]:
+    """Return the fields the change plan needs. No vector is computed for it."""
+    return {
+        "input_id": request.input_id,
+        "text_hash": request.text_hash,
+        "text": request.text,
+        "metadata": dict(request.metadata),
+    }
 
 
 def embedding_payload_to_vector_document(
@@ -344,6 +348,9 @@ def write_vector_index_snapshot(
     documents: Mapping[str, VectorDocument],
     upserted_count: int,
     skipped_count: int,
+    embedding_provider: str,
+    embedding_model: str,
+    embedding_model_version: str,
     deleted_count: int = 0,
 ) -> None:
     """Write local vector index snapshot files."""
@@ -377,6 +384,9 @@ def write_vector_index_snapshot(
             "backend_name": "local_numpy",
             "collection_name": collection_name,
             "dimension": int(vectors.shape[1]),
+            "embedding_provider": embedding_provider,
+            "embedding_model": embedding_model,
+            "embedding_model_version": embedding_model_version,
             "index_version": index_version,
             "input_sha256": chunks_sha256,
             "source_input": str(chunks_path),
@@ -493,10 +503,13 @@ def index_chunks(
             file=sys.stderr,
         )
 
-    embedding_records = embed_chunk_records(chunk_records, provider=provider)
+    requests = build_index_requests(chunk_records, provider=provider)
+    request_by_id: dict[str, EmbeddingRequest] = {}
+    for request in requests:
+        request_by_id.setdefault(request.input_id, request)
 
     plan = plan_incremental_index(
-        embedding_records,
+        [request_to_plan_record(request) for request in requests],
         state,
         index_version=args.index_version,
     )
@@ -520,14 +533,10 @@ def index_chunks(
     documents = dict(existing_documents)
 
     for record in plan.records_to_upsert():
-        matching_payload = next(
-            payload
-            for payload in embedding_records
-            if payload["input_id"] == record.document_id
-        )
-        documents[record.document_id] = embedding_payload_to_vector_document(
-            matching_payload,
-        )
+        request = request_by_id[record.document_id]
+        payload = provider.embed(request).to_dict()
+        payload["text"] = request.text
+        documents[record.document_id] = embedding_payload_to_vector_document(payload)
 
     for document_id in deleted_document_ids:
         documents.pop(document_id, None)
@@ -543,6 +552,9 @@ def index_chunks(
         documents=documents,
         upserted_count=plan.upsert_count,
         skipped_count=plan.skipped_count,
+        embedding_provider=provider.provider_name,
+        embedding_model=provider.model_name,
+        embedding_model_version=provider.model_version,
         deleted_count=len(deleted_document_ids),
     )
 

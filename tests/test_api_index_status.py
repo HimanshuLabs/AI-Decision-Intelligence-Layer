@@ -43,7 +43,7 @@ def test_build_index_status_reports_empty_when_index_is_missing(tmp_path: Path) 
 
     assert status.status == "empty"
     assert status.index_name == "project5_local"
-    assert status.backend == "numpy_local"
+    assert status.backend == "local_numpy"
     assert status.index_path == str(index_path)
     assert status.document_count == 0
     assert status.embedding_model is None
@@ -89,7 +89,7 @@ def test_index_status_endpoint_returns_empty_status_for_missing_index(tmp_path: 
     assert response.json() == {
         "status": "empty",
         "index_name": "project5_local",
-        "backend": "numpy_local",
+        "backend": "local_numpy",
         "index_path": str(tmp_path / "missing_index"),
         "document_count": 0,
         "embedding_model": None,
@@ -120,7 +120,7 @@ def test_index_status_endpoint_returns_local_index_status(tmp_path: Path) -> Non
     assert response.json() == {
         "status": "ok",
         "index_name": "project5_local",
-        "backend": "numpy_local",
+        "backend": "local_numpy",
         "index_path": str(index_path),
         "document_count": 1,
         "embedding_model": "deterministic-hash-embedding",

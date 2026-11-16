@@ -57,7 +57,6 @@ def parse_args() -> argparse.Namespace:
             "generate",
             "validate",
             "chunk",
-            "embed",
             "index",
             "evaluate",
             "alerts",
@@ -136,7 +135,6 @@ def artifact_paths(repo_root: Path) -> dict[str, Path]:
         "documents": generated / "documents.jsonl",
         "validated_documents": generated / "documents_validated.jsonl",
         "chunks": generated / "chunks.jsonl",
-        "embeddings": generated / "embeddings.jsonl",
         "index_dir": generated / "vector_index",
         "state_dir": generated / "state",
         "alert_events": generated / "alerts" / "alert_events.jsonl",
@@ -159,7 +157,6 @@ def build_stage_commands(args: argparse.Namespace) -> dict[str, list[str]]:
         "'scripts/generate_documents.py', "
         "'scripts/validate_documents.py', "
         "'scripts/chunk_documents.py', "
-        "'scripts/embed_chunks.py', "
         "'scripts/incremental_index.py', "
         "'scripts/run_rag_evaluation.py', "
         "'scripts/evaluate_alerts.py', "
@@ -217,18 +214,6 @@ def build_stage_commands(args: argparse.Namespace) -> dict[str, list[str]]:
             "--output",
             str(paths["chunks"]),
         ],
-        "embed": [
-            python,
-            "scripts/embed_chunks.py",
-            "--input",
-            str(paths["chunks"]),
-            "--output",
-            str(paths["embeddings"]),
-            "--provider",
-            "deterministic",
-            "--dimension",
-            str(args.dimension),
-        ],
         "index": [
             python,
             "scripts/incremental_index.py",
@@ -284,7 +269,6 @@ def selected_stage_names(stage: str) -> list[str]:
             "generate",
             "validate",
             "chunk",
-            "embed",
             "index",
             "evaluate",
             "alerts",

@@ -172,7 +172,7 @@ ss -ltnp | grep -E ':8085|:8080' || echo "No listener on 8085 or 8080"
 
 ## DAG task order
 
-The DAG contains ten operator-facing stages:
+The DAG contains nine operator-facing stages:
 
 ```text
 preflight_environment
@@ -180,7 +180,6 @@ extract_sources
 generate_documents
 validate_documents
 chunk_documents
-embed_chunks
 incremental_index
 run_rag_evaluation
 evaluate_alerts
@@ -192,6 +191,8 @@ This is intentionally coarse-grained. Airflow represents operational retry bound
 Each stage delegates to the existing local pipeline runner instead of duplicating business logic inside the DAG.
 
 ## Validated DAG runs
+
+The runs and artifact checks recorded below predate the removal of the `embed_chunks` task and will be recorded again with the nine-task DAG.
 
 CLI-triggered run:
 

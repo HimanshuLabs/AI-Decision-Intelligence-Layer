@@ -125,14 +125,14 @@ def test_set_index_document_count_records_gauge_value() -> None:
     set_index_document_count(
         metrics=metrics,
         index_name="project5_local",
-        backend="numpy_local",
+        backend="local_numpy",
         document_count=2,
     )
 
     output = render_metrics(registry)
 
     assert (
-        'project5_index_document_count{backend="numpy_local",'
+        'project5_index_document_count{backend="local_numpy",'
         'index_name="project5_local"} 2.0'
         in output
     )

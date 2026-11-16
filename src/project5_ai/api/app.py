@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -51,7 +52,7 @@ from project5_ai.logging_config import get_logger, request_context
 API_VERSION = "0.1.0"
 ANSWER_AUDIT_LOGGER = get_logger("project5_ai.api.answer_audit")
 DEFAULT_INDEX_NAME = "project5_local"
-DEFAULT_INDEX_BACKEND = "numpy_local"
+DEFAULT_INDEX_BACKEND = "local_numpy"
 DEFAULT_INDEX_PATH = Path("data/generated/vector_index")
 CONSOLE_STATIC_DIRECTORY = Path(__file__).resolve().parent / "static"
 CONSOLE_PAGE_PATH = CONSOLE_STATIC_DIRECTORY / "console.html"
@@ -140,6 +141,7 @@ def build_index_status(
         embedding_model_version=(
             embedding_model_version if isinstance(embedding_model_version, str) else None
         ),
+        last_updated_at=_manifest_updated_at(index_path),
     )
 
 
@@ -165,6 +167,24 @@ def _read_effective_manifest(index_path: Path) -> dict[str, Any]:
         return {}
 
     return resolved.manifest if resolved is not None else {}
+
+
+def _manifest_updated_at(index_path: Path) -> datetime | None:
+    """Return when the index was last written, from its manifest."""
+    manifest = _read_effective_manifest(index_path)
+
+    for key in ("updated_at", "created_at"):
+        value = manifest.get(key)
+        if not isinstance(value, str):
+            continue
+        try:
+            parsed = datetime.fromisoformat(value)
+        except ValueError:
+            continue
+        if parsed.tzinfo is not None and parsed.utcoffset() is not None:
+            return parsed
+
+    return None
 
 
 def _optional_string(value: Any) -> str | None:

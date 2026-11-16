@@ -46,7 +46,6 @@ STAGES = [
     ("generate_documents", "generate"),
     ("validate_documents", "validate"),
     ("chunk_documents", "chunk"),
-    ("embed_chunks", "embed"),
     ("incremental_index", "index"),
     ("run_rag_evaluation", "evaluate"),
     ("evaluate_alerts", "alerts"),

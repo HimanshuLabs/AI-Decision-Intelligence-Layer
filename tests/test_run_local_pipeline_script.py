@@ -49,7 +49,7 @@ def test_dry_run_reports_full_pipeline_commands_without_execution(tmp_path: Path
     assert report["status"] == "planned"
     assert report["dry_run"] is True
     assert report["stage"] == "all"
-    assert report["stage_count"] == 10
+    assert report["stage_count"] == 9
     assert report["failed_stage_count"] == 0
 
     stage_names = [stage["name"] for stage in report["stages"]]
@@ -59,7 +59,6 @@ def test_dry_run_reports_full_pipeline_commands_without_execution(tmp_path: Path
         "generate",
         "validate",
         "chunk",
-        "embed",
         "index",
         "evaluate",
         "alerts",
@@ -75,7 +74,6 @@ def test_dry_run_reports_full_pipeline_commands_without_execution(tmp_path: Path
     assert "scripts/generate_documents.py" in commands["generate"]
     assert "scripts/validate_documents.py" in commands["validate"]
     assert "scripts/chunk_documents.py" in commands["chunk"]
-    assert "scripts/embed_chunks.py" in commands["embed"]
     assert "scripts/incremental_index.py" in commands["index"]
     assert "scripts/run_rag_evaluation.py" in commands["evaluate"]
     assert "scripts/evaluate_alerts.py" in commands["alerts"]

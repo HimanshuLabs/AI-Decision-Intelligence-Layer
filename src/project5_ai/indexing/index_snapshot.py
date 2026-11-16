@@ -44,6 +44,7 @@ MANIFEST_FILENAME = "manifest.json"
 VECTORS_FILENAME = "vectors.npy"
 DOCUMENTS_FILENAME = "documents.jsonl"
 STAGED_SUFFIX = ".next"
+MANIFEST_VERSION = 2
 DATA_FILES = (("vectors", VECTORS_FILENAME), ("documents", DOCUMENTS_FILENAME))
 
 
@@ -381,9 +382,15 @@ def write_index_snapshot(
 ) -> dict[str, Any]:
     """Write one complete index. Call only while holding the lock.
 
-    The manifest gains files, files_sha256, and files_bytes. Returns it.
+    The manifest must record embedding_model and embedding_model_version. It
+    gains manifest_version, files, files_sha256, and files_bytes. Returns it.
     """
     import numpy as np
+
+    for required_field in ("embedding_model", "embedding_model_version"):
+        value = manifest.get(required_field)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"index manifest must record {required_field}.")
 
     index_dir.mkdir(parents=True, exist_ok=True)
     discard_staged_files(index_dir)
@@ -396,6 +403,7 @@ def write_index_snapshot(
     }
 
     full_manifest = dict(manifest)
+    full_manifest["manifest_version"] = MANIFEST_VERSION
     full_manifest["files"] = {key: filename for key, filename in DATA_FILES}
     full_manifest["files_sha256"] = {key: sha256_bytes(payloads[key]) for key, _name in DATA_FILES}
     full_manifest["files_bytes"] = {key: len(payloads[key]) for key, _name in DATA_FILES}

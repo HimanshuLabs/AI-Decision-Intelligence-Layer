@@ -18,10 +18,6 @@ scripts/chunk_documents.py
         ↓
 data/generated/chunks.jsonl
         ↓
-scripts/embed_chunks.py
-        ↓
-data/generated/embeddings.jsonl
-        ↓
 scripts/incremental_index.py
         ↓
 data/generated/vector_index/
@@ -76,7 +72,11 @@ source_document_hash
 security_classification
 ```
 
-`scripts/embed_chunks.py` writes embedding records to:
+The pipeline has no separate embedding stage. The index stage plans from
+`chunks.jsonl` and embeds only the chunks that are new or changed.
+
+`scripts/embed_chunks.py` is a standalone tool and is not run by the pipeline.
+When run by hand, it writes embedding records to:
 
 ```text
 data/generated/embeddings.jsonl
@@ -118,7 +118,8 @@ keyword, hybrid, metadata-filtered, and reranked retrieval.
 
 The manifest records collection identity, index version, dimension, input hash,
 source input path, vector count, upsert count, skipped count, deleted count, and
-update time.
+update time. It also records the embedding provider, model, and model version,
+which the search script uses to embed the query.
 
 The validated local collection is:
 
@@ -180,7 +181,7 @@ python scripts/run_local_pipeline.py \
   --pretty
 ```
 
-Run the embedding stage directly:
+Run the standalone embedding tool (not part of the pipeline):
 
 ```bash
 python scripts/embed_chunks.py \

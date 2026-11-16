@@ -22,7 +22,6 @@ def test_operations_runbook_documents_pipeline_stage_order() -> None:
         "generate",
         "validate",
         "chunk",
-        "embed",
         "index",
         "status",
     ]

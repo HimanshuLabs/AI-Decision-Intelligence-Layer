@@ -174,6 +174,7 @@ backend name
 collection name
 index version
 dimension
+embedding provider, model, and model version
 input SHA-256
 source input path
 vector count
@@ -344,7 +345,6 @@ This script checks:
 - `data/generated/documents.jsonl`
 - `data/generated/documents_validated.jsonl`
 - `data/generated/chunks.jsonl`
-- `data/generated/embeddings.jsonl`
 - `data/generated/vector_index/`
 - `data/generated/state/watermarks.json`
 - optional `data/generated/alerts/alert_events.jsonl`
@@ -406,7 +406,6 @@ extract
 generate
 validate
 chunk
-embed
 index
 evaluate
 alerts
@@ -443,7 +442,6 @@ extract
 generate
 validate
 chunk
-embed
 index
 status
 ```
@@ -454,7 +452,6 @@ The runner delegates to the existing stage scripts:
 - `scripts/generate_documents.py`
 - `scripts/validate_documents.py`
 - `scripts/chunk_documents.py`
-- `scripts/embed_chunks.py`
 - `scripts/incremental_index.py`
 - `scripts/check_pipeline_status.py`
 

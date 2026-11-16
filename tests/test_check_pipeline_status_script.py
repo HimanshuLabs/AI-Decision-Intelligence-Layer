@@ -37,7 +37,6 @@ def build_complete_runtime_artifacts(repo_root: Path) -> None:
     write_jsonl(generated / "documents.jsonl", rows)
     write_jsonl(generated / "documents_validated.jsonl", rows)
     write_jsonl(generated / "chunks.jsonl", rows)
-    write_jsonl(generated / "embeddings.jsonl", rows)
 
     index_dir = generated / "vector_index"
     index_dir.mkdir(parents=True, exist_ok=True)
@@ -106,14 +105,13 @@ def test_pipeline_status_script_reports_ok_for_complete_runtime_artifacts(
     payload = json.loads(result.stdout)
 
     assert payload["status"] == "ok"
-    assert payload["required_artifact_count"] == 7
+    assert payload["required_artifact_count"] == 6
     assert payload["failed_required_artifact_count"] == 0
     assert payload["optional_warning_count"] == 1
 
     artifact_by_name = {artifact["name"]: artifact for artifact in payload["artifacts"]}
     assert artifact_by_name["source_extracts"]["line_count"] == 2
     assert artifact_by_name["documents"]["line_count"] == 2
-    assert artifact_by_name["embeddings"]["line_count"] == 2
     assert artifact_by_name["vector_index"]["details"]["vector_count"] == 2
     assert artifact_by_name["vector_index"]["details"]["dimension"] == 64
     assert artifact_by_name["watermarks"]["details"]["indexed_document_count"] == 2
@@ -142,7 +140,7 @@ def test_pipeline_status_script_can_allow_degraded_exit_code(
     tmp_path: Path,
 ) -> None:
     build_complete_runtime_artifacts(tmp_path)
-    (tmp_path / "data" / "generated" / "embeddings.jsonl").unlink()
+    (tmp_path / "data" / "generated" / "documents_validated.jsonl").unlink()
 
     result = run_status_script(tmp_path, "--allow-degraded")
 
