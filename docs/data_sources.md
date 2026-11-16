@@ -163,12 +163,21 @@ Expected local assumptions:
 | Source area | Expected value |
 |---|---|
 | Repository hint | `$HOME/Desktop/Project-4-ML-Pipeline-Anomaly-Detection` |
+| PostgreSQL host | `127.0.0.1` |
 | PostgreSQL port | `5435` |
 | PostgreSQL database | `project4_ml` |
-| Local API port | `8004` |
-| Docker Compose API port | `8014` |
+| PostgreSQL role | `project5_reader` (read-only) |
+| Docker Compose API port | `8014` on the host (`8004` is the container-internal port and is not reachable from the host) |
 | Kubernetes forwarded API port | `8015` |
 | Grafana port | `3004` |
+
+Project 5 connects to Project 4 only as `project5_reader`. The role name comes
+from `PROJECT5_P4_PG_USER`, which may be unset, empty, or exactly
+`project5_reader`; any other value is rejected. Project 5 has no password
+variable for Project 4. libpq reads the password from a pgpass file outside
+this repository, named by `PGPASSFILE` (mode `0600`). The host field in that
+file must be `127.0.0.1`, not `localhost`, so that it matches the address
+Project 5 uses.
 
 Expected source categories:
 
@@ -185,7 +194,7 @@ Project 4 validation requirements:
 
 - Check PostgreSQL port `5435` before ML metadata ingestion.
 - Check database `project4_ml` before reading tables or views.
-- Check API health on `8004`, `8014`, or `8015` before API probing.
+- Check API health on `127.0.0.1:8014` (or `8015` during a Project 4 kind run) before API probing.
 - Check `/model/active` before using active-model context.
 - Check `/metrics` before metrics ingestion.
 - Check local Project 4 repository path before documentation ingestion.

@@ -41,7 +41,6 @@ DEFAULT_TCP_SOURCES: tuple[tuple[str, str, int], ...] = (
     ("project4.postgres.project4_ml", "127.0.0.1", 5435),
     ("project5.postgres.reserved", "127.0.0.1", 5436),
     ("project1.kafka.broker", "127.0.0.1", 9092),
-    ("project4.api.local", "127.0.0.1", 8004),
     ("project4.api.compose", "127.0.0.1", 8014),
 )
 

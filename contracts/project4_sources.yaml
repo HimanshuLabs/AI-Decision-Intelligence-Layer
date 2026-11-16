@@ -14,10 +14,9 @@ description: >
 
 local_assumptions:
   repository_hint: "$HOME/Desktop/Project-4-ML-Pipeline-Anomaly-Detection"
-  postgres_host: localhost
+  postgres_host: 127.0.0.1
   postgres_port: 5435
   postgres_database: project4_ml
-  local_api_port: 8004
   docker_compose_api_port: 8014
   kubernetes_forwarded_api_port: 8015
   grafana_port: 3004
@@ -30,7 +29,7 @@ sources:
     status: optional
     availability: unverified
     domain_tag: ml_model_registry
-    expected_host: localhost
+    expected_host: 127.0.0.1
     expected_port: 5435
     expected_database: project4_ml
     description: "Expected Project 4 model version, active model, training run, and registry metadata."
@@ -56,7 +55,7 @@ sources:
     status: optional
     availability: unverified
     domain_tag: anomaly_predictions
-    expected_host: localhost
+    expected_host: 127.0.0.1
     expected_port: 5435
     expected_database: project4_ml
     description: "Expected Project 4 online or batch prediction outputs, including anomaly labels and scores when available."
@@ -82,7 +81,7 @@ sources:
     status: optional
     availability: unverified
     domain_tag: ml_observability
-    expected_host: localhost
+    expected_host: 127.0.0.1
     expected_port: 5435
     expected_database: project4_ml
     description: "Expected drift checks, validation outcomes, rollback records, and model health evidence."
@@ -109,9 +108,8 @@ sources:
     availability: unverified
     domain_tag: online_inference
     expected_url_hints:
-      - "http://localhost:8004"
-      - "http://localhost:8014"
-      - "http://localhost:8015"
+      - "http://127.0.0.1:8014"
+      - "http://127.0.0.1:8015"
     expected_endpoints:
       - "/health"
       - "/model/active"

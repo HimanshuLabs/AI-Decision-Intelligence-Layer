@@ -135,3 +135,14 @@ def test_main_writes_json_report_without_ports(tmp_path: Path) -> None:
     assert payload["summary"]["available_count"] == 5
     assert payload["summary"]["can_ingest"] is True
     assert len(payload["results"]) == 5
+
+
+def test_default_tcp_sources_probe_only_host_reachable_project4_api_port() -> None:
+    module = load_probe_sources_module()
+
+    ports = {port for _source_id, _host, port in module.DEFAULT_TCP_SOURCES}
+    hosts = {host for _source_id, host, _port in module.DEFAULT_TCP_SOURCES}
+
+    assert 8004 not in ports
+    assert ("project4.api.compose", "127.0.0.1", 8014) in module.DEFAULT_TCP_SOURCES
+    assert hosts == {"127.0.0.1"}

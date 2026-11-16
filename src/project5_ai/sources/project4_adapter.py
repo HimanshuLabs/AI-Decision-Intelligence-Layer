@@ -13,7 +13,9 @@ availability yet.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
+from typing import Final
 
 from project5_ai.sources.base import ExtractionResult
 from project5_ai.sources.postgres_adapter import (
@@ -21,14 +23,43 @@ from project5_ai.sources.postgres_adapter import (
     PostgresSourceAdapter,
 )
 
+PROJECT4_READER_ROLE: Final[str] = "project5_reader"
+PROJECT4_USER_ENV_VAR: Final[str] = "PROJECT5_P4_PG_USER"
+
+
+def resolve_project4_reader_role() -> str:
+    """Return the only PostgreSQL role Project 5 may use for Project 4.
+
+    The environment variable may be unset, empty, or exactly the reader role.
+    Any other value is rejected. The supplied value is never echoed.
+    """
+    supplied = os.environ.get(PROJECT4_USER_ENV_VAR)
+
+    if supplied is None or not supplied.strip():
+        return PROJECT4_READER_ROLE
+
+    if supplied == PROJECT4_READER_ROLE:
+        return PROJECT4_READER_ROLE
+
+    raise ValueError(
+        f"{PROJECT4_USER_ENV_VAR} must be unset, empty, or exactly "
+        f"{PROJECT4_READER_ROLE!r}. Project 5 reads Project 4 only through "
+        "that read-only role."
+    )
+
 
 def default_project4_postgres_config() -> PostgresConnectionConfig:
-    """Return the local Project 4 PostgreSQL connection target."""
+    """Return the local Project 4 PostgreSQL connection target.
+
+    The identity is Project 4's least-privilege read-only role. Its password is
+    never handled by Project 5 code; libpq reads it from the pgpass file named
+    by PGPASSFILE, kept outside this repository.
+    """
     return PostgresConnectionConfig(
         host="127.0.0.1",
         port=5435,
         database="project4_ml",
-        username="manshu",
+        username=resolve_project4_reader_role(),
         timeout_seconds=0.25,
     )
 

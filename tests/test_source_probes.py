@@ -64,7 +64,7 @@ def test_available_result_is_usable_for_ingestion() -> None:
             error_result(
                 source_id="project4.api.metrics",
                 message="Probe raised an exception.",
-                checked_value="http://localhost:8004/metrics",
+                checked_value="http://127.0.0.1:8014/metrics",
                 details={"error_type": "TimeoutError"},
             ),
             ProbeStatus.ERROR,
