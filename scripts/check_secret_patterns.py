@@ -63,7 +63,6 @@ EXCLUDED_PATHS: Final[frozenset[str]] = frozenset({"tests/test_secret_guard.py"}
 # Hits that are already recorded as open findings. Each entry is removed by the
 # change that fixes the finding. A full scan fails if an entry stops matching.
 KNOWN_FINDINGS: Final[dict[tuple[str, str], str]] = {
-    ("docker-compose.observability.yml", "GF_SECURITY_ADMIN_PASSWORD"): "P5-07",
     (
         "scripts/start_airflow_local.sh",
         "AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS",

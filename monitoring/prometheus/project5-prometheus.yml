@@ -1,6 +1,6 @@
-# Project 5 API must run with:
-# python -m uvicorn project5_ai.api.app:app --host 0.0.0.0 --port 8005
-# Docker Prometheus reaches the host API through host.docker.internal.
+# Prometheus scrapes the containerised Project 5 API (docker-compose.api.yml)
+# by service name over that stack's compose network. The API is published on the
+# host as 127.0.0.1:8005 only. An API started on the host is not scraped.
 
 global:
   scrape_interval: 5s
@@ -11,7 +11,7 @@ scrape_configs:
     metrics_path: /metrics
     static_configs:
       - targets:
-          - host.docker.internal:8005
+          - api:8005
         labels:
           service: project5-api
           environment: local

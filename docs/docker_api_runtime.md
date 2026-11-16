@@ -172,7 +172,8 @@ Expected behavior:
 
 ## Shutdown
 
-Stop and remove the API container and network:
+Stop and remove the API container and network. If the observability stack is
+running, stop it first; it is attached to this network.
 
     docker compose -f docker-compose.api.yml down
 

@@ -163,7 +163,6 @@ def test_binary_files_are_skipped(tmp_path: Path) -> None:
 
 def test_known_findings_are_exactly_the_recorded_open_findings() -> None:
     assert GUARD.KNOWN_FINDINGS == {
-        ("docker-compose.observability.yml", "GF_SECURITY_ADMIN_PASSWORD"): "P5-07",
         (
             "scripts/start_airflow_local.sh",
             "AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS",
@@ -180,6 +179,12 @@ def test_known_finding_still_matches_its_file(path: str, key: str) -> None:
     keys = {hit.key for hit in GUARD.scan_file(Path(path), path)}
 
     assert key in keys
+
+
+def test_observability_compose_has_no_secret_looking_values() -> None:
+    path = "docker-compose.observability.yml"
+
+    assert GUARD.scan_file(Path(path), path) == []
 
 
 def test_full_scan_fails_on_a_stale_known_finding(

@@ -822,6 +822,46 @@ Expected local behavior:
 - Tests use isolated `CollectorRegistry` instances to avoid global metric leakage.
 
 
+### Local Prometheus and Grafana stack
+
+`docker-compose.observability.yml` runs Prometheus on `127.0.0.1:9095` and
+Grafana on `127.0.0.1:3005`. Both are published on loopback only, both use
+pinned image tags, and neither restarts on its own.
+
+Prometheus scrapes the containerised API from `docker-compose.api.yml` at
+`api:8005` over the compose network of that stack. The API is never bound
+beyond `127.0.0.1` on the host. Start the API stack first, because the
+observability stack joins its network:
+
+```bash
+docker compose -f docker-compose.api.yml up -d api
+```
+
+An API started on the host with `uvicorn --host 127.0.0.1` is not scraped, and
+the `project5-api` target shows as down. Read its metrics directly with
+`curl -s http://127.0.0.1:8005/metrics`. Do not widen the API bind address to
+make it reachable from Prometheus.
+
+The Grafana admin login is `admin`. Its secret has no default and is not stored
+in this repository. Never put it in a `.env` file here. Create it once in a file
+outside the repository that only you can read:
+
+```bash
+install -d -m 700 "$HOME/.config/project5"
+( umask 077; printf "%s=%s\n" PROJECT5_GRAFANA_ADMIN_PASSWORD "$(openssl rand -hex 24)" > "$HOME/.config/project5/grafana.env" )
+```
+
+Pass that file on every compose command for this stack. Without it, compose
+stops with an error that names the missing variable:
+
+```bash
+docker compose --env-file "$HOME/.config/project5/grafana.env" -f docker-compose.observability.yml up -d
+docker compose --env-file "$HOME/.config/project5/grafana.env" -f docker-compose.observability.yml down
+```
+
+Stop the observability stack before the API stack. The API network cannot be
+removed while Prometheus is still attached to it.
+
 ## Grounded answer validation
 
 Implemented locally:
