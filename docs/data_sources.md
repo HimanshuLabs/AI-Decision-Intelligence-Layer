@@ -194,9 +194,9 @@ Expected source categories:
 
 | Source ID | Type | Status now | Purpose |
 |---|---|---|---|
-| `project4.postgres.model_metadata` | PostgreSQL table/view | planned, unverified | Model registry and active-model context |
-| `project4.postgres.prediction_outputs` | PostgreSQL table/view | planned, unverified | Anomaly labels and scores |
-| `project4.postgres.drift_validation_rollback` | PostgreSQL table/view | planned, unverified | Drift, validation, and rollback evidence |
+| `project4.postgres.model_metadata` | PostgreSQL view in schema `integration` | planned, unverified | Model registry and active-model context |
+| `project4.postgres.prediction_outputs` | PostgreSQL view in schema `integration` | planned, unverified | Anomaly labels and scores |
+| `project4.postgres.drift_validation_rollback` | PostgreSQL view in schema `integration` | planned, unverified | Drift, validation, and rollback evidence |
 | `project4.api.inference_service` | FastAPI source | planned, unverified | Runtime inference and model-operation context |
 | `project4.api.metrics` | Metrics endpoint | planned, unverified | API/model observability signals |
 | `project4.files.docs_reports` | Markdown/JSON artifacts | planned, unverified | Validation docs and operational runbooks |
@@ -204,7 +204,7 @@ Expected source categories:
 Project 4 validation requirements:
 
 - Check PostgreSQL port `5435` before ML metadata ingestion.
-- Check database `project4_ml` before reading tables or views.
+- Check database `project4_ml` before reading the `integration` views.
 - Check API health on `127.0.0.1:8014` (or `8015` during a Project 4 kind run) before API probing.
 - Check `/model/active` before using active-model context.
 - Check `/metrics` before metrics ingestion.

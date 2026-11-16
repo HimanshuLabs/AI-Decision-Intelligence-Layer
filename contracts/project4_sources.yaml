@@ -21,20 +21,57 @@ local_assumptions:
   kubernetes_forwarded_api_port: 8015
   grafana_port: 3004
 
+view_contract:
+  schema: integration
+  schema_version: project4.integration.v1
+  signature_rule: "md5 of column_name:data_type pairs joined by a comma, in ordinal order"
+
 sources:
   - source_id: project4.postgres.model_metadata
     source_system: postgresql
     source_entity: model_metadata
-    source_type: table_or_view
+    source_type: view
+    expected_schema: integration
+    expected_view: model_metadata
+    schema_version: project4.integration.v1
     status: optional
     availability: unverified
     domain_tag: ml_model_registry
     expected_host: 127.0.0.1
     expected_port: 5435
     expected_database: project4_ml
-    description: "Expected Project 4 model version, active model, training run, and registry metadata."
+    description: "Project 4 model versions, status, active model pointer, training run, and registry notes."
     ingestion_mode: planned_snapshot_or_incremental
     rag_role: "Model lineage and production model context for decision intelligence."
+    column_count: 26
+    column_signature_md5: 6ac0c9195b96abda9db79a6822b10dbd
+    columns:
+      - {name: source_project, type: text}
+      - {name: source_system, type: text}
+      - {name: source_entity, type: text}
+      - {name: source_record_id, type: text}
+      - {name: event_timestamp, type: timestamp with time zone}
+      - {name: schema_version, type: text}
+      - {name: domain_tag, type: text}
+      - {name: recorded_at, type: timestamp with time zone}
+      - {name: model_id, type: uuid}
+      - {name: model_name, type: text}
+      - {name: model_version, type: text}
+      - {name: algorithm, type: text}
+      - {name: status, type: text}
+      - {name: approved_for_prod, type: boolean}
+      - {name: is_active, type: boolean}
+      - {name: active_pointer_version, type: bigint}
+      - {name: feature_schema_version, type: text}
+      - {name: dataset_snapshot_id, type: text}
+      - {name: training_dataset_id, type: uuid}
+      - {name: training_started_at, type: timestamp with time zone}
+      - {name: training_finished_at, type: timestamp with time zone}
+      - {name: baseline_anomaly_rate, type: numeric}
+      - {name: threshold_used, type: numeric}
+      - {name: promoted_at, type: timestamp with time zone}
+      - {name: archived_at, type: timestamp with time zone}
+      - {name: notes, type: text}
     required_metadata:
       - source_project
       - source_system
@@ -51,16 +88,45 @@ sources:
   - source_id: project4.postgres.prediction_outputs
     source_system: postgresql
     source_entity: prediction_outputs
-    source_type: table_or_view
+    source_type: view
+    expected_schema: integration
+    expected_view: prediction_outputs
+    schema_version: project4.integration.v1
     status: optional
     availability: unverified
     domain_tag: anomaly_predictions
     expected_host: 127.0.0.1
     expected_port: 5435
     expected_database: project4_ml
-    description: "Expected Project 4 online or batch prediction outputs, including anomaly labels and scores when available."
+    description: "Project 4 online and batch prediction outputs with anomaly labels and scores."
     ingestion_mode: planned_snapshot_or_incremental
     rag_role: "Anomaly decision evidence for retrieval, explanation, and operational summaries."
+    column_count: 23
+    column_signature_md5: 36f6f02f015e3c84cdfbbc68bfc67364
+    columns:
+      - {name: source_project, type: text}
+      - {name: source_system, type: text}
+      - {name: source_entity, type: text}
+      - {name: source_record_id, type: text}
+      - {name: event_timestamp, type: timestamp with time zone}
+      - {name: schema_version, type: text}
+      - {name: domain_tag, type: text}
+      - {name: recorded_at, type: timestamp with time zone}
+      - {name: prediction_source, type: text}
+      - {name: batch_run_id, type: uuid}
+      - {name: model_name, type: text}
+      - {name: model_version, type: text}
+      - {name: feature_schema_version, type: text}
+      - {name: dataset_snapshot_id, type: text}
+      - {name: entity_type, type: text}
+      - {name: entity_id, type: text}
+      - {name: anomaly_score, type: numeric}
+      - {name: is_anomaly, type: boolean}
+      - {name: threshold_used, type: numeric}
+      - {name: drift_status, type: text}
+      - {name: prediction_status, type: text}
+      - {name: latency_ms, type: numeric}
+      - {name: feature_payload_hash, type: text}
     required_metadata:
       - source_project
       - source_system
@@ -77,16 +143,44 @@ sources:
   - source_id: project4.postgres.drift_validation_rollback
     source_system: postgresql
     source_entity: drift_validation_rollback
-    source_type: table_or_view
+    source_type: view
+    expected_schema: integration
+    expected_view: drift_validation_rollback
+    schema_version: project4.integration.v1
     status: optional
     availability: unverified
     domain_tag: ml_observability
     expected_host: 127.0.0.1
     expected_port: 5435
     expected_database: project4_ml
-    description: "Expected drift checks, validation outcomes, rollback records, and model health evidence."
+    description: "Project 4 drift checks, validation outcomes, and rollback records."
     ingestion_mode: planned_snapshot_or_incremental
     rag_role: "ML reliability and failure-mode context for production decision support."
+    column_count: 22
+    column_signature_md5: 093e2da8861ba8a59567bcf5d0692daa
+    columns:
+      - {name: source_project, type: text}
+      - {name: source_system, type: text}
+      - {name: source_entity, type: text}
+      - {name: source_record_id, type: text}
+      - {name: event_timestamp, type: timestamp with time zone}
+      - {name: schema_version, type: text}
+      - {name: domain_tag, type: text}
+      - {name: recorded_at, type: timestamp with time zone}
+      - {name: event_type, type: text}
+      - {name: model_name, type: text}
+      - {name: model_version, type: text}
+      - {name: status, type: text}
+      - {name: severity, type: text}
+      - {name: subject, type: text}
+      - {name: message, type: text}
+      - {name: metric_name, type: text}
+      - {name: metric_value, type: numeric}
+      - {name: threshold_value, type: numeric}
+      - {name: from_model_version, type: text}
+      - {name: to_model_version, type: text}
+      - {name: triggered_by, type: text}
+      - {name: entity_type, type: text}
     required_metadata:
       - source_project
       - source_system
@@ -113,9 +207,11 @@ sources:
     expected_endpoints:
       - "/health"
       - "/model/active"
+      - "/metrics"
+    # Write endpoints are not sources. Project 5 never calls them.
+    write_endpoints_never_called:
       - "/predict"
       - "/predict/batch"
-      - "/metrics"
       - "/admin/rollback"
     description: "Expected Project 4 inference and model-operation API boundary."
     ingestion_mode: planned_runtime_probe
@@ -189,8 +285,8 @@ validation:
 
   suggested_local_checks:
     - "Check PostgreSQL port 5435 before ML metadata ingestion."
-    - "Check database project4_ml before table or view ingestion."
-    - "Check API health on local, Docker Compose, or Kubernetes-forwarded port before API probing."
+    - "Check database project4_ml and the integration views before ingestion."
+    - "Check API health on the Docker Compose or Kubernetes-forwarded port before API probing."
     - "Check /model/active before using active-model context."
     - "Check /metrics before metrics ingestion."
     - "Check local Project 4 repository path before documentation ingestion."
@@ -198,6 +294,7 @@ validation:
 checkpoint_notes:
   implemented_now:
     - "Source contract file only."
+    - "Integration view column contract: names, types, order, and signature."
   not_implemented_now:
     - "No Project 4 connector."
     - "No PostgreSQL reader."
