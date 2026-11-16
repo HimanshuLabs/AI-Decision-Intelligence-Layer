@@ -37,6 +37,15 @@ def test_ci_cd_doc_documents_validation_commands() -> None:
     assert "dagbag.dags.get" in doc
 
 
+def test_ci_cd_doc_documents_container_test_recipe() -> None:
+    doc = read_doc()
+
+    assert "docker run --rm -v \"$PWD\":/src:ro python:3.14-slim" in doc
+    assert "--exclude=./.venv --exclude=./.git --exclude=./data/generated" in doc
+    assert "python -m pytest -q -p no:cacheprovider" in doc
+    assert "Do not run Python or pip on the host" in doc
+
+
 def test_ci_cd_doc_documents_local_first_boundaries() -> None:
     doc = read_doc()
 

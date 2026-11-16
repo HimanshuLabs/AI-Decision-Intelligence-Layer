@@ -4,6 +4,19 @@ This runbook documents local operational commands for the AI Decision Intelligen
 
 Project 5 is local-first. Runtime artifacts under `data/generated/` are generated outputs and must not be committed unless a deliberate sample artifact is created later.
 
+## Running tests
+
+Run the test suite and Ruff through the container recipe documented in
+[`docs/ci_cd_validation.md`](ci_cd_validation.md#running-tests-locally):
+
+```bash
+docker run --rm -v "$PWD":/src:ro python:3.14-slim sh -c 'mkdir /w && tar -C /src --exclude=./.venv --exclude=./.git --exclude=./data/generated -cf - . | tar -C /w -xf - && cd /w && pip install -q pip==25.3 && pip install -q -e ".[dev]" && python -m pytest -q -p no:cacheprovider && python -m ruff check .'
+```
+
+The `python -m pytest ...` and `python -m ruff check .` lines in the
+validation sections below describe what to run; run them inside that
+container rather than with host Python.
+
 ## Incremental vector indexing
 
 ### Purpose
