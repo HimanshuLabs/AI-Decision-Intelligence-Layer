@@ -16,6 +16,8 @@ dependencies = [
   "numpy>=2.3.5,<3.0.0",
   "uvicorn[standard]>=0.35.0,<1.0.0",
   "prometheus-client>=0.25.0,<1.0.0",
+  "pydantic>=2.11.0,<3.0.0",
+  "PyYAML>=6.0.2,<7.0.0",
 ]
 
 [project.optional-dependencies]
@@ -23,6 +25,9 @@ dev = [
   "httpx>=0.28.0,<1.0.0",
   "pytest>=8.0.0",
   "ruff>=0.6.0"
+]
+project4 = [
+  "psycopg[binary]>=3.3.9,<4.0.0"
 ]
 
 [tool.setuptools.packages.find]
