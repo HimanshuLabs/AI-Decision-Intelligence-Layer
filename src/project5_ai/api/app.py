@@ -42,6 +42,10 @@ from project5_ai.api.search_service import (
     DocumentSearchServiceError,
     search_documents_with_local_index,
 )
+from project5_ai.indexing.index_snapshot import (
+    resolve_index_snapshot,
+    snapshot_requires_verification,
+)
 from project5_ai.logging_config import get_logger, request_context
 
 API_VERSION = "0.1.0"
@@ -99,6 +103,21 @@ def build_index_status(
 ) -> IndexStatusResponse:
     """Build local vector index status from index artifacts."""
     documents_path = index_path / "documents.jsonl"
+
+    if snapshot_requires_verification(index_path):
+        try:
+            resolved = resolve_index_snapshot(index_path)
+        except (OSError, ValueError):
+            return IndexStatusResponse(
+                status="error",
+                index_name=index_name,
+                backend=backend,
+                index_path=str(index_path),
+                document_count=0,
+            )
+        if resolved is not None:
+            documents_path = resolved.documents_path
+
     document_count = _count_jsonl_records(documents_path)
     first_record = _read_first_jsonl_record(documents_path) or {}
 
@@ -135,6 +154,19 @@ def _read_json_object(path: Path) -> dict[str, Any]:
     return payload if isinstance(payload, dict) else {}
 
 
+def _read_effective_manifest(index_path: Path) -> dict[str, Any]:
+    """Return the manifest of the complete index on disk, or an empty object."""
+    if not snapshot_requires_verification(index_path):
+        return _read_json_object(index_path / "manifest.json")
+
+    try:
+        resolved = resolve_index_snapshot(index_path)
+    except (OSError, ValueError):
+        return {}
+
+    return resolved.manifest if resolved is not None else {}
+
+
 def _optional_string(value: Any) -> str | None:
     """Return a stripped non-empty string, otherwise None."""
     if not isinstance(value, str):
@@ -164,7 +196,7 @@ def build_index_summary(
         index_name=index_name,
         backend=backend,
     )
-    manifest = _read_json_object(index_path / "manifest.json")
+    manifest = _read_effective_manifest(index_path)
     watermark_state = _read_json_object(
         index_path.parent / "state" / "watermarks.json"
     )
@@ -198,7 +230,13 @@ def build_index_summary(
                 high_watermarks[normalized_source_key] = normalized_watermark
 
     return IndexSummaryResponse(
-        status="ok" if max(document_count, vector_count) > 0 else "empty",
+        status=(
+            "error"
+            if index_status.status == "error"
+            else "ok"
+            if max(document_count, vector_count) > 0
+            else "empty"
+        ),
         index_name=index_name,
         backend=backend,
         collection_name=_optional_string(manifest.get("collection_name")) or index_name,

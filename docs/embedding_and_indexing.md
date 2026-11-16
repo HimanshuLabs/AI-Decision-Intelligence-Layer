@@ -165,6 +165,10 @@ removes entries that are absent from its input, but only for sources that the
 input contains, and never more than `--max-delete-fraction` of them. A run with
 a different `--dimension` than the existing index is refused before any write.
 
+Index files are staged and then renamed into place, and the manifest records the
+SHA-256 of `vectors.npy` and `documents.jsonl`. Readers verify those hashes and
+refuse an index that does not match. Only one writer can run at a time.
+
 ## Local execution
 
 Run the complete deterministic sample pipeline:

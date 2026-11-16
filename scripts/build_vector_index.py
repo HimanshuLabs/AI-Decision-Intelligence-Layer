@@ -26,6 +26,11 @@ SRC_ROOT = PROJECT_ROOT / "src"
 if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
+from project5_ai.indexing.index_snapshot import (  # noqa: E402
+    index_writer_lock,
+    recover_index_snapshot,
+    write_index_snapshot,
+)
 from project5_ai.vector_store import LocalNumpyVectorStore, VectorDocument  # noqa: E402
 
 
@@ -185,48 +190,45 @@ def write_index_files(
     documents: list[VectorDocument],
 ) -> None:
     """Write vectors, document snapshot, and manifest files."""
-    index_dir.mkdir(parents=True, exist_ok=True)
-
     vectors = np.asarray([document.vector for document in documents], dtype=np.float64)
-    np.save(index_dir / "vectors.npy", vectors)
-
-    documents_path = index_dir / "documents.jsonl"
-    with documents_path.open("w", encoding="utf-8") as file:
-        for document in documents:
-            payload = {
+    document_lines = [
+        json.dumps(
+            {
                 "document_id": document.document_id,
                 "text": document.text,
                 "metadata": dict(document.metadata),
-            }
-            file.write(f"{json.dumps(payload, sort_keys=True)}\n")
+            },
+            sort_keys=True,
+        )
+        + "\n"
+        for document in documents
+    ]
 
     store = LocalNumpyVectorStore(collection_name=collection_name)
     store.upsert(documents)
     snapshot = store.snapshot_status()
     manifest_fields = infer_manifest_fields(records)
 
-    manifest = {
-        "backend_name": store.backend_name,
-        "collection_name": collection_name,
-        "created_at": current_utc_isoformat(),
-        "dimension": snapshot.dimension,
-        "embedding_model": manifest_fields["embedding_model"],
-        "embedding_model_version": manifest_fields["embedding_model_version"],
-        "embedding_provider": manifest_fields["embedding_provider"],
-        "files": {
-            "documents": "documents.jsonl",
-            "vectors": "vectors.npy",
-        },
-        "input_sha256": input_sha256,
-        "source_input": str(input_path),
-        "vector_count": snapshot.vector_count,
-        "vector_dtype": str(vectors.dtype),
-    }
-
-    (index_dir / "manifest.json").write_text(
-        json.dumps(manifest, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
+    with index_writer_lock(index_dir):
+        recover_index_snapshot(index_dir)
+        write_index_snapshot(
+            index_dir,
+            vectors=vectors,
+            document_lines=document_lines,
+            manifest={
+                "backend_name": store.backend_name,
+                "collection_name": collection_name,
+                "created_at": current_utc_isoformat(),
+                "dimension": snapshot.dimension,
+                "embedding_model": manifest_fields["embedding_model"],
+                "embedding_model_version": manifest_fields["embedding_model_version"],
+                "embedding_provider": manifest_fields["embedding_provider"],
+                "input_sha256": input_sha256,
+                "source_input": str(input_path),
+                "vector_count": snapshot.vector_count,
+                "vector_dtype": str(vectors.dtype),
+            },
+        )
 
 
 def run() -> int:

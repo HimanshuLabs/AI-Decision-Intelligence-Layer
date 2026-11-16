@@ -19,14 +19,17 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SRC_ROOT = PROJECT_ROOT / "src"
 if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
 from project5_ai.embeddings import deterministic_text_embedding  # noqa: E402
+from project5_ai.indexing.index_snapshot import (  # noqa: E402
+    MANIFEST_FILENAME,
+    LoadedIndexSnapshot,
+    load_index_snapshot,
+)
 from project5_ai.retrieval.filters import RetrievalMetadataFilters  # noqa: E402
 from project5_ai.retrieval.hybrid import (  # noqa: E402
     HybridFusionConfig,
@@ -127,41 +130,6 @@ def parse_args() -> argparse.Namespace:
         help="Restrict search by security classification placeholder.",
     )
     return parser.parse_args()
-
-
-def require_index_file(index_dir: Path, relative_path: str) -> Path:
-    """Return a required index file path or raise a clear error."""
-    path = index_dir / relative_path
-    if not path.exists():
-        raise FileNotFoundError(f"missing vector index file: {path}")
-    return path
-
-
-def load_json_file(path: Path) -> dict[str, Any]:
-    """Load a JSON object from a file."""
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(payload, dict):
-        raise ValueError(f"JSON file must contain an object: {path}")
-    return payload
-
-
-def load_documents(path: Path) -> list[dict[str, Any]]:
-    """Load vector document snapshot records from JSONL."""
-    documents: list[dict[str, Any]] = []
-
-    with path.open("r", encoding="utf-8") as file:
-        for line_number, line in enumerate(file, start=1):
-            stripped = line.strip()
-            if not stripped:
-                continue
-
-            payload = json.loads(stripped)
-            if not isinstance(payload, dict):
-                raise ValueError(f"document line {line_number} must contain an object.")
-
-            documents.append(payload)
-
-    return documents
 
 
 def parse_filter_mapping(filters: list[str]) -> dict[str, str]:
@@ -274,21 +242,11 @@ def metadata_matches_filter(
 
 def build_keyword_index_from_snapshot(
     *,
-    index_dir: Path,
-    manifest: dict[str, Any],
+    snapshot: LoadedIndexSnapshot,
     vector_filter: VectorStoreFilter,
 ) -> LocalKeywordIndex:
-    """Load saved vector documents into a local keyword index."""
-    files = manifest.get("files")
-    if not isinstance(files, dict):
-        raise ValueError("manifest missing files object.")
-
-    documents_file = files.get("documents")
-    if not isinstance(documents_file, str) or not documents_file.strip():
-        raise ValueError("manifest missing files.documents.")
-
-    documents_path = require_index_file(index_dir, documents_file)
-    documents = load_documents(documents_path)
+    """Build a local keyword index from one complete index snapshot."""
+    documents = snapshot.documents
 
     keyword_documents: list[KeywordSearchDocument] = []
     for index, document in enumerate(documents):
@@ -324,28 +282,15 @@ def build_keyword_index_from_snapshot(
 
 def build_store_from_snapshot(
     *,
-    index_dir: Path,
-    manifest: dict[str, Any],
+    snapshot: LoadedIndexSnapshot,
 ) -> LocalNumpyVectorStore:
-    """Load saved vector index files into LocalNumpyVectorStore."""
-    files = manifest.get("files")
-    if not isinstance(files, dict):
-        raise ValueError("manifest missing files object.")
+    """Load one complete index snapshot into LocalNumpyVectorStore."""
+    manifest = snapshot.manifest
+    vectors = snapshot.vectors
+    documents = snapshot.documents
 
-    vectors_file = files.get("vectors")
-    documents_file = files.get("documents")
-
-    if not isinstance(vectors_file, str) or not vectors_file.strip():
-        raise ValueError("manifest missing files.vectors.")
-
-    if not isinstance(documents_file, str) or not documents_file.strip():
-        raise ValueError("manifest missing files.documents.")
-
-    vectors_path = require_index_file(index_dir, vectors_file)
-    documents_path = require_index_file(index_dir, documents_file)
-
-    vectors = np.load(vectors_path)
-    documents = load_documents(documents_path)
+    if vectors is None:
+        raise ValueError("vector matrix was not loaded.")
 
     if vectors.ndim != 2:
         raise ValueError("vectors.npy must be a two-dimensional matrix.")
@@ -534,8 +479,10 @@ def run() -> int:
 
     try:
         index_dir = args.index_dir
-        manifest_path = require_index_file(index_dir, "manifest.json")
-        manifest = load_json_file(manifest_path)
+        snapshot = load_index_snapshot(index_dir, require_vectors=args.mode != "keyword")
+        if snapshot is None:
+            raise FileNotFoundError(f"missing vector index file: {index_dir / MANIFEST_FILENAME}")
+        manifest = snapshot.manifest
         filter_mapping = parse_filter_mapping(args.filter)
         vector_filter = build_search_filter(
             args=args,
@@ -543,7 +490,7 @@ def run() -> int:
         )
 
         if args.mode == "hybrid":
-            store = build_store_from_snapshot(index_dir=index_dir, manifest=manifest)
+            store = build_store_from_snapshot(snapshot=snapshot)
 
             dimension = manifest.get("dimension")
             if not isinstance(dimension, int) or dimension <= 0:
@@ -565,8 +512,7 @@ def run() -> int:
             )
 
             keyword_index = build_keyword_index_from_snapshot(
-                index_dir=index_dir,
-                manifest=manifest,
+                snapshot=snapshot,
                 vector_filter=vector_filter,
             )
             keyword_results = keyword_index.search(
@@ -652,8 +598,7 @@ def run() -> int:
                 raise ValueError("manifest missing collection_name.")
 
             keyword_index = build_keyword_index_from_snapshot(
-                index_dir=index_dir,
-                manifest=manifest,
+                snapshot=snapshot,
                 vector_filter=vector_filter,
             )
             keyword_results = keyword_index.search(
@@ -693,7 +638,7 @@ def run() -> int:
 
             return 0
 
-        store = build_store_from_snapshot(index_dir=index_dir, manifest=manifest)
+        store = build_store_from_snapshot(snapshot=snapshot)
 
         dimension = manifest.get("dimension")
         if not isinstance(dimension, int) or dimension <= 0:

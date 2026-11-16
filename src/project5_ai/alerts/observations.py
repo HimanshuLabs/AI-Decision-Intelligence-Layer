@@ -16,6 +16,11 @@ from pathlib import Path
 from typing import Any
 
 from project5_ai.alerts.models import current_utc_timestamp
+from project5_ai.indexing.index_snapshot import (
+    MANIFEST_FILENAME,
+    resolve_index_snapshot,
+    snapshot_requires_verification,
+)
 
 PROJECT5_INDEX_AGE_SECONDS = "project5_index_age_seconds"
 PROJECT5_EMPTY_RETRIEVAL_TOTAL_INCREASE_5M = (
@@ -159,6 +164,14 @@ def build_index_age_observation_snapshot(
         )
 
     payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+    if manifest_path.name == MANIFEST_FILENAME and snapshot_requires_verification(
+        manifest_path.parent
+    ):
+        resolved = resolve_index_snapshot(manifest_path.parent)
+        if resolved is not None:
+            payload = resolved.manifest
+
     updated_at_raw = payload.get("updated_at")
     if not isinstance(updated_at_raw, str) or not updated_at_raw.strip():
         raise ValueError("vector index manifest must include a non-empty updated_at field.")

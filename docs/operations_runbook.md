@@ -183,7 +183,13 @@ deleted count
 updated timestamp
 Failure handling
 
-If the script fails before writing state, rerun the command after fixing the error.
+Index writes are atomic. The command stages complete new copies of vectors.npy, documents.jsonl, and manifest.json beside the live files, and then renames them into place. The manifest records the SHA-256 of both data files. If the command stops at any point, readers still see the complete previous index or the complete new one. Run the command again: it finishes or removes the interrupted write by itself, and it indexes again any record whose state does not match the index.
+
+Readers (search, the API, the status check, and alert evaluation) verify the data files against the manifest and refuse an index that does not match. They never write, so the index directory can be mounted read-only.
+
+Only one writer can run at a time. A second one stops at once with "another index writer is running" and changes nothing. The lock file is a sibling of the index directory, named .vector_index.writer.lock.
+
+If the watermark state exists but the index files are missing, the command rebuilds the index from its input.
 
 If vectors.npy, documents.jsonl, and manifest.json become inconsistent, rebuild only generated index/state artifacts:
 
@@ -248,7 +254,6 @@ Still not implemented:
 PostgreSQL-backed watermark store
 tombstone propagation from upstream delete events
 partial shard compaction
-concurrent writer locking
 cloud vector database integration
 
 The remaining items are future work. Do not claim them as implemented.

@@ -283,6 +283,37 @@ def plan_index_deletions(
     )
 
 
+def reconcile_state_with_index(
+    state: WatermarkState,
+    indexed_chunk_hashes: Mapping[str, Any],
+) -> tuple[WatermarkState, tuple[str, ...]]:
+    """Drop state entries that the index does not back.
+
+    The index is written before the state. After an interrupted run, or when
+    index files were removed, the state can name documents that the index lacks
+    or holds in another version. Those entries are dropped, so the next plan
+    upserts the records again. High watermarks are kept.
+
+    indexed_chunk_hashes maps every document ID in the index to its chunk hash.
+    """
+    stale_document_ids = tuple(
+        sorted(
+            document_id
+            for document_id, tracked in state.documents.items()
+            if document_id not in indexed_chunk_hashes
+            or (
+                isinstance(indexed_chunk_hashes[document_id], str)
+                and indexed_chunk_hashes[document_id] != tracked.chunk_hash
+            )
+        )
+    )
+
+    if not stale_document_ids:
+        return state, ()
+
+    return state.without_documents(stale_document_ids), stale_document_ids
+
+
 def is_late_or_reprocessed(
     record: EmbeddingIndexRecord,
     state: WatermarkState,

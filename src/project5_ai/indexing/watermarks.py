@@ -13,6 +13,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from project5_ai.atomic_files import atomic_write_bytes
+
 WATERMARK_STATE_FILENAME = "watermarks.json"
 WATERMARK_SCHEMA_VERSION = "index_watermark_state_v001"
 
@@ -346,8 +348,9 @@ class FileWatermarkStore:
     def save(self, state: WatermarkState) -> Path:
         """Persist watermark state to disk and return the written path."""
         self.state_dir.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(
-            json.dumps(state.to_dict(), indent=2, sort_keys=True) + "\n",
-            encoding="utf-8",
+        atomic_write_bytes(
+            self.path,
+            (json.dumps(state.to_dict(), indent=2, sort_keys=True) + "\n").encode("utf-8"),
+            label=f"state:{self.filename}",
         )
         return self.path

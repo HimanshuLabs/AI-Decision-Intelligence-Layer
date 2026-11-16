@@ -7,7 +7,7 @@ chunks.jsonl
     -> incremental change plan
     -> selected vector upserts
     -> optional removal of entries missing from the input (--delete-missing)
-    -> local vector index snapshot
+    -> local vector index snapshot, staged and then renamed into place
     -> persisted watermark state
 
 Generated index/state files are runtime artifacts and must not be committed.
@@ -36,11 +36,21 @@ from project5_ai.embeddings.deterministic import (  # noqa: E402
     DeterministicEmbeddingProvider,
 )
 from project5_ai.embeddings.models import EmbeddingRequest  # noqa: E402
+from project5_ai.indexing.index_snapshot import (  # noqa: E402
+    DOCUMENTS_FILENAME,
+    MANIFEST_FILENAME,
+    VECTORS_FILENAME,
+    index_writer_lock,
+    load_index_snapshot,
+    recover_index_snapshot,
+    write_index_snapshot,
+)
 from project5_ai.indexing.indexer import (  # noqa: E402
     apply_incremental_plan,
     build_source_key,
     plan_incremental_index,
     plan_index_deletions,
+    reconcile_state_with_index,
 )
 from project5_ai.indexing.watermarks import (  # noqa: E402
     FileWatermarkStore,
@@ -272,22 +282,22 @@ def load_documents(path: Path) -> list[dict[str, Any]]:
 
 def load_existing_vector_documents(index_dir: Path) -> dict[str, VectorDocument]:
     """Load existing local vector index snapshot if present."""
-    manifest_path = index_dir / "manifest.json"
-    vectors_path = index_dir / "vectors.npy"
-    documents_path = index_dir / "documents.jsonl"
+    snapshot = load_index_snapshot(index_dir)
 
-    if not manifest_path.exists() and not vectors_path.exists() and not documents_path.exists():
+    if snapshot is None:
+        stray_files = [
+            name
+            for name in (VECTORS_FILENAME, DOCUMENTS_FILENAME)
+            if (index_dir / name).exists()
+        ]
+        if stray_files:
+            raise FileNotFoundError(
+                f"missing vector index manifest: {index_dir / MANIFEST_FILENAME}"
+            )
         return {}
 
-    if not manifest_path.exists():
-        raise FileNotFoundError(f"missing vector index manifest: {manifest_path}")
-    if not vectors_path.exists():
-        raise FileNotFoundError(f"missing vector matrix: {vectors_path}")
-    if not documents_path.exists():
-        raise FileNotFoundError(f"missing vector documents: {documents_path}")
-
-    vectors = np.load(vectors_path)
-    documents = load_documents(documents_path)
+    vectors = snapshot.vectors
+    documents = snapshot.documents
 
     if vectors.ndim != 2:
         raise ValueError("vectors.npy must be a two-dimensional matrix.")
@@ -340,48 +350,43 @@ def write_vector_index_snapshot(
     if not documents:
         raise ValueError("cannot write empty vector index snapshot.")
 
-    index_dir.mkdir(parents=True, exist_ok=True)
-
     ordered_documents = [documents[key] for key in sorted(documents)]
     vectors = np.asarray(
         [document.vector for document in ordered_documents],
         dtype=np.float64,
     )
-
-    np.save(index_dir / "vectors.npy", vectors)
-
-    with (index_dir / "documents.jsonl").open("w", encoding="utf-8") as file:
-        for document in ordered_documents:
-            payload = {
+    document_lines = [
+        json.dumps(
+            {
                 "document_id": document.document_id,
                 "text": document.text,
                 "metadata": dict(document.metadata),
-            }
-            file.write(json.dumps(payload, sort_keys=True, separators=(",", ":")))
-            file.write("\n")
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        + "\n"
+        for document in ordered_documents
+    ]
 
-    manifest = {
-        "backend_name": "local_numpy",
-        "collection_name": collection_name,
-        "dimension": int(vectors.shape[1]),
-        "files": {
-            "documents": "documents.jsonl",
-            "vectors": "vectors.npy",
+    write_index_snapshot(
+        index_dir,
+        vectors=vectors,
+        document_lines=document_lines,
+        manifest={
+            "backend_name": "local_numpy",
+            "collection_name": collection_name,
+            "dimension": int(vectors.shape[1]),
+            "index_version": index_version,
+            "input_sha256": chunks_sha256,
+            "source_input": str(chunks_path),
+            "updated_at": current_utc_isoformat(),
+            "upserted_count": upserted_count,
+            "skipped_count": skipped_count,
+            "deleted_count": deleted_count,
+            "vector_count": len(ordered_documents),
+            "vector_dtype": str(vectors.dtype),
         },
-        "index_version": index_version,
-        "input_sha256": chunks_sha256,
-        "source_input": str(chunks_path),
-        "updated_at": current_utc_isoformat(),
-        "upserted_count": upserted_count,
-        "skipped_count": skipped_count,
-        "deleted_count": deleted_count,
-        "vector_count": len(ordered_documents),
-        "vector_dtype": str(vectors.dtype),
-    }
-
-    (index_dir / "manifest.json").write_text(
-        json.dumps(manifest, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
     )
 
 
@@ -441,6 +446,132 @@ def require_matching_dimension(
             )
 
 
+def index_chunks(
+    args: argparse.Namespace,
+    chunk_records: Sequence[Mapping[str, Any]],
+    provider: DeterministicEmbeddingProvider,
+) -> str:
+    """Index the chunks while holding the writer lock. Return the output line."""
+    recovery = recover_index_snapshot(args.index_dir)
+    if recovery == "completed":
+        print(
+            "incremental_index notice: completed an interrupted index write.",
+            file=sys.stderr,
+        )
+    elif recovery == "discarded":
+        print(
+            "incremental_index notice: removed files left by an interrupted index write.",
+            file=sys.stderr,
+        )
+
+    watermark_store = FileWatermarkStore(state_dir=args.state_dir)
+    state = watermark_store.load(
+        default_collection_name=args.collection_name,
+        default_index_version=args.index_version,
+    )
+    existing_documents = load_existing_vector_documents(args.index_dir)
+
+    require_matching_dimension(
+        requested_dimension=args.dimension,
+        existing_documents=existing_documents,
+        state=state,
+        index_dir=args.index_dir,
+        state_dir=args.state_dir,
+    )
+
+    state, stale_document_ids = reconcile_state_with_index(
+        state,
+        {
+            document_id: document.metadata.get("chunk_hash")
+            for document_id, document in existing_documents.items()
+        },
+    )
+    if stale_document_ids:
+        print(
+            f"incremental_index notice: {len(stale_document_ids)} state entries did not "
+            "match the index and will be indexed again.",
+            file=sys.stderr,
+        )
+
+    embedding_records = embed_chunk_records(chunk_records, provider=provider)
+
+    plan = plan_incremental_index(
+        embedding_records,
+        state,
+        index_version=args.index_version,
+    )
+
+    deleted_document_ids: tuple[str, ...] = ()
+    if args.delete_missing:
+        deletion_plan = plan_index_deletions(
+            plan,
+            source_keys_by_document_id(existing_documents, state),
+        )
+        if deletion_plan.delete_fraction > args.max_delete_fraction:
+            raise ValueError(
+                f"refusing to delete {deletion_plan.delete_count} of "
+                f"{len(deletion_plan.in_scope_document_ids)} indexed entries from the "
+                "sources in this input: that is more than --max-delete-fraction "
+                f"{args.max_delete_fraction}. Nothing was changed. If the input is "
+                "complete, rerun with a higher --max-delete-fraction."
+            )
+        deleted_document_ids = deletion_plan.document_ids_to_delete
+
+    documents = dict(existing_documents)
+
+    for record in plan.records_to_upsert():
+        matching_payload = next(
+            payload
+            for payload in embedding_records
+            if payload["input_id"] == record.document_id
+        )
+        documents[record.document_id] = embedding_payload_to_vector_document(
+            matching_payload,
+        )
+
+    for document_id in deleted_document_ids:
+        documents.pop(document_id, None)
+
+    chunks_sha256 = compute_sha256(args.chunks)
+
+    write_vector_index_snapshot(
+        index_dir=args.index_dir,
+        collection_name=args.collection_name,
+        index_version=args.index_version,
+        chunks_path=args.chunks,
+        chunks_sha256=chunks_sha256,
+        documents=documents,
+        upserted_count=plan.upsert_count,
+        skipped_count=plan.skipped_count,
+        deleted_count=len(deleted_document_ids),
+    )
+
+    apply_result = apply_incremental_plan(
+        state,
+        plan,
+        index_version=args.index_version,
+        deleted_document_ids=deleted_document_ids,
+    )
+    state_path = watermark_store.save(
+        apply_result.state.with_embedding_dimension(args.dimension),
+    )
+
+    return (
+        "incremental_index "
+        f"requested={apply_result.requested_count} "
+        f"upserted={apply_result.upserted_count} "
+        f"skipped={apply_result.skipped_count} "
+        f"late_or_reprocessed={apply_result.late_or_reprocessed_count} "
+        f"vector_count={len(documents)} "
+        f"collection={args.collection_name} "
+        f"index_version={args.index_version} "
+        f"index_dir={args.index_dir} "
+        f"state={state_path} "
+        f"deleted={len(deleted_document_ids)} "
+        f"dimension={args.dimension}"
+    )
+
+
 def run() -> int:
     """Run incremental local indexing."""
     args = parse_args()
@@ -457,99 +588,10 @@ def run() -> int:
                 "no chunks found in input file. The index and state were not changed."
             )
 
-        watermark_store = FileWatermarkStore(state_dir=args.state_dir)
-        state = watermark_store.load(
-            default_collection_name=args.collection_name,
-            default_index_version=args.index_version,
-        )
-        existing_documents = load_existing_vector_documents(args.index_dir)
+        with index_writer_lock(args.index_dir):
+            output = index_chunks(args, chunk_records, provider)
 
-        require_matching_dimension(
-            requested_dimension=args.dimension,
-            existing_documents=existing_documents,
-            state=state,
-            index_dir=args.index_dir,
-            state_dir=args.state_dir,
-        )
-
-        embedding_records = embed_chunk_records(chunk_records, provider=provider)
-
-        plan = plan_incremental_index(
-            embedding_records,
-            state,
-            index_version=args.index_version,
-        )
-
-        deleted_document_ids: tuple[str, ...] = ()
-        if args.delete_missing:
-            deletion_plan = plan_index_deletions(
-                plan,
-                source_keys_by_document_id(existing_documents, state),
-            )
-            if deletion_plan.delete_fraction > args.max_delete_fraction:
-                raise ValueError(
-                    f"refusing to delete {deletion_plan.delete_count} of "
-                    f"{len(deletion_plan.in_scope_document_ids)} indexed entries from the "
-                    "sources in this input: that is more than --max-delete-fraction "
-                    f"{args.max_delete_fraction}. Nothing was changed. If the input is "
-                    "complete, rerun with a higher --max-delete-fraction."
-                )
-            deleted_document_ids = deletion_plan.document_ids_to_delete
-
-        documents = dict(existing_documents)
-
-        for record in plan.records_to_upsert():
-            matching_payload = next(
-                payload
-                for payload in embedding_records
-                if payload["input_id"] == record.document_id
-            )
-            documents[record.document_id] = embedding_payload_to_vector_document(
-                matching_payload,
-            )
-
-        for document_id in deleted_document_ids:
-            documents.pop(document_id, None)
-
-        chunks_sha256 = compute_sha256(args.chunks)
-
-        write_vector_index_snapshot(
-            index_dir=args.index_dir,
-            collection_name=args.collection_name,
-            index_version=args.index_version,
-            chunks_path=args.chunks,
-            chunks_sha256=chunks_sha256,
-            documents=documents,
-            upserted_count=plan.upsert_count,
-            skipped_count=plan.skipped_count,
-            deleted_count=len(deleted_document_ids),
-        )
-
-        apply_result = apply_incremental_plan(
-            state,
-            plan,
-            index_version=args.index_version,
-            deleted_document_ids=deleted_document_ids,
-        )
-        state_path = watermark_store.save(
-            apply_result.state.with_embedding_dimension(args.dimension),
-        )
-
-        print(
-            "incremental_index "
-            f"requested={apply_result.requested_count} "
-            f"upserted={apply_result.upserted_count} "
-            f"skipped={apply_result.skipped_count} "
-            f"late_or_reprocessed={apply_result.late_or_reprocessed_count} "
-            f"vector_count={len(documents)} "
-            f"collection={args.collection_name} "
-            f"index_version={args.index_version} "
-            f"index_dir={args.index_dir} "
-            f"state={state_path} "
-            f"deleted={len(deleted_document_ids)} "
-            f"dimension={args.dimension}"
-        )
-
+        print(output)
         return 0
 
     except Exception as exc:

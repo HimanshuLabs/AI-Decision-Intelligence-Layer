@@ -9,9 +9,20 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+SRC_ROOT = PROJECT_ROOT / "src"
+if str(SRC_ROOT) not in sys.path:
+    sys.path.insert(0, str(SRC_ROOT))
+
+from project5_ai.indexing.index_snapshot import (  # noqa: E402
+    resolve_index_snapshot,
+    snapshot_requires_verification,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -248,6 +259,23 @@ def check_vector_index(index_dir: Path, repo_root: Path) -> ArtifactStatus:
     manifest_path = index_dir / "manifest.json"
     documents_path = index_dir / "documents.jsonl"
     vectors_path = index_dir / "vectors.npy"
+
+    if snapshot_requires_verification(index_dir):
+        try:
+            resolved = resolve_index_snapshot(index_dir)
+        except (OSError, ValueError) as exc:
+            return ArtifactStatus(
+                name="vector_index",
+                path=display_path,
+                kind="directory",
+                required=True,
+                status="invalid",
+                error=f"inconsistent vector index: {exc}",
+            )
+        if resolved is not None:
+            manifest_path = resolved.manifest_path
+            documents_path = resolved.documents_path
+            vectors_path = resolved.vectors_path
 
     missing_files = [
         path.name
