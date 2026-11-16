@@ -6,13 +6,13 @@ chunking, embedding, vector indexing, retrieval, or LLM generation.
 
 from __future__ import annotations
 
-import hashlib
-import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
+
+from project5_ai.documents.hashing import compute_document_content_hash
 
 
 class DocumentStatus(StrEnum):
@@ -39,12 +39,6 @@ def _require_timezone_aware(value: datetime, field_name: str) -> datetime:
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError(f"{field_name} must be timezone-aware.")
     return value
-
-
-def _json_default(value: Any) -> str:
-    if isinstance(value, datetime):
-        return value.isoformat()
-    return str(value)
 
 
 @dataclass(frozen=True, slots=True)
@@ -200,20 +194,15 @@ class RagDocument:
 
     @property
     def content_hash(self) -> str:
-        """Return a deterministic hash for the generated RAG document."""
-        payload = {
-            "document_id": self.document_id,
-            "text": self.text,
-            "metadata": self.metadata.to_dict(),
-            "status": self.status.value,
-        }
-        serialized = json.dumps(
-            payload,
-            default=_json_default,
-            separators=(",", ":"),
-            sort_keys=True,
+        """Return the content hash, computed by the function the validator also uses."""
+        return compute_document_content_hash(
+            {
+                "document_id": self.document_id,
+                "text": self.text,
+                "metadata": self.metadata.to_dict(),
+                "status": self.status.value,
+            }
         )
-        return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
     def to_dict(self) -> dict[str, Any]:
         """Return document as a JSON-serializable dictionary."""

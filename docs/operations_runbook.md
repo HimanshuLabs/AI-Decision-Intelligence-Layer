@@ -78,7 +78,9 @@ late_or_reprocessed: records whose ingestion timestamp is at or behind the sourc
 vector_count: total documents in the local vector snapshot after the run
 Expected second run
 
-When the same chunks are indexed again, the command should be idempotent.
+When the pipeline runs again on unchanged sources, or the same chunks are indexed
+again, the command should be idempotent. Document and chunk hashes cover stable
+content only, so a new extraction time alone does not cause an upsert.
 
 Expected shape:
 
@@ -87,6 +89,8 @@ incremental_index requested=2 upserted=0 skipped=2 late_or_reprocessed=2 vector_
 This means the records were seen before and did not change.
 
 The late_or_reprocessed=2 value is expected in this local smoke path because both records are now at or behind the persisted high-watermark. It does not mean they were re-upserted. upserted=0 is the important idempotency signal.
+
+A full pipeline re-run on unchanged sources reports late_or_reprocessed=0, because each record gets a new ingestion timestamp, while re-indexing the same chunks file reports the records as late or reprocessed.
 
 Changed document behavior
 

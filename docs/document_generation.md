@@ -95,9 +95,18 @@ metadata
 status
 ```
 
-`generated_at` and `content_hash` itself are excluded from the hash input. A
-document regenerated at a different time retains the same content hash when its
-stable content is unchanged.
+`generated_at` and `content_hash` itself are excluded from the hash input. So are
+the per-run metadata fields `ingestion_timestamp` and `pipeline_run_id`: they are
+stored in `metadata` but not hashed. A source record that is extracted and
+regenerated at a different time keeps the same content hash when its stable
+content is unchanged.
+
+The document writer and the document validator compute the hash with the same
+function, so text in any language validates.
+
+`chunk_hash` follows the same rule. It covers `chunk_id`, `text`, `word_count`,
+and the chunk metadata without `ingestion_timestamp`, `pipeline_run_id`, and the
+parent document `generated_at`.
 
 `source_document_hash` is distinct from `content_hash`. It ties the generated
 document back to the extracted source record and supports downstream

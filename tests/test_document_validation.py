@@ -20,7 +20,7 @@ from project5_ai.documents.hashing import (
 
 def build_generated_document_payload(**overrides) -> dict:
     payload = {
-        "content_hash": "1a04c5dcdd60e900da199645e43157d9f2fb764053e96e25ad52e5afbf0fc509",
+        "content_hash": "2014a1abb1e9a9c9e196051b94538ec0bea93fb075b9f852393e3eed5b4fe7aa",
         "document_id": "ragdoc_project1_events_sample_evt_sample_001",
         "generated_at": "2026-06-17T13:05:46.221833+00:00",
         "metadata": {

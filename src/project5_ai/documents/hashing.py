@@ -20,6 +20,21 @@ DOCUMENT_HASH_FIELDS = (
     "metadata",
     "status",
 )
+CHUNK_HASH_FIELDS = (
+    "chunk_id",
+    "text",
+    "word_count",
+    "metadata",
+)
+
+# Fields that record when, or by which run, a record was processed. They are
+# stored as metadata but never hashed, so an unchanged source record gets the
+# same document hash and the same chunk hashes on every run.
+PER_RUN_METADATA_FIELDS = (
+    "ingestion_timestamp",
+    "pipeline_run_id",
+)
+PER_RUN_EXTRA_FIELDS = ("generated_at",)
 
 
 def normalize_for_hash(value: Any) -> Any:
@@ -87,21 +102,61 @@ def is_sha256_hex(value: object) -> bool:
     )
 
 
-def canonical_document_hash_payload(document: Mapping[str, Any]) -> dict[str, Any]:
-    """Return only the stable document fields used for content hashing."""
-    missing_fields = [field for field in DOCUMENT_HASH_FIELDS if field not in document]
+def stable_hash_metadata(metadata: Any) -> Any:
+    """Return metadata without per-run fields. A non-mapping value is returned as is."""
+    if not isinstance(metadata, Mapping):
+        return metadata
+
+    stable = {
+        key: value for key, value in metadata.items() if key not in PER_RUN_METADATA_FIELDS
+    }
+    extra = stable.get("extra")
+    if isinstance(extra, Mapping):
+        stable["extra"] = {
+            key: value for key, value in extra.items() if key not in PER_RUN_EXTRA_FIELDS
+        }
+    return stable
+
+
+def _require_hash_fields(payload: Mapping[str, Any], fields: tuple[str, ...], kind: str) -> None:
+    missing_fields = [field for field in fields if field not in payload]
     if missing_fields:
         joined_fields = ", ".join(missing_fields)
-        raise ValueError(f"document payload missing required hash fields: {joined_fields}")
+        raise ValueError(f"{kind} payload missing required hash fields: {joined_fields}")
+
+
+def canonical_document_hash_payload(document: Mapping[str, Any]) -> dict[str, Any]:
+    """Return only the stable document fields used for content hashing."""
+    _require_hash_fields(document, DOCUMENT_HASH_FIELDS, "document")
 
     return {
         "document_id": document["document_id"],
         "text": document["text"],
-        "metadata": document["metadata"],
+        "metadata": stable_hash_metadata(document["metadata"]),
         "status": document["status"],
     }
 
 
 def compute_document_content_hash(document: Mapping[str, Any]) -> str:
-    """Compute the deterministic content hash for a generated RAG document."""
+    """Compute the content hash for a RAG document.
+
+    The document writer and the document validator both call this function.
+    """
     return sha256_payload(canonical_document_hash_payload(document))
+
+
+def canonical_chunk_hash_payload(chunk: Mapping[str, Any]) -> dict[str, Any]:
+    """Return only the stable chunk fields used for chunk hashing."""
+    _require_hash_fields(chunk, CHUNK_HASH_FIELDS, "chunk")
+
+    return {
+        "chunk_id": chunk["chunk_id"],
+        "text": chunk["text"],
+        "word_count": chunk["word_count"],
+        "metadata": stable_hash_metadata(chunk["metadata"]),
+    }
+
+
+def compute_chunk_hash(chunk: Mapping[str, Any]) -> str:
+    """Compute the change hash for a RAG chunk from its stable content."""
+    return sha256_payload(canonical_chunk_hash_payload(chunk))

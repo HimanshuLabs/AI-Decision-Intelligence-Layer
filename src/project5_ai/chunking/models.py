@@ -7,13 +7,13 @@ record and parent generated document.
 
 from __future__ import annotations
 
-import hashlib
-import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
+
+from project5_ai.documents.hashing import compute_chunk_hash
 
 
 class ChunkingStrategy(StrEnum):
@@ -50,14 +50,6 @@ def _require_positive(value: int, field_name: str) -> int:
     if value <= 0:
         raise ValueError(f"{field_name} must be greater than 0.")
     return value
-
-
-def _json_default(value: Any) -> str:
-    if isinstance(value, datetime):
-        return value.isoformat()
-    if isinstance(value, StrEnum):
-        return value.value
-    return str(value)
 
 
 def count_words(text: str) -> int:
@@ -273,20 +265,15 @@ class RagChunk:
 
     @property
     def chunk_hash(self) -> str:
-        """Return deterministic SHA-256 hash for the chunk payload."""
-        payload = {
-            "chunk_id": self.chunk_id,
-            "text": self.text,
-            "metadata": self.metadata.to_dict(),
-            "word_count": self.word_count,
-        }
-        serialized = json.dumps(
-            payload,
-            default=_json_default,
-            separators=(",", ":"),
-            sort_keys=True,
+        """Return the change hash, computed from stable chunk content only."""
+        return compute_chunk_hash(
+            {
+                "chunk_id": self.chunk_id,
+                "text": self.text,
+                "word_count": self.word_count,
+                "metadata": self.metadata.to_dict(),
+            }
         )
-        return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
     def to_dict(self) -> dict[str, Any]:
         """Return chunk as a JSON-serializable dictionary."""
