@@ -12,12 +12,11 @@ description: >
   does not prove that Project 2/3 is currently running or locally restored.
 
 local_assumptions:
-  repository_hint: "$HOME/Desktop/Batch-Lakehouse-Marketing-Analytics"
-  postgres_host: localhost
+  repository_hint: "$HOME/Desktop/Project-2-Batch-Lakehouse-Marketing-Analytics"
+  postgres_host: 127.0.0.1
   postgres_port: 5434
   postgres_database: marketing_analytics
   expected_postgres_schemas:
-    - staging
     - warehouse
     - marts
     - audit
@@ -30,37 +29,10 @@ sources:
     status: optional
     availability: unverified
     domain_tag: marketing_lakehouse
-    expected_path_hint: "$HOME/Desktop/Batch-Lakehouse-Marketing-Analytics/data"
+    expected_path_hint: "$HOME/Desktop/Project-2-Batch-Lakehouse-Marketing-Analytics/data"
     description: "Expected local batch lakehouse outputs from Project 2."
     ingestion_mode: planned_batch_scan
     rag_role: "Historical marketing and batch analytics context for document generation."
-    required_metadata:
-      - source_project
-      - source_system
-      - source_entity
-      - source_record_id
-      - event_timestamp
-      - ingestion_timestamp
-      - schema_version
-      - document_hash
-      - embedding_model_version
-      - pipeline_run_id
-      - domain_tag
-
-  - source_id: project3.postgres.staging
-    source_system: postgresql
-    source_entity: staging_schema
-    source_type: schema
-    status: optional
-    availability: unverified
-    domain_tag: warehouse_staging
-    expected_host: localhost
-    expected_port: 5434
-    expected_database: marketing_analytics
-    expected_schema: staging
-    description: "Expected Project 3 staging schema inside the Project 2/3 PostgreSQL warehouse."
-    ingestion_mode: planned_snapshot_or_incremental
-    rag_role: "Raw warehouse staging evidence for lineage and reconciliation."
     required_metadata:
       - source_project
       - source_system
@@ -81,7 +53,7 @@ sources:
     status: optional
     availability: unverified
     domain_tag: dimensional_warehouse
-    expected_host: localhost
+    expected_host: 127.0.0.1
     expected_port: 5434
     expected_database: marketing_analytics
     expected_schema: warehouse
@@ -108,7 +80,7 @@ sources:
     status: optional
     availability: unverified
     domain_tag: reporting_marts
-    expected_host: localhost
+    expected_host: 127.0.0.1
     expected_port: 5434
     expected_database: marketing_analytics
     expected_schema: marts
@@ -135,7 +107,7 @@ sources:
     status: optional
     availability: unverified
     domain_tag: transformation_lineage
-    expected_path_hint: "$HOME/Desktop/Batch-Lakehouse-Marketing-Analytics/target"
+    expected_path_hint: "$HOME/Desktop/Project-2-Batch-Lakehouse-Marketing-Analytics/dbt/target"
     description: "Expected dbt manifest, run results, and test artifacts for warehouse lineage."
     ingestion_mode: planned_batch_scan
     rag_role: "Transformation lineage, model status, and data quality context."
@@ -183,7 +155,7 @@ validation:
   suggested_local_checks:
     - "Check PostgreSQL port 5434 before warehouse ingestion."
     - "Check database marketing_analytics before table ingestion."
-    - "Check staging, warehouse, marts, and audit schemas before source activation."
+    - "Check warehouse, marts, and audit schemas before source activation."
     - "Check local Project 2 repository path before file ingestion."
     - "Check dbt target artifacts before lineage ingestion."
 

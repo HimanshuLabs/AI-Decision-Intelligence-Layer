@@ -11,6 +11,7 @@ artifacts, parse lakehouse files, or claim table availability yet.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Final
 
 from project5_ai.sources.base import ExtractionResult
 from project5_ai.sources.postgres_adapter import (
@@ -18,14 +19,21 @@ from project5_ai.sources.postgres_adapter import (
     PostgresSourceAdapter,
 )
 
+PROJECT2_READER_ROLE: Final[str] = "p2_reader"
+
 
 def default_project2_project3_postgres_config() -> PostgresConnectionConfig:
-    """Return the local Project 2/3 PostgreSQL connection target."""
+    """Return the local Project 2/3 PostgreSQL connection target.
+
+    The identity is Project 2's read-only consumer role. It can read the
+    warehouse, marts, and audit schemas and cannot read staging. The role is
+    fixed in code; there is no environment override.
+    """
     return PostgresConnectionConfig(
         host="127.0.0.1",
         port=5434,
         database="marketing_analytics",
-        username="manshu",
+        username=PROJECT2_READER_ROLE,
         timeout_seconds=0.25,
     )
 

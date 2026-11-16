@@ -24,12 +24,17 @@ DEFAULT_PROJECT1_EVENTS_SAMPLE_PATH = Path("data/sample/project1_events_sample.j
 
 
 def default_project1_postgres_config() -> PostgresConnectionConfig:
-    """Return the local Project 1 PostgreSQL connection target."""
+    """Return the local Project 1 PostgreSQL connection target.
+
+    Project 1 does not define a read-only role for consumers yet, so Project 5
+    holds no identity for it. Only a TCP availability probe is performed.
+    Project 5 never uses Project 1's owner role.
+    """
     return PostgresConnectionConfig(
         host="127.0.0.1",
         port=5433,
         database="personalization_db",
-        username="manshu",
+        username=None,
         timeout_seconds=0.25,
     )
 

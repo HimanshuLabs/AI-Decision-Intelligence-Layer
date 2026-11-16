@@ -1,6 +1,9 @@
 """Tests for Project 1-4 source inventory contracts."""
 
+import re
 from pathlib import Path
+
+import pytest
 
 from project5_ai.sources.inventory import (
     CONTRACT_FILES as INVENTORY_CONTRACT_FILES,
@@ -87,3 +90,67 @@ def test_contracts_include_rag_metadata_and_source_ids() -> None:
 
         for metadata_field in COMMON_REQUIRED_METADATA:
             assert f"- {metadata_field}" in text
+
+
+PROJECT1_CONTRACT = "contracts/project1_sources.yaml"
+PROJECT2_PROJECT3_CONTRACT = "contracts/project2_project3_sources.yaml"
+
+
+@pytest.mark.parametrize(
+    "relative_path",
+    (PROJECT1_CONTRACT, PROJECT2_PROJECT3_CONTRACT),
+)
+def test_project1_and_project2_contracts_use_loopback_ip_not_localhost(
+    relative_path: str,
+) -> None:
+    text = _read_contract(relative_path)
+    hosts = re.findall(
+        r"^\s*(?:expected_host|postgres_host):\s*(\S+)\s*$",
+        text,
+        flags=re.MULTILINE,
+    )
+
+    assert "localhost" not in text
+    assert hosts
+    assert set(hosts) == {"127.0.0.1"}
+
+
+@pytest.mark.parametrize(
+    "relative_path",
+    (PROJECT1_CONTRACT, PROJECT2_PROJECT3_CONTRACT),
+)
+def test_contract_path_hints_live_under_the_repository_hint(
+    relative_path: str,
+) -> None:
+    text = _read_contract(relative_path)
+    repository_hints = re.findall(
+        r'^\s*repository_hint:\s*"([^"]+)"\s*$',
+        text,
+        flags=re.MULTILINE,
+    )
+    path_hints = re.findall(
+        r'^\s*expected_path_hint:\s*"([^"]+)"\s*$',
+        text,
+        flags=re.MULTILINE,
+    )
+
+    assert len(repository_hints) == 1
+    assert path_hints
+    assert all(hint.startswith(f"{repository_hints[0]}/") for hint in path_hints)
+
+
+def test_project2_contract_lists_only_schemas_readable_by_the_reader_role() -> None:
+    text = _read_contract(PROJECT2_PROJECT3_CONTRACT)
+    schemas = re.findall(r"^\s*expected_schema:\s*(\S+)\s*$", text, flags=re.MULTILINE)
+
+    assert "project3.postgres.staging" not in text
+    assert "staging" not in text
+    assert schemas == ["warehouse", "marts"]
+    assert len(re.findall(r"^\s*- source_id:", text, flags=re.MULTILINE)) == 5
+
+
+def test_project2_contract_points_dbt_artifacts_at_dbt_target() -> None:
+    text = _read_contract(PROJECT2_PROJECT3_CONTRACT)
+
+    assert text.count("/dbt/target") == 1
+    assert not re.search(r'Analytics/target"', text)

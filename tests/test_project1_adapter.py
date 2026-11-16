@@ -20,7 +20,7 @@ def test_default_project1_postgres_config_uses_reserved_project1_port() -> None:
     assert config.host == "127.0.0.1"
     assert config.port == 5433
     assert config.database == "personalization_db"
-    assert config.username == "manshu"
+    assert config.username is None
     assert config.checked_value == "127.0.0.1:5433/personalization_db"
 
 
@@ -49,7 +49,7 @@ def test_project1_extract_all_extracts_sample_and_skips_closed_postgres_port() -
         host=host,
         port=port,
         database="personalization_db",
-        username="manshu",
+        username=None,
         timeout_seconds=0.2,
     )
 

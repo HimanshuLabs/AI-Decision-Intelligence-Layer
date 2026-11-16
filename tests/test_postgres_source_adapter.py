@@ -20,7 +20,7 @@ def build_config(**overrides) -> PostgresConnectionConfig:
         "host": "127.0.0.1",
         "port": 5436,
         "database": "project5_ai",
-        "username": "manshu",
+        "username": "probe_test_role",
         "timeout_seconds": 0.25,
     }
     values.update(overrides)
@@ -29,14 +29,33 @@ def build_config(**overrides) -> PostgresConnectionConfig:
 
 def test_postgres_connection_config_exposes_non_secret_checked_value() -> None:
     config = build_config(
-        host="localhost",
+        host="127.0.0.1",
         port=5433,
         database="personalization_db",
         username="project1_user",
     )
 
-    assert config.checked_value == "localhost:5433/personalization_db"
+    assert config.checked_value == "127.0.0.1:5433/personalization_db"
     assert "project1_user" not in config.checked_value
+
+
+def test_postgres_connection_config_allows_no_identity_for_tcp_only_probe() -> None:
+    config = PostgresConnectionConfig(
+        host="127.0.0.1",
+        port=5433,
+        database="personalization_db",
+        username=None,
+    )
+
+    assert config.username is None
+    assert config.checked_value == "127.0.0.1:5433/personalization_db"
+
+    with pytest.raises(TypeError):
+        PostgresConnectionConfig(  # type: ignore[call-arg]
+            host="127.0.0.1",
+            port=5433,
+            database="personalization_db",
+        )
 
 
 @pytest.mark.parametrize(
@@ -94,7 +113,7 @@ def test_postgres_adapter_probe_reports_closed_port_as_unavailable() -> None:
     assert result.details is not None
     assert result.details["database"] == "project5_ai"
     assert "username" not in result.details
-    assert "manshu" not in str(result.details)
+    assert "probe_test_role" not in str(result.details)
 
 
 def test_postgres_adapter_probe_uses_database_checked_value_for_open_port() -> None:
@@ -124,7 +143,7 @@ def test_postgres_adapter_probe_uses_database_checked_value_for_open_port() -> N
     assert result.details is not None
     assert result.details["database"] == "project5_ai"
     assert "username" not in result.details
-    assert "manshu" not in str(result.details)
+    assert "probe_test_role" not in str(result.details)
 
 
 def test_postgres_adapter_extract_skips_when_port_is_closed() -> None:

@@ -29,7 +29,7 @@ def test_available_result_is_usable_for_ingestion() -> None:
     result = available_result(
         source_id="project1.postgres.user_features",
         message="PostgreSQL table exists.",
-        checked_value="localhost:5433/personalization_db.user_features",
+        checked_value="127.0.0.1:5433/personalization_db.user_features",
         details={"row_count": 8653},
     )
 
@@ -38,7 +38,7 @@ def test_available_result_is_usable_for_ingestion() -> None:
     assert result.is_usable_for_ingestion is True
     assert result.source_id == "project1.postgres.user_features"
     assert result.message == "PostgreSQL table exists."
-    assert result.checked_value == "localhost:5433/personalization_db.user_features"
+    assert result.checked_value == "127.0.0.1:5433/personalization_db.user_features"
     assert result.details == {"row_count": 8653}
 
 
@@ -49,7 +49,7 @@ def test_available_result_is_usable_for_ingestion() -> None:
             unavailable_result(
                 source_id="project1.kafka.user_events",
                 message="Kafka port is closed.",
-                checked_value="localhost:9092",
+                checked_value="127.0.0.1:9092",
             ),
             ProbeStatus.UNAVAILABLE,
         ),

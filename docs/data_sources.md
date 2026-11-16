@@ -93,13 +93,19 @@ Expected local assumptions:
 
 | Source area | Expected value |
 |---|---|
-| Repository hint | `$HOME/Desktop/Real-time-personalization-pipeline` |
+| Repository hint | `$HOME/Desktop/Project-1- Real time suggestions` |
 | Kafka port | `9092` |
+| PostgreSQL host | `127.0.0.1` |
 | PostgreSQL port | `5433` |
 | PostgreSQL database | `personalization_db` |
+| PostgreSQL role | none assigned yet |
 | FastAPI port | `8000` |
 | Prometheus port | `9090` |
 | Grafana port | `3000` |
+
+Project 1 does not define a read-only role for consumers yet. Project 5 holds no
+identity for the Project 1 database and only checks that the port is reachable.
+Project 5 never uses Project 1's owner role.
 
 Expected source categories:
 
@@ -128,18 +134,23 @@ Expected local assumptions:
 
 | Source area | Expected value |
 |---|---|
-| Repository hint | `$HOME/Desktop/Batch-Lakehouse-Marketing-Analytics` |
-| PostgreSQL host | `localhost` |
+| Repository hint | `$HOME/Desktop/Project-2-Batch-Lakehouse-Marketing-Analytics` |
+| PostgreSQL host | `127.0.0.1` |
 | PostgreSQL port | `5434` |
 | PostgreSQL database | `marketing_analytics` |
-| Expected schemas | `staging`, `warehouse`, `marts`, `audit` |
+| PostgreSQL role | `p2_reader` (read-only) |
+| Expected schemas | `warehouse`, `marts`, `audit` |
+
+Project 5 identifies itself to Project 2 as `p2_reader`, the read-only role
+Project 2 provides for consumers. That role can read `warehouse`, `marts`, and
+`audit`. It cannot read `staging`, so `staging` is not a Project 5 source, and
+Project 5 does not ask Project 2 to widen its grants.
 
 Expected source categories:
 
 | Source ID | Type | Status now | Purpose |
 |---|---|---|---|
 | `project2.files.lakehouse_outputs` | Local dataset | planned, unverified | Batch lakehouse evidence |
-| `project3.postgres.staging` | PostgreSQL schema | planned, unverified | Raw warehouse staging evidence |
 | `project3.postgres.warehouse` | PostgreSQL schema | planned, unverified | Trusted dimensional warehouse context |
 | `project3.postgres.marts` | PostgreSQL schema | planned, unverified | Curated KPI/reporting context |
 | `project3.dbt.artifacts` | dbt metadata artifacts | planned, unverified | Transformation lineage and test evidence |
@@ -149,9 +160,9 @@ Project 2/3 validation requirements:
 
 - Check PostgreSQL port `5434` before warehouse ingestion.
 - Check database `marketing_analytics` before reading schemas.
-- Check schemas `staging`, `warehouse`, `marts`, and `audit`.
+- Check schemas `warehouse`, `marts`, and `audit`.
 - Check local Project 2 repository path before file ingestion.
-- Check dbt `target/` artifacts before lineage ingestion.
+- Check dbt `dbt/target/` artifacts before lineage ingestion.
 - Treat warehouse/mart records as stronger evidence than exported reports.
 
 ## Project 4 sources

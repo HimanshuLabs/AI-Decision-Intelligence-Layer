@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import socket
 
+import pytest
+
 from project5_ai.sources.base import ExtractionStatus
 from project5_ai.sources.postgres_adapter import PostgresConnectionConfig
 from project5_ai.sources.project2_project3_adapter import (
+    PROJECT2_READER_ROLE,
     build_project2_project3_source_adapters,
     default_project2_project3_postgres_config,
 )
@@ -18,8 +21,25 @@ def test_default_project2_project3_postgres_config_uses_expected_port() -> None:
     assert config.host == "127.0.0.1"
     assert config.port == 5434
     assert config.database == "marketing_analytics"
-    assert config.username == "manshu"
+    assert config.username == "p2_reader"
     assert config.checked_value == "127.0.0.1:5434/marketing_analytics"
+
+
+def test_project2_reader_role_constant_matches_project2_contract() -> None:
+    assert PROJECT2_READER_ROLE == "p2_reader"
+
+
+@pytest.mark.parametrize(
+    "variable_name",
+    ("PROJECT5_P2_PG_USER", "PGUSER", "POSTGRES_USER"),
+)
+def test_default_project2_project3_postgres_config_has_no_env_override(
+    monkeypatch: pytest.MonkeyPatch,
+    variable_name: str,
+) -> None:
+    monkeypatch.setenv(variable_name, "project2")
+
+    assert default_project2_project3_postgres_config().username == "p2_reader"
 
 
 def test_build_project2_project3_source_adapters_wires_expected_source() -> None:
@@ -43,7 +63,7 @@ def test_project2_project3_extract_all_skips_closed_postgres_port() -> None:
         host=host,
         port=port,
         database="marketing_analytics",
-        username="manshu",
+        username="p2_reader",
         timeout_seconds=0.2,
     )
 

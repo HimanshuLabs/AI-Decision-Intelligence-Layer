@@ -22,12 +22,18 @@ def _require_non_empty(value: str, field_name: str) -> str:
 
 @dataclass(frozen=True, slots=True)
 class PostgresConnectionConfig:
-    """Local PostgreSQL connection target for source availability checks."""
+    """Local PostgreSQL connection target for source availability checks.
+
+    ``username`` must always be passed. It is ``None`` when the source project
+    has not assigned Project 5 a read-only role yet. A TCP availability probe
+    does not need an identity; any future reader must refuse to connect while
+    it is ``None``.
+    """
 
     host: str
     port: int
     database: str
-    username: str
+    username: str | None
     timeout_seconds: float = 0.25
 
     def __post_init__(self) -> None:
@@ -37,11 +43,12 @@ class PostgresConnectionConfig:
             "database",
             _require_non_empty(self.database, "database"),
         )
-        object.__setattr__(
-            self,
-            "username",
-            _require_non_empty(self.username, "username"),
-        )
+        if self.username is not None:
+            object.__setattr__(
+                self,
+                "username",
+                _require_non_empty(self.username, "username"),
+            )
 
         if self.port < 1 or self.port > 65535:
             raise ValueError("port must be between 1 and 65535.")
