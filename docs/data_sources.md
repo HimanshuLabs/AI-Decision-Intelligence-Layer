@@ -39,7 +39,7 @@ Not implemented now:
 
 - No Project 1 ingestion
 - No Project 2/3 ingestion
-- No Project 4 ingestion
+- No Project 4 ingestion by default. The three integration views can be read on request with `--mode project4`; no live run is recorded here yet.
 - No production indexing
 - No LLM answer generation
 - No claim that any upstream service is currently running
@@ -211,6 +211,20 @@ Project 4 validation requirements:
 - Check local Project 4 repository path before documentation ingestion.
 - Treat database records and validation artifacts as stronger evidence than point-in-time API probes.
 
+### Reading the integration views
+
+`--mode project4` on `scripts/extract_sources.py` and `scripts/run_local_pipeline.py`
+reads the three `integration` views through the read-only reader and nothing else.
+It does not probe or read Project 1 or Project 2.
+
+- `model_metadata` and `drift_validation_rollback`: every row.
+- `prediction_outputs`: only rows where `is_anomaly` is true.
+- A view with more than 5,000 selected rows is refused, never truncated.
+- If any part of the read fails, the extract stage exits non-zero and the
+  previous extract file is left untouched.
+- Timestamps are written in UTC, decimals as fixed-point text, UUIDs as text.
+- The sources stay `planned, unverified` until a live run is recorded.
+
 ## Fallback sample data policy
 
 Fallback sample data is allowed only for deterministic tests.
@@ -220,6 +234,7 @@ Rules:
 - Sample data must be explicitly labeled `sample`.
 - Sample data must never be presented as real Project 1-4 data.
 - Sample data must not be indexed into a production vector store.
+- The local index under `data/generated/` is not a production vector store. It may hold sample documents next to Project 4 documents; each document carries its `source_project`.
 - Sample data must not be used to claim source availability.
 - Sample data may be used to test validators, parsers, chunking rules, and deterministic embedding providers.
 

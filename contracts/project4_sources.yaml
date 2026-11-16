@@ -295,10 +295,9 @@ checkpoint_notes:
   implemented_now:
     - "Source contract file only."
     - "Integration view column contract: names, types, order, and signature."
+    - "Read-only reader for the three integration views, run with --mode project4."
+    - "The rows read can be indexed by the local pipeline. No live run is recorded here yet."
   not_implemented_now:
-    - "No Project 4 connector."
-    - "No PostgreSQL reader."
     - "No API client."
     - "No metrics scraper."
     - "No document scanner."
-    - "No RAG indexing."

@@ -7,29 +7,41 @@ databases are not running.
 Modes:
 - sample: extract only committed repo-local sample data
 - local: run all local Project 1-4 adapter shells
+- project4: read the three Project 4 integration views through the read-only
+  reader, and nothing else. A failed read exits non-zero and leaves the previous
+  extract file untouched.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-from datetime import datetime
+import sys
 from pathlib import Path
 from typing import Any
 
-from project5_ai.sources.base import ExtractedSourceRecord, ExtractionResult
+from project5_ai.atomic_files import atomic_write_bytes
+from project5_ai.documents.generator import build_document_id
+from project5_ai.serialization import json_default, scalar_to_text
+from project5_ai.sources.base import (
+    ExtractedSourceRecord,
+    ExtractionResult,
+    successful_extraction,
+)
 from project5_ai.sources.project1_adapter import build_project1_source_adapters
 from project5_ai.sources.project2_project3_adapter import (
     build_project2_project3_source_adapters,
 )
-from project5_ai.sources.project4_adapter import build_project4_source_adapters
-
-
-def _json_default(value: Any) -> str:
-    """Serialize non-JSON-native values for extraction output."""
-    if isinstance(value, datetime):
-        return value.isoformat()
-    return str(value)
+from project5_ai.sources.project4_adapter import (
+    build_project4_source_adapters,
+    default_project4_postgres_config,
+)
+from project5_ai.sources.project4_reader import (
+    Project4ReaderError,
+    Project4ViewReader,
+    build_project4_source_records,
+)
+from project5_ai.sources.project4_views import PROJECT4_VIEWS
 
 
 def extracted_record_to_dict(record: ExtractedSourceRecord) -> dict[str, Any]:
@@ -44,11 +56,11 @@ def extracted_record_to_dict(record: ExtractedSourceRecord) -> dict[str, Any]:
         "schema_version": record.schema_version,
         "document_hash": record.document_hash,
         "event_timestamp": (
-            record.event_timestamp.isoformat()
+            scalar_to_text(record.event_timestamp)
             if record.event_timestamp is not None
             else None
         ),
-        "ingestion_timestamp": record.ingestion_timestamp.isoformat(),
+        "ingestion_timestamp": scalar_to_text(record.ingestion_timestamp),
         "pipeline_run_id": record.pipeline_run_id,
         "text": record.text,
         "payload": dict(record.payload),
@@ -82,6 +94,47 @@ def build_local_extraction_results(repo_root: Path) -> tuple[ExtractionResult, .
     results.extend(build_project1_source_adapters(repo_root=repo_root).extract_all())
     results.extend(build_project2_project3_source_adapters().extract_all())
     results.extend(build_project4_source_adapters().extract_all())
+
+    return tuple(results)
+
+
+def build_project4_view_reader() -> Project4ViewReader:
+    """Build the read-only reader for the Project 4 integration views."""
+    return Project4ViewReader(config=default_project4_postgres_config())
+
+
+def build_project4_extraction_results() -> tuple[ExtractionResult, ...]:
+    """Read the three Project 4 views and nothing else.
+
+    Either every view is read and converted, or an error is raised and no
+    result is returned. Project 1 and Project 2 are never touched.
+    """
+    reads = build_project4_view_reader().read_all()
+    results: list[ExtractionResult] = []
+    document_ids: set[str] = set()
+
+    for view in PROJECT4_VIEWS:
+        read = reads[view.view_name]
+        records = build_project4_source_records(view, read.rows)
+
+        for record in records:
+            document_id = build_document_id(record.to_source_metadata())
+            if document_id in document_ids:
+                raise Project4ReaderError(
+                    f"Two Project 4 rows map to the same document id {document_id}."
+                )
+            document_ids.add(document_id)
+
+        results.append(
+            successful_extraction(
+                view.source_id,
+                records,
+                message=(
+                    f"Read {read.selected_row_count} of {read.total_row_count} rows "
+                    f"from {view.qualified_name}."
+                ),
+            )
+        )
 
     return tuple(results)
 
@@ -130,16 +183,16 @@ def write_records_jsonl(
     """Write extracted records to JSONL."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    with output_path.open("w", encoding="utf-8") as file:
-        for record in records:
-            file.write(
-                json.dumps(
-                    extracted_record_to_dict(record),
-                    default=_json_default,
-                    sort_keys=True,
-                )
-            )
-            file.write("\n")
+    lines = [
+        json.dumps(
+            extracted_record_to_dict(record),
+            default=json_default,
+            sort_keys=True,
+        )
+        + "\n"
+        for record in records
+    ]
+    atomic_write_bytes(output_path, "".join(lines).encode("utf-8"))
 
 
 def write_summary_json(summary: dict[str, Any], output_path: Path) -> None:
@@ -158,7 +211,7 @@ def build_argument_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--mode",
-        choices=("sample", "local"),
+        choices=("sample", "local", "project4"),
         default="sample",
         help="Extraction mode to run.",
     )
@@ -193,6 +246,16 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.mode == "sample":
         results = build_sample_extraction_results(repo_root)
+    elif args.mode == "project4":
+        try:
+            results = build_project4_extraction_results()
+        except (Project4ReaderError, ValueError) as error:
+            print(
+                f"Project 4 extraction failed: {error} "
+                "Nothing was written; the previous extract file is untouched.",
+                file=sys.stderr,
+            )
+            return 1
     else:
         results = build_local_extraction_results(repo_root)
 

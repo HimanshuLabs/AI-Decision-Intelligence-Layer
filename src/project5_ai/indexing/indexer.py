@@ -283,6 +283,32 @@ def plan_index_deletions(
     )
 
 
+def plan_stale_chunk_deletions(
+    input_parent_ids: Mapping[str, Any],
+    indexed_parent_ids: Mapping[str, Any],
+) -> tuple[str, ...]:
+    """Return indexed chunks left over from documents that are in the input.
+
+    Both arguments map a chunk ID to the ID of its parent document. A chunk is
+    stale only when its parent document has at least one chunk in the input and
+    the chunk itself is not in the input. Chunks of documents that the input
+    does not contain, and chunks with no known parent, are never selected.
+    """
+    input_documents = {
+        parent for parent in input_parent_ids.values() if isinstance(parent, str) and parent
+    }
+
+    return tuple(
+        sorted(
+            chunk_id
+            for chunk_id, parent in indexed_parent_ids.items()
+            if isinstance(parent, str)
+            and parent in input_documents
+            and chunk_id not in input_parent_ids
+        )
+    )
+
+
 def reconcile_state_with_index(
     state: WatermarkState,
     indexed_chunk_hashes: Mapping[str, Any],

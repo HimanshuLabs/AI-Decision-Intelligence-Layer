@@ -465,6 +465,46 @@ Boundary:
 - generated runtime artifacts stay under `data/generated/`
 - generated runtime artifacts must not be staged or committed
 
+### Project 4 pipeline run
+
+`--mode project4` runs eight stages: preflight, extract, generate, validate,
+chunk, index, alerts, status. The evaluate stage is left out because its
+dataset describes the sample corpus; run it by hand with `--stage evaluate`.
+
+Python is not run on the host, so the run happens in a container as your own user.
+The password comes only from the pgpass file; `PGPASSWORD` must not be set.
+
+```bash
+cd "$HOME/Desktop/Project-5-AI-Decision-Intelligence-Layer"
+PGPASS="$HOME/.config/project5/project4.pgpass"
+stat -c '%a %U' "$PGPASS"                                  # expect 600 and your user
+awk -F: '{print NF, $1, $2, $3, $4}' "$PGPASS"             # fields 1-4 only
+mkdir -p data/generated
+
+run_p4() {
+  docker run --rm --network host \
+    --user "$(id -u):$(id -g)" -e HOME=/tmp \
+    -v "$PWD":/src:ro \
+    -v "$PWD/data/generated":/generated \
+    -v "$PGPASS":/run/project4.pgpass:ro \
+    -e PGPASSFILE=/run/project4.pgpass \
+    python:3.14-slim sh -c 'mkdir /tmp/w && tar -C /src --exclude=./.venv --exclude=./.git --exclude=./data/generated -cf - . | tar -C /tmp/w -xf - && ln -s /generated /tmp/w/data/generated && cd /tmp/w && python -m venv /tmp/venv && /tmp/venv/bin/pip install -q pip==25.3 && /tmp/venv/bin/pip install -q -e ".[project4]" && /tmp/venv/bin/python scripts/run_local_pipeline.py --repo-root . --mode project4 --pretty '"$*"
+}
+
+run_p4
+run_p4
+
+find data/generated ! -user "$(id -un)" | head             # expect no output
+git status --porcelain                                     # expect nothing new outside ignored paths
+```
+
+What to expect:
+
+- The first run upserts every chunk.
+- The second run on unchanged views reports `upserted=0`.
+- Chunks left over from a document that got shorter are removed on every run.
+  `--delete-missing` is only needed to remove documents that left the views.
+
 ### Operator validation sequence
 
 After changing operations scripts, run:

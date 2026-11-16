@@ -44,7 +44,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--mode",
-        choices=("sample", "local"),
+        choices=("sample", "local", "project4"),
         default="sample",
         help="Extraction mode passed to scripts/extract_sources.py.",
     )
@@ -260,10 +260,14 @@ def build_stage_commands(args: argparse.Namespace) -> dict[str, list[str]]:
     }
 
 
-def selected_stage_names(stage: str) -> list[str]:
-    """Return stage names to run for a requested stage selector."""
+def selected_stage_names(stage: str, mode: str = "sample") -> list[str]:
+    """Return stage names to run for a requested stage selector.
+
+    The evaluate stage runs the sample-corpus evaluation dataset, so it is not
+    part of a full Project 4 run.
+    """
     if stage == "all":
-        return [
+        stages = [
             "preflight",
             "extract",
             "generate",
@@ -274,6 +278,9 @@ def selected_stage_names(stage: str) -> list[str]:
             "alerts",
             "status",
         ]
+        if mode == "project4":
+            stages.remove("evaluate")
+        return stages
     return [stage]
 
 
@@ -322,7 +329,7 @@ def run_pipeline(args: argparse.Namespace) -> dict[str, Any]:
     """Run selected local pipeline stages and return summary payload."""
     repo_root = args.repo_root.expanduser().resolve()
     commands_by_stage = build_stage_commands(args)
-    stage_names = selected_stage_names(args.stage)
+    stage_names = selected_stage_names(args.stage, args.mode)
 
     stage_results: list[PipelineStageResult] = []
     for stage_name in stage_names:

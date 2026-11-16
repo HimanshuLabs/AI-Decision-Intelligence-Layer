@@ -50,6 +50,7 @@ from project5_ai.indexing.indexer import (  # noqa: E402
     build_source_key,
     plan_incremental_index,
     plan_index_deletions,
+    plan_stale_chunk_deletions,
     reconcile_state_with_index,
 )
 from project5_ai.indexing.watermarks import (  # noqa: E402
@@ -529,6 +530,15 @@ def index_chunks(
                 "complete, rerun with a higher --max-delete-fraction."
             )
         deleted_document_ids = deletion_plan.document_ids_to_delete
+
+    stale_chunk_ids = plan_stale_chunk_deletions(
+        {request.input_id: request.metadata.get("parent_document_id") for request in requests},
+        {
+            document_id: document.metadata.get("parent_document_id")
+            for document_id, document in existing_documents.items()
+        },
+    )
+    deleted_document_ids = tuple(dict.fromkeys((*deleted_document_ids, *stale_chunk_ids)))
 
     documents = dict(existing_documents)
 

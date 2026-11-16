@@ -14,6 +14,8 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Protocol
 
+from project5_ai.serialization import json_default
+
 
 class ExtractionStatus(StrEnum):
     """Supported source extraction states."""
@@ -39,12 +41,6 @@ def _require_timezone_aware(value: datetime, field_name: str) -> datetime:
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError(f"{field_name} must be timezone-aware.")
     return value
-
-
-def _json_default(value: Any) -> str:
-    if isinstance(value, datetime):
-        return value.isoformat()
-    return str(value)
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,7 +136,7 @@ class ExtractedSourceRecord:
         }
         serialized = json.dumps(
             hash_payload,
-            default=_json_default,
+            default=json_default,
             separators=(",", ":"),
             sort_keys=True,
         )

@@ -75,7 +75,8 @@ def test_contracts_do_not_claim_runtime_availability() -> None:
         assert "status: optional" in text
         assert "unavailable" in text
         assert "not fabricated" in text
-        assert "No RAG indexing." in text
+        if relative_path != "contracts/project4_sources.yaml":
+            assert "No RAG indexing." in text
 
 
 def test_contracts_include_rag_metadata_and_source_ids() -> None:

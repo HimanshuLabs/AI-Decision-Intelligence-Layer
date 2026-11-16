@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Iterable, Mapping
-from datetime import datetime
 from typing import Any, Final
 
+from project5_ai.serialization import scalar_to_text
 from project5_ai.sources.project4_views import (
     DRIFT_VALIDATION_ROLLBACK_VIEW,
     MODEL_METADATA_VIEW,
@@ -21,8 +21,9 @@ def stringify_value(value: Any) -> str:
     if value is None:
         return UNKNOWN_VALUE
 
-    if isinstance(value, datetime):
-        return value.isoformat()
+    scalar_text = scalar_to_text(value)
+    if scalar_text is not None:
+        return scalar_text
 
     if isinstance(value, bool):
         return str(value).lower()

@@ -5,11 +5,11 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Mapping, Sequence
-from datetime import date, datetime
-from decimal import Decimal
 from enum import Enum
 from pathlib import Path
 from typing import Any
+
+from project5_ai.serialization import scalar_to_text
 
 SHA256_HEX_LENGTH = 64
 SHA256_HEX_ALPHABET = frozenset("0123456789abcdef")
@@ -48,11 +48,9 @@ def normalize_for_hash(value: Any) -> Any:
     if isinstance(value, str | int | float | bool) or value is None:
         return value
 
-    if isinstance(value, datetime | date):
-        return value.isoformat()
-
-    if isinstance(value, Decimal):
-        return str(value)
+    scalar_text = scalar_to_text(value)
+    if scalar_text is not None:
+        return scalar_text
 
     if isinstance(value, Enum):
         return value.value
