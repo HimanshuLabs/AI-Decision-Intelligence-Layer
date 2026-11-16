@@ -37,7 +37,7 @@ Blocked examples include:
 - SQLite/database files
 - vector index artifacts such as `.npy`
 
-The guard also scans tracked source files for obvious secret-looking values. The workflow file and its contract test are excluded from that scan because they intentionally contain the secret-pattern strings used by the guard.
+The guard also runs `scripts/check_secret_patterns.py` over every tracked file, including Markdown. It flags literal values assigned to password, secret, token, and API-key names, credentials inside URLs, private-key headers, and common token formats. It prints the file, line, and key name, never the value. `tests/test_secret_guard.py` runs the same script. Only that test file is excluded, because it holds the sample lines.
 
 ### App validation
 

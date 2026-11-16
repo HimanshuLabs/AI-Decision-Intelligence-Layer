@@ -35,10 +35,7 @@ def test_workflow_has_repository_guard_job() -> None:
     assert "data/generated" in workflow
     assert ".venv-airflow" in workflow
     assert ".airflow-local" in workflow
-    assert "OPENAI_API_KEY" in workflow
-    assert "AWS_SECRET_ACCESS_KEY" in workflow
-    assert "':!.github/workflows/project5-validation.yml'" in workflow
-    assert "':!tests/test_ci_workflow_contract.py'" in workflow
+    assert "python3 scripts/check_secret_patterns.py" in workflow
 
 
 def test_workflow_runs_app_validation_without_external_services() -> None:
@@ -85,20 +82,12 @@ def test_workflow_does_not_require_paid_or_local_llm_services() -> None:
     assert "pinecone-client" not in workflow_lower
     assert "databricks-cli" not in workflow_lower
 
-    # Secret-pattern scanning is allowed and expected. It proves CI blocks leaked
-    # provider keys without requiring those providers at runtime.
-    assert "OPENAI_API_KEY" in workflow
-    assert "ANTHROPIC_API_KEY" in workflow
 
-def test_secret_guard_uses_identifier_boundary_before_generic_assignments() -> None:
-    """Prevent identifier suffixes such as is_env_secret from failing CI."""
-    import pathlib
+def test_secret_guard_step_runs_the_tested_script() -> None:
+    """The workflow must run the guard script that the tests import."""
+    workflow = read_workflow()
 
-    workflow = pathlib.Path(
-        ".github/workflows/project5-validation.yml"
-    ).read_text()
-
-    assert (
-        "(^|[^[:alnum:]_])(password|api[_-]?key|secret)[[:space:]]*="
-        in workflow
-    )
+    assert Path("scripts/check_secret_patterns.py").is_file()
+    assert workflow.count("python3 scripts/check_secret_patterns.py") == 1
+    assert "git grep" not in workflow
+    assert "[[:alnum:]_]" not in workflow
