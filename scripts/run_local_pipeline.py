@@ -44,7 +44,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--mode",
-        choices=("sample", "local", "project4"),
+        choices=("sample", "local", "project4", "project1"),
         default="sample",
         help="Extraction mode passed to scripts/extract_sources.py.",
     )
@@ -264,7 +264,7 @@ def selected_stage_names(stage: str, mode: str = "sample") -> list[str]:
     """Return stage names to run for a requested stage selector.
 
     The evaluate stage runs the sample-corpus evaluation dataset, so it is not
-    part of a full Project 4 run.
+    part of a full Project 4 run or a full Project 1 run.
     """
     if stage == "all":
         stages = [
@@ -278,7 +278,7 @@ def selected_stage_names(stage: str, mode: str = "sample") -> list[str]:
             "alerts",
             "status",
         ]
-        if mode == "project4":
+        if mode in ("project4", "project1"):
             stages.remove("evaluate")
         return stages
     return [stage]

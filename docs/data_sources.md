@@ -37,7 +37,7 @@ Current local boundaries:
 
 Not implemented now:
 
-- No Project 1 ingestion
+- No Project 1 ingestion by default. The user features can be read on request through the Project 1 feature API with `--mode project1`; no live run is recorded here yet.
 - No Project 2/3 ingestion
 - No Project 4 ingestion by default. The three integration views can be read on request with `--mode project4`; the live run of 2026-11-16 is recorded in `contracts/project4_sources.yaml` under `verification`.
 - No production indexing
@@ -113,9 +113,9 @@ Expected source categories:
 |---|---|---|---|
 | `project1.kafka.user_events` | Kafka stream | planned, unverified | Raw user behavior stream |
 | `project1.kafka.user_events_dlq` | Kafka stream | planned, unverified | Failed event and replay evidence |
-| `project1.postgres.user_features` | PostgreSQL table | planned, unverified | Serving feature context |
+| `project1.postgres.user_features` | PostgreSQL table, not read by Project 5 | planned, unverified | Serving feature context |
 | `project1.files.bronze_silver_gold` | Local parquet dataset | planned, unverified | Historical stream-processing evidence |
-| `project1.api.features` | FastAPI source | planned, unverified | Runtime feature-serving context |
+| `project1.api.features` | FastAPI source, read with `--mode project1` | planned, unverified | Per-user feature context |
 
 Project 1 validation requirements:
 
@@ -125,6 +125,29 @@ Project 1 validation requirements:
 - Check database `personalization_db` before reading features.
 - Check local repository path before scanning files.
 - Check FastAPI health before runtime probing.
+
+### Reading the feature API
+
+`--mode project1` on `scripts/extract_sources.py` and `scripts/run_local_pipeline.py`
+reads the user features through the Project 1 API on `127.0.0.1:8000` and nothing
+else. It sends `GET /health` once and then `GET /features` page by page. It opens
+no connection to the Project 1 database or broker and does not probe or read
+Project 2 or Project 4.
+
+- The host is fixed to `127.0.0.1`; no proxy is used and a redirect is an error.
+- Every request has a 5 second timeout and nothing is retried.
+- A walk is not a snapshot: every row must carry the same `features_computed_at`.
+  If Project 1 publishes during the walk, the read fails; run it again.
+- A row must hold exactly the 17 contract fields. A row with any other field,
+  such as `user_name` or `membership_tier`, stops the read.
+- `user_id` must be an integer and strictly increasing.
+- More than 60 pages or 5,000 users is refused, never truncated.
+- If any part of the read fails, the extract stage exits non-zero and the
+  previous extract file is left untouched.
+- One document is written per user. `recency_hours` and `features_computed_at`
+  change on every Project 1 publish, so they are kept with the extract and left
+  out of the document; an unchanged user is not re-indexed.
+- The source stays `planned, unverified` until a live run is recorded.
 
 ## Project 2 and Project 3 sources
 

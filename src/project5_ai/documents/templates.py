@@ -14,6 +14,26 @@ from project5_ai.sources.project4_views import (
 )
 
 UNKNOWN_VALUE = "unknown"
+PROJECT1_USER_FEATURES_DOMAIN_TAG: Final[str] = "feature_store"
+PROJECT1_USER_FEATURES_SOURCE_SYSTEM: Final[str] = "fastapi"
+PROJECT1_USER_FEATURES_SOURCE_ENTITY: Final[str] = "user_features"
+PROJECT1_USER_FEATURE_LABELS: Final[tuple[tuple[str, str], ...]] = (
+    ("User id", "user_id"),
+    ("Last event timestamp", "last_event_timestamp"),
+    ("Total events", "total_events"),
+    ("Page view count", "page_view_count"),
+    ("Product view count", "product_view_count"),
+    ("Add to cart count", "add_to_cart_count"),
+    ("Purchase count", "purchase_count"),
+    ("Search count", "search_count"),
+    ("Average event price", "avg_event_price"),
+    ("Maximum event price", "max_event_price"),
+    ("Unique products interacted", "unique_products_interacted"),
+    ("Average engagement score", "avg_engagement_score"),
+    ("Average purchase probability", "avg_purchase_probability"),
+    ("Total spend", "total_spend"),
+    ("Session count", "session_count"),
+)
 
 
 def stringify_value(value: Any) -> str:
@@ -122,6 +142,27 @@ def free_text_value(label: str, payload: Mapping[str, Any], key: str) -> str | N
 def join_sentences(sentences: Iterable[str | None]) -> str:
     """Join the sentences that are present, in order."""
     return " ".join(sentence for sentence in sentences if sentence)
+
+
+def render_project1_user_features(record: Mapping[str, Any]) -> str:
+    """Render the features of one Project 1 user, as read from its feature API.
+
+    The text holds only fields that change when the user's data changes. The
+    publish timestamp and the recency in hours, which move on every Project 1
+    publish for every user, are not in the record payload and not in the text.
+    """
+    payload = get_payload(record)
+    source_record_id = stringify_value(record.get("source_record_id"))
+    source_entity = stringify_value(record.get("source_entity"))
+    domain_tag = stringify_value(record.get("domain_tag"))
+
+    return join_sentences(
+        [
+            f"Project 1 user feature record {source_record_id} from {source_entity}.",
+            f"Domain tag: {domain_tag}.",
+            *(labelled_value(label, payload, key) for label, key in PROJECT1_USER_FEATURE_LABELS),
+        ]
+    )
 
 
 def project4_lineage_sentences(kind: str, record: Mapping[str, Any]) -> list[str | None]:
@@ -300,6 +341,14 @@ def render_source_record_text(record: Mapping[str, Any]) -> str:
         "user_events",
     }:
         return render_project1_event(record)
+
+    if (
+        source_project == "project1"
+        and domain_tag == PROJECT1_USER_FEATURES_DOMAIN_TAG
+        and stringify_value(record.get("source_system")) == PROJECT1_USER_FEATURES_SOURCE_SYSTEM
+        and stringify_value(record.get("source_entity")) == PROJECT1_USER_FEATURES_SOURCE_ENTITY
+    ):
+        return render_project1_user_features(record)
 
     if source_project == "project4" and domain_tag in PROJECT4_VIEW_RENDERERS:
         return PROJECT4_VIEW_RENDERERS[domain_tag](record)

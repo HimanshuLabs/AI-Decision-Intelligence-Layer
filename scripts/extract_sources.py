@@ -10,6 +10,9 @@ Modes:
 - project4: read the three Project 4 integration views through the read-only
   reader, and nothing else. A failed read exits non-zero and leaves the previous
   extract file untouched.
+- project1: read the Project 1 user features through its HTTP API on
+  127.0.0.1, and nothing else. A failed read exits non-zero and leaves the
+  previous extract file untouched.
 """
 
 from __future__ import annotations
@@ -29,6 +32,12 @@ from project5_ai.sources.base import (
     successful_extraction,
 )
 from project5_ai.sources.project1_adapter import build_project1_source_adapters
+from project5_ai.sources.project1_features_reader import (
+    PROJECT1_FEATURES_SOURCE_ID,
+    Project1FeaturesReader,
+    Project1FeaturesReaderError,
+    build_project1_feature_records,
+)
 from project5_ai.sources.project2_project3_adapter import (
     build_project2_project3_source_adapters,
 )
@@ -139,6 +148,36 @@ def build_project4_extraction_results() -> tuple[ExtractionResult, ...]:
     return tuple(results)
 
 
+def build_project1_features_reader() -> Project1FeaturesReader:
+    """Build the reader for the Project 1 feature API on the loopback address."""
+    return Project1FeaturesReader()
+
+
+def build_project1_extraction_results() -> tuple[ExtractionResult, ...]:
+    """Read every user from the Project 1 feature API and nothing else.
+
+    Either the whole walk is read and converted, or an error is raised and no
+    result is returned. No database, no broker and no other project is touched.
+    """
+    read = build_project1_features_reader().read_all()
+    records = build_project1_feature_records(read)
+    document_ids = {build_document_id(record.to_source_metadata()) for record in records}
+
+    if len(document_ids) != len(records):
+        raise Project1FeaturesReaderError("Two Project 1 users map to the same document id.")
+
+    return (
+        successful_extraction(
+            PROJECT1_FEATURES_SOURCE_ID,
+            records,
+            message=(
+                f"Read {read.row_count} users in {read.page_count} pages from GET /features; "
+                f"features_computed_at {scalar_to_text(read.features_computed_at)}."
+            ),
+        ),
+    )
+
+
 def collect_successful_records(
     results: tuple[ExtractionResult, ...],
 ) -> tuple[ExtractedSourceRecord, ...]:
@@ -211,7 +250,7 @@ def build_argument_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--mode",
-        choices=("sample", "local", "project4"),
+        choices=("sample", "local", "project4", "project1"),
         default="sample",
         help="Extraction mode to run.",
     )
@@ -252,6 +291,16 @@ def main(argv: list[str] | None = None) -> int:
         except (Project4ReaderError, ValueError) as error:
             print(
                 f"Project 4 extraction failed: {error} "
+                "Nothing was written; the previous extract file is untouched.",
+                file=sys.stderr,
+            )
+            return 1
+    elif args.mode == "project1":
+        try:
+            results = build_project1_extraction_results()
+        except (Project1FeaturesReaderError, ValueError) as error:
+            print(
+                f"Project 1 extraction failed: {error} "
                 "Nothing was written; the previous extract file is untouched.",
                 file=sys.stderr,
             )

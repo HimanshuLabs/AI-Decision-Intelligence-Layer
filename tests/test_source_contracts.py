@@ -98,7 +98,10 @@ def test_project1_and_project2_contracts_stay_planned_and_unverified(
     assert all(source["ingestion_mode"].startswith("planned_") for source in contract["sources"])
     assert "verification" not in contract
     assert "verified_on" not in text
-    assert "No RAG indexing." in text
+
+
+def test_project2_contract_still_states_that_nothing_is_indexed() -> None:
+    assert "No RAG indexing." in _read_contract("contracts/project2_project3_sources.yaml")
 
 
 def test_contracts_include_rag_metadata_and_source_ids() -> None:

@@ -82,7 +82,7 @@ sources:
     expected_port: 5433
     expected_database: personalization_db
     expected_identifier: user_features
-    description: "Serving feature table expected from the Project 1 personalization database."
+    description: "Serving feature table of the Project 1 personalization database. Project 5 does not read this table and holds no identity for the database; it reads the same rows through project1.api.features."
     ingestion_mode: planned_snapshot_or_incremental
     rag_role: "Structured customer feature context for retrieval and explanation."
     required_metadata:
@@ -124,20 +124,66 @@ sources:
 
   - source_id: project1.api.features
     source_system: fastapi
-    source_entity: feature_api
+    source_entity: user_features
     source_type: http_api
     status: optional
     availability: unverified
-    domain_tag: online_serving
+    domain_tag: feature_store
+    schema_version: project1.features_api.v1
     expected_url_hint: "http://127.0.0.1:8000"
-    description: "Expected FastAPI feature-serving interface from Project 1."
-    ingestion_mode: planned_runtime_probe
-    rag_role: "Operational serving context; not a primary bulk ingestion source."
+    description: "User-level features served by the Project 1 FastAPI service. The only way Project 5 reads Project 1."
+    ingestion_mode: planned_snapshot_on_request
+    rag_role: "Structured per-user feature context for retrieval and explanation."
+    # The only requests Project 5 sends to Project 1. Both are GET.
+    endpoints_read:
+      - "/health"
+      - "/features"
+    endpoints_never_called:
+      - "/features/{user_id}"
+      - "/metrics"
+    pagination: "Keyset by integer user_id: after_user_id and limit (1 to 1000); the response holds items, count and next_after_user_id, which is null on the last page."
+    snapshot_rule: "A walk is not a snapshot. Every row of one walk must carry the same features_computed_at, or the read fails and nothing is written."
+    read_limits:
+      page_limit: 100
+      max_pages: 60
+      max_rows: 5000
+      timeout_seconds: 5
+      retries: 0
+    field_count: 17
+    fields:
+      - {name: user_id, type: integer}
+      - {name: total_events, type: integer}
+      - {name: page_view_count, type: integer}
+      - {name: product_view_count, type: integer}
+      - {name: add_to_cart_count, type: integer}
+      - {name: purchase_count, type: integer}
+      - {name: search_count, type: integer}
+      - {name: avg_event_price, type: number}
+      - {name: max_event_price, type: number}
+      - {name: last_event_timestamp, type: timestamp}
+      - {name: unique_products_interacted, type: integer}
+      - {name: avg_engagement_score, type: number}
+      - {name: avg_purchase_probability, type: number}
+      - {name: total_spend, type: number}
+      - {name: session_count, type: integer}
+      - {name: recency_hours, type: number}
+      - {name: features_computed_at, type: timestamp}
+    # A row with any other field, or without one of these, stops the read.
+    fields_never_accepted:
+      - user_name
+      - membership_tier
+    # These two change on every Project 1 publish for every user. They are kept
+    # with the extract and left out of the document, so an unchanged user gives
+    # an unchanged document.
+    fields_not_in_documents:
+      - recency_hours
+      - features_computed_at
     required_metadata:
       - source_project
       - source_system
       - source_entity
       - source_record_id
+      - event_timestamp
       - ingestion_timestamp
       - schema_version
       - document_hash
@@ -159,11 +205,10 @@ validation:
 
 checkpoint_notes:
   implemented_now:
-    - "Source contract file only."
+    - "Source contract file."
+    - "Read-only reader for the feature API (GET /health and GET /features on 127.0.0.1), run with --mode project1."
+    - "The rows read can be indexed by the local pipeline. No live run is recorded here yet."
   not_implemented_now:
-    - "No Project 1 connector."
     - "No Kafka consumer."
     - "No PostgreSQL reader."
     - "No parquet scanner."
-    - "No API probe."
-    - "No RAG indexing."
