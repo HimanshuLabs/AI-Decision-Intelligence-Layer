@@ -34,9 +34,25 @@ from project5_ai.llm import (
     generate_grounded_answer,
 )
 
+ANSWER_NOT_COMPLETED_MESSAGE = "The answer provider could not complete the request."
+
 
 class AnswerServiceError(RuntimeError):
-    """Raised when the API answer service cannot generate a safe response."""
+    """Raised when the API answer service cannot generate a safe response.
+
+    str() of this error is always the one fixed sentence, so it is safe to send
+    to a client. The detail is for the server log only.
+    """
+
+    def __init__(self, detail: str = "", *, reason: str = "generation_failed") -> None:
+        self.reason = reason
+        self.detail = detail
+        super().__init__(ANSWER_NOT_COMPLETED_MESSAGE)
+
+    @property
+    def public_message(self) -> str:
+        """Return the fixed sentence a client may see."""
+        return ANSWER_NOT_COMPLETED_MESSAGE
 
 
 def build_answer_provider(provider_name: str) -> LlmProvider:
@@ -47,7 +63,10 @@ def build_answer_provider(provider_name: str) -> LlmProvider:
     if provider_name == "ollama":
         return OllamaProvider()
 
-    raise AnswerServiceError(f"Unsupported LLM provider: {provider_name}")
+    raise AnswerServiceError(
+        f"Unsupported LLM provider: {provider_name}",
+        reason="unsupported_provider",
+    )
 
 
 def build_answer_response(
@@ -97,7 +116,7 @@ def answer_from_retrieval_response(
             provider=active_provider,
         )
     except GroundedAnswerServiceError as exc:
-        raise AnswerServiceError(str(exc)) from exc
+        raise AnswerServiceError(str(exc), reason=exc.reason) from exc
 
     return build_answer_response(
         request=request,

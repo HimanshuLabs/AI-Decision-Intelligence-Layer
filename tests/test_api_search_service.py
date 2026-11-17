@@ -19,6 +19,7 @@ from project5_ai.api.search_service import (
     record_to_retrieved_document,
     search_documents_with_local_index,
 )
+from project5_ai.retrieval.search_protocol import build_search_output
 
 
 def build_record(**overrides: Any) -> dict[str, Any]:
@@ -69,21 +70,21 @@ def test_build_search_command_maps_request_fields_to_cli_args() -> None:
         search_script=Path("scripts/search_vector_index.py"),
     )
 
-    assert command[:2] == [sys.executable, "scripts/search_vector_index.py"]
-    assert "--index-dir" in command
-    assert "data/generated/vector_index" in command
-    assert command[command.index("--query") + 1] == "show Project 1 streaming events"
-    assert command[command.index("--top-k") + 1] == "7"
-    assert command[command.index("--mode") + 1] == "hybrid"
+    assert command[:3] == [sys.executable, "scripts/search_vector_index.py", "--json"]
+    assert "--index-dir=data/generated/vector_index" in command
+    assert "--query=show Project 1 streaming events" in command
+    assert "--top-k=7" in command
+    assert "--mode=hybrid" in command
     assert "--rerank" in command
-    assert command[command.index("--source-project") + 1] == "project1"
-    assert command[command.index("--source-system") + 1] == "local_file"
-    assert command[command.index("--source-table") + 1] == "events_sample"
-    assert command[command.index("--domain-tag") + 1] == "streaming_events"
-    assert command[command.index("--schema-version") + 1] == "source_schema_v001"
-    assert command[command.index("--security-classification") + 1] == "internal"
-    assert command[command.index("--event-timestamp-start") + 1] == "2026-06-01T00:00:00+00:00"
-    assert command[command.index("--event-timestamp-end") + 1] == "2026-06-30T23:59:59+00:00"
+    assert "--source-project=project1" in command
+    assert "--source-system=local_file" in command
+    assert "--source-table=events_sample" in command
+    assert "--domain-tag=streaming_events" in command
+    assert "--schema-version=source_schema_v001" in command
+    assert "--security-classification=internal" in command
+    assert "--event-timestamp-start=2026-06-01T00:00:00+00:00" in command
+    assert "--event-timestamp-end=2026-06-30T23:59:59+00:00" in command
+    assert "show Project 1 streaming events" not in command
 
 
 def test_build_search_command_omits_rerank_when_disabled() -> None:
@@ -97,17 +98,10 @@ def test_build_search_command_omits_rerank_when_disabled() -> None:
     assert "--rerank" not in command
 
 
-def test_parse_search_records_ignores_summary_lines() -> None:
-    stdout = "\n".join(
-        [
-            'query="show Project 1" collection=project5_local results=1',
-            json.dumps(build_record()),
-        ]
-    )
+def test_parse_search_records_reads_the_one_json_document() -> None:
+    stdout = json.dumps(build_search_output(payloads=[build_record()]))
 
-    records = parse_search_records(stdout)
-
-    assert records == [build_record()]
+    assert parse_search_records(stdout) == [build_record()]
 
 
 def test_record_to_retrieved_document_maps_citation_and_scores() -> None:
@@ -132,17 +126,21 @@ def test_record_to_retrieved_document_maps_citation_and_scores() -> None:
 def test_record_to_retrieved_document_rejects_missing_text() -> None:
     record = build_record(text="")
 
-    with pytest.raises(DocumentSearchServiceError, match="missing text"):
+    with pytest.raises(DocumentSearchServiceError) as raised:
         record_to_retrieved_document(record)
+
+    assert raised.value.reason == "malformed_output"
+    assert "missing text" in raised.value.detail
+    assert str(raised.value) == "Search could not be completed."
 
 
 def test_search_documents_with_local_index_returns_retrieved_documents() -> None:
     def fake_runner(command: list[str], timeout_seconds: float) -> SearchCommandResult:
-        assert "--mode" in command
+        assert "--json" in command
         assert timeout_seconds == 15.0
         return SearchCommandResult(
             returncode=0,
-            stdout='summary results=1\n' + json.dumps(build_record()) + "\n",
+            stdout=json.dumps(build_search_output(payloads=[build_record()])),
             stderr="",
         )
 
@@ -173,7 +171,7 @@ def test_search_documents_with_local_index_returns_empty_when_no_records() -> No
     def fake_runner(command: list[str], timeout_seconds: float) -> SearchCommandResult:
         return SearchCommandResult(
             returncode=0,
-            stdout='summary results=0\n',
+            stdout=json.dumps(build_search_output(payloads=[])),
             stderr="",
         )
 
@@ -200,7 +198,7 @@ def test_search_documents_with_local_index_raises_on_command_failure() -> None:
             stderr="missing vector index file",
         )
 
-    with pytest.raises(DocumentSearchServiceError, match="missing vector index file"):
+    with pytest.raises(DocumentSearchServiceError) as raised:
         search_documents_with_local_index(
             request=DocumentSearchRequest(query="show Project 1 streaming events"),
             context=ApiRequestContext(
@@ -209,3 +207,7 @@ def test_search_documents_with_local_index_raises_on_command_failure() -> None:
             ),
             command_runner=fake_runner,
         )
+
+    assert str(raised.value) == "Search could not be completed."
+    assert raised.value.reason == "search_failed"
+    assert raised.value.detail == "exit_code=2 stderr=missing vector index file"

@@ -136,7 +136,8 @@ def test_answer_failure_audit_payload_is_traceable_without_evidence_text() -> No
             trace_id="trace_failure_audit",
         ),
         error_code="ANSWER_GENERATION_FAILED",
-        error_message="LLM provider is unavailable: ollama",
+        error_reason="provider_unavailable",
+        error_message="The answer provider could not complete the request.",
     )
 
     assert payload == {
@@ -150,7 +151,8 @@ def test_answer_failure_audit_payload_is_traceable_without_evidence_text() -> No
         "mode": "hybrid",
         "min_score": 0.2,
         "error_code": "ANSWER_GENERATION_FAILED",
-        "error_message": "LLM provider is unavailable: ollama",
+        "error_reason": "provider_unavailable",
+        "error_message": "The answer provider could not complete the request.",
     }
 
     assert "answer" not in payload

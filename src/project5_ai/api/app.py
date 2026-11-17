@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
@@ -20,6 +20,7 @@ from project5_ai.api.answer_audit import (
 )
 from project5_ai.api.answer_service import AnswerServiceError, answer_with_local_index
 from project5_ai.api.dependencies import ApiRequestContext, get_request_context
+from project5_ai.api.errors import log_request_failure, service_unavailable
 from project5_ai.api.metrics import (
     ApiMetrics,
     create_api_metrics,
@@ -113,7 +114,6 @@ def build_index_status(
                 status="error",
                 index_name=index_name,
                 backend=backend,
-                index_path=str(index_path),
                 document_count=0,
             )
         if resolved is not None:
@@ -135,7 +135,6 @@ def build_index_status(
         status="ok" if document_count > 0 else "empty",
         index_name=index_name,
         backend=backend,
-        index_path=str(index_path),
         document_count=document_count,
         embedding_model=embedding_model if isinstance(embedding_model, str) else None,
         embedding_model_version=(
@@ -396,14 +395,17 @@ def create_app(
         try:
             return active_document_search_handler(request=request, context=context)
         except DocumentSearchServiceError as exc:
-            raise HTTPException(
-                status_code=503,
-                detail={
-                    "code": "RETRIEVAL_FAILED",
-                    "message": str(exc),
-                    "request_id": context.request_id,
-                    "trace_id": context.trace_id,
-                },
+            log_request_failure(
+                event="search_failed",
+                context=context,
+                reason=exc.reason.value,
+                query=request.query,
+                detail=exc.detail,
+            )
+            raise service_unavailable(
+                context=context,
+                code="RETRIEVAL_FAILED",
+                message=exc.public_message,
             ) from exc
 
     @app.post("/retrieve", response_model=RetrieveResponse)
@@ -424,14 +426,17 @@ def create_app(
                 latency_ms=latency_ms,
                 result_count=0,
             )
-            raise HTTPException(
-                status_code=503,
-                detail={
-                    "code": "RETRIEVAL_FAILED",
-                    "message": str(exc),
-                    "request_id": context.request_id,
-                    "trace_id": context.trace_id,
-                },
+            log_request_failure(
+                event="search_failed",
+                context=context,
+                reason=exc.reason.value,
+                query=request.query,
+                detail=exc.detail,
+            )
+            raise service_unavailable(
+                context=context,
+                code="RETRIEVAL_FAILED",
+                message=exc.public_message,
             ) from exc
 
         latency_ms = (time.perf_counter() - started_at) * 1000
@@ -465,20 +470,24 @@ def create_app(
                     request=request,
                     context=context,
                     error_code="RETRIEVAL_FAILED",
-                    error_message=str(exc),
+                    error_reason=exc.reason.value,
+                    error_message=exc.public_message,
                 )
                 ANSWER_AUDIT_LOGGER.warning(
                     "answer retrieval failed",
                     extra=audit_payload,
                 )
-                raise HTTPException(
-                    status_code=503,
-                    detail={
-                        "code": "RETRIEVAL_FAILED",
-                        "message": str(exc),
-                        "request_id": context.request_id,
-                        "trace_id": context.trace_id,
-                    },
+                log_request_failure(
+                    event="search_failed",
+                    context=context,
+                    reason=exc.reason.value,
+                    query=request.query,
+                    detail=exc.detail,
+                )
+                raise service_unavailable(
+                    context=context,
+                    code="RETRIEVAL_FAILED",
+                    message=exc.public_message,
                 ) from exc
             except AnswerServiceError as exc:
                 observe_answer_response(
@@ -497,20 +506,24 @@ def create_app(
                     request=request,
                     context=context,
                     error_code="ANSWER_GENERATION_FAILED",
-                    error_message=str(exc),
+                    error_reason=exc.reason,
+                    error_message=exc.public_message,
                 )
                 ANSWER_AUDIT_LOGGER.warning(
                     "answer generation failed",
                     extra=audit_payload,
                 )
-                raise HTTPException(
-                    status_code=503,
-                    detail={
-                        "code": "ANSWER_GENERATION_FAILED",
-                        "message": str(exc),
-                        "request_id": context.request_id,
-                        "trace_id": context.trace_id,
-                    },
+                log_request_failure(
+                    event="answer_failed",
+                    context=context,
+                    reason=exc.reason,
+                    query=request.query,
+                    detail=exc.detail,
+                )
+                raise service_unavailable(
+                    context=context,
+                    code="ANSWER_GENERATION_FAILED",
+                    message=exc.public_message,
                 ) from exc
 
             observe_answer_response(

@@ -14,6 +14,7 @@ from project5_ai.api.app import create_app
 from project5_ai.api.dependencies import ApiRequestContext
 from project5_ai.api.schemas import AnswerRequest, AnswerResponse
 from project5_ai.api.search_service import SearchCommandResult
+from project5_ai.retrieval.search_protocol import build_search_output
 
 
 async def async_post(
@@ -73,7 +74,7 @@ def fake_runner(
 
     return SearchCommandResult(
         returncode=0,
-        stdout="summary results=1\n" + json.dumps(build_record()) + "\n",
+        stdout=json.dumps(build_search_output(payloads=[build_record()])),
         stderr="",
     )
 

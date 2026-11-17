@@ -28,6 +28,7 @@ from project5_ai.embeddings import deterministic_text_embedding  # noqa: E402
 from project5_ai.embeddings.deterministic import DETERMINISTIC_MODEL_VERSION  # noqa: E402
 from project5_ai.indexing.index_snapshot import (  # noqa: E402
     MANIFEST_FILENAME,
+    IndexSnapshotError,
     LoadedIndexSnapshot,
     load_index_snapshot,
 )
@@ -46,6 +47,12 @@ from project5_ai.retrieval.keyword import (  # noqa: E402
 from project5_ai.retrieval.reranker import (  # noqa: E402
     HeuristicReranker,
     RerankCandidate,
+)
+from project5_ai.retrieval.search_protocol import (  # noqa: E402
+    SEARCH_EXIT_FAILED,
+    SEARCH_EXIT_INDEX_INCONSISTENT,
+    SEARCH_EXIT_INDEX_MISSING,
+    build_search_output,
 )
 from project5_ai.routing import classify_query  # noqa: E402
 from project5_ai.vector_store import (  # noqa: E402
@@ -129,6 +136,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--security-classification",
         help="Restrict search by security classification placeholder.",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help=(
+            "Print one JSON document and nothing else. The query is not echoed. "
+            "Programs that read the output must use this mode."
+        ),
     )
     return parser.parse_args()
 
@@ -507,6 +522,42 @@ def maybe_rerank_payloads(
     return reranked_payloads
 
 
+def quoted_query(query: str) -> str:
+    """Return the query as one quoted ASCII line.
+
+    Line breaks, quotes and every non-ASCII character are written as escapes,
+    so no query can start a second line of output, whichever characters a
+    reader treats as line breaks.
+    """
+    return json.dumps(query)
+
+
+def emit_results(
+    *,
+    args: argparse.Namespace,
+    summary: str,
+    payloads: list[dict[str, Any]],
+) -> None:
+    """Print one JSON document with --json, otherwise a summary line and JSON lines."""
+    if args.json:
+        print(
+            json.dumps(
+                build_search_output(
+                    payloads=payloads,
+                    mode=args.mode,
+                    top_k=args.top_k,
+                    rerank=bool(args.rerank),
+                ),
+                sort_keys=True,
+            )
+        )
+        return
+
+    print(summary)
+    for payload in payloads:
+        print(json.dumps(payload, sort_keys=True))
+
+
 def run() -> int:
     """Run local vector index search."""
     args = parse_args()
@@ -609,20 +660,21 @@ def run() -> int:
                 enabled=args.rerank,
             )
 
-            print(
-                f'query="{args.query}" '
-                f"collection={store.collection_name} "
-                f"backend=hybrid_local "
-                f"mode=hybrid "
-                f"top_k={args.top_k} "
-                f"rerank={str(args.rerank).lower()} "
-                f"vector_results={len(vector_results)} "
-                f"keyword_results={len(keyword_results)} "
-                f"results={len(payloads)}"
+            emit_results(
+                args=args,
+                summary=(
+                    f"query={quoted_query(args.query)} "
+                    f"collection={store.collection_name} "
+                    f"backend=hybrid_local "
+                    f"mode=hybrid "
+                    f"top_k={args.top_k} "
+                    f"rerank={str(args.rerank).lower()} "
+                    f"vector_results={len(vector_results)} "
+                    f"keyword_results={len(keyword_results)} "
+                    f"results={len(payloads)}"
+                ),
+                payloads=payloads,
             )
-
-            for payload in payloads:
-                print(json.dumps(payload, sort_keys=True))
 
             return 0
 
@@ -657,18 +709,19 @@ def run() -> int:
                 enabled=args.rerank,
             )
 
-            print(
-                f'query="{args.query}" '
-                f"collection={collection_name} "
-                f"backend=local_keyword "
-                f"mode=keyword "
-                f"top_k={args.top_k} "
-                f"rerank={str(args.rerank).lower()} "
-                f"results={len(payloads)}"
+            emit_results(
+                args=args,
+                summary=(
+                    f"query={quoted_query(args.query)} "
+                    f"collection={collection_name} "
+                    f"backend=local_keyword "
+                    f"mode=keyword "
+                    f"top_k={args.top_k} "
+                    f"rerank={str(args.rerank).lower()} "
+                    f"results={len(payloads)}"
+                ),
+                payloads=payloads,
             )
-
-            for payload in payloads:
-                print(json.dumps(payload, sort_keys=True))
 
             return 0
 
@@ -708,23 +761,30 @@ def run() -> int:
             enabled=args.rerank,
         )
 
-        print(
-            f'query="{args.query}" '
-            f"collection={store.collection_name} "
-            f"backend={store.backend_name} "
-            f"top_k={args.top_k} "
-            f"rerank={str(args.rerank).lower()} "
-            f"results={len(payloads)}"
+        emit_results(
+            args=args,
+            summary=(
+                f"query={quoted_query(args.query)} "
+                f"collection={store.collection_name} "
+                f"backend={store.backend_name} "
+                f"top_k={args.top_k} "
+                f"rerank={str(args.rerank).lower()} "
+                f"results={len(payloads)}"
+            ),
+            payloads=payloads,
         )
-
-        for payload in payloads:
-            print(json.dumps(payload, sort_keys=True))
 
         return 0
 
+    except FileNotFoundError as exc:
+        print(str(exc), file=sys.stderr)
+        return SEARCH_EXIT_INDEX_MISSING
+    except IndexSnapshotError as exc:
+        print(str(exc), file=sys.stderr)
+        return SEARCH_EXIT_INDEX_INCONSISTENT
     except Exception as exc:
         print(str(exc), file=sys.stderr)
-        return 1
+        return SEARCH_EXIT_FAILED
 
 
 if __name__ == "__main__":

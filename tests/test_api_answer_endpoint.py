@@ -284,7 +284,8 @@ def test_answer_endpoint_emits_retrieval_failure_audit_log(caplog: Any) -> None:
     assert audit_record.request_id == "req_answer_audit_retrieval_error"
     assert audit_record.trace_id == "trace_answer_audit_retrieval_error"
     assert audit_record.error_code == "RETRIEVAL_FAILED"
-    assert audit_record.error_message == "missing vector index file"
+    assert audit_record.error_reason == "search_failed"
+    assert audit_record.error_message == "Search could not be completed."
     assert audit_record.requested_provider == "mock"
     assert not hasattr(audit_record, "answer")
     assert not hasattr(audit_record, "results")
@@ -316,7 +317,7 @@ def test_answer_endpoint_maps_retrieval_error_to_503() -> None:
     assert response.json() == {
         "detail": {
             "code": "RETRIEVAL_FAILED",
-            "message": "missing vector index file",
+            "message": "Search could not be completed.",
             "request_id": "req_answer_retrieval_error",
             "trace_id": "trace_answer_retrieval_error",
         }
@@ -365,7 +366,8 @@ def test_answer_endpoint_emits_generation_failure_audit_log(caplog: Any) -> None
     assert audit_record.request_id == "req_answer_audit_generation_error"
     assert audit_record.trace_id == "trace_answer_audit_generation_error"
     assert audit_record.error_code == "ANSWER_GENERATION_FAILED"
-    assert audit_record.error_message == "LLM provider is unavailable: ollama"
+    assert audit_record.error_reason == "generation_failed"
+    assert audit_record.error_message == "The answer provider could not complete the request."
     assert audit_record.requested_provider == "ollama"
     assert audit_record.include_evidence is False
     assert not hasattr(audit_record, "answer")
@@ -399,7 +401,7 @@ def test_answer_endpoint_maps_generation_error_to_503() -> None:
     assert response.json() == {
         "detail": {
             "code": "ANSWER_GENERATION_FAILED",
-            "message": "LLM provider is unavailable: ollama",
+            "message": "The answer provider could not complete the request.",
             "request_id": "req_answer_generation_error",
             "trace_id": "trace_answer_generation_error",
         }

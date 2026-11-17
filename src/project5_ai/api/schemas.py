@@ -6,6 +6,7 @@ retrieval, routing, reranking, indexing, LLM generation, or persistence.
 
 from __future__ import annotations
 
+import unicodedata
 from datetime import datetime
 from typing import Any, Literal
 
@@ -22,6 +23,32 @@ def _normalize_non_empty(value: str, field_name: str) -> str:
     if not normalized:
         raise ValueError(f"{field_name} must not be empty.")
     return normalized
+
+
+QUERY_MAX_LENGTH = 2000
+_SPACE_LIKE_CHARACTERS = frozenset("\t\n\r\x0b\x0c\u2028\u2029")
+_REFUSED_CATEGORIES = frozenset({"Cc", "Cs"})
+
+
+def _reject_surrogates(value: str, field_name: str) -> str:
+    if any(unicodedata.category(character) == "Cs" for character in value):
+        raise ValueError(f"{field_name} must not contain control characters.")
+    return value
+
+
+def _reject_control_characters(value: str, field_name: str) -> str:
+    """Refuse control characters (category Cc) and surrogate code points (Cs)."""
+    if any(unicodedata.category(character) in _REFUSED_CATEGORIES for character in value):
+        raise ValueError(f"{field_name} must not contain control characters.")
+    return value
+
+
+def _normalize_query(value: str) -> str:
+    """Turn line breaks and tabs into spaces and reject every other control character."""
+    spaced = "".join(
+        " " if character in _SPACE_LIKE_CHARACTERS else character for character in value
+    )
+    return _normalize_non_empty(_reject_control_characters(spaced, "query"), "query")
 
 
 class ApiMetadataFilters(BaseModel):
@@ -51,7 +78,10 @@ class ApiMetadataFilters(BaseModel):
         """Reject blank strings while allowing omitted filters."""
         if value is None:
             return None
-        return _normalize_non_empty(value, "metadata filter")
+        return _normalize_non_empty(
+            _reject_control_characters(value, "metadata filter"),
+            "metadata filter",
+        )
 
 
 class DocumentSearchRequest(BaseModel):
@@ -59,18 +89,29 @@ class DocumentSearchRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    query: str = Field(..., min_length=1)
+    query: str = Field(..., min_length=1, max_length=QUERY_MAX_LENGTH)
     top_k: int = Field(default=5, ge=1, le=50)
     mode: SearchMode = "hybrid"
     filters: ApiMetadataFilters = Field(default_factory=ApiMetadataFilters)
     rerank: bool = True
     debug: bool = False
 
+    @field_validator("query", mode="before")
+    @classmethod
+    def refuse_surrogates_in_query(cls, value: Any) -> Any:
+        """Refuse surrogate code points with the same error as control characters.
+
+        This runs before the length check, which cannot read such a string.
+        """
+        if isinstance(value, str):
+            return _reject_surrogates(value, "query")
+        return value
+
     @field_validator("query")
     @classmethod
     def validate_query(cls, value: str) -> str:
-        """Normalize and validate query text."""
-        return _normalize_non_empty(value, "query")
+        """Normalize query text. Line breaks become spaces; control characters are refused."""
+        return _normalize_query(value)
 
 
 class RetrieveRequest(DocumentSearchRequest):
@@ -265,7 +306,6 @@ class IndexStatusResponse(BaseModel):
     status: ApiStatus
     index_name: str
     backend: str
-    index_path: str
     document_count: int = Field(ge=0)
     embedding_model: str | None = None
     embedding_model_version: str | None = None

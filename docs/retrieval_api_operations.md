@@ -181,7 +181,6 @@ Expected local shape after the current sample index exists:
   "status": "ok",
   "index_name": "project5_local",
   "backend": "local_numpy",
-  "index_path": "data/generated/vector_index",
   "document_count": 2,
   "embedding_model": "deterministic-hash-embedding",
   "embedding_model_version": "local-v001",

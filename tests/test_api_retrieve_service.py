@@ -12,6 +12,7 @@ from project5_ai.api.retrieve_service import (
 )
 from project5_ai.api.schemas import ApiTrace, RetrieveRequest, RetrieveResponse
 from project5_ai.api.search_service import SearchCommandResult
+from project5_ai.retrieval.search_protocol import build_search_output
 
 
 def build_record(**overrides: Any) -> dict[str, Any]:
@@ -42,7 +43,7 @@ def test_retrieve_documents_with_local_index_returns_retrieve_response() -> None
     def fake_runner(command: list[str], timeout_seconds: float) -> SearchCommandResult:
         return SearchCommandResult(
             returncode=0,
-            stdout="summary results=1\n" + json.dumps(build_record()) + "\n",
+            stdout=json.dumps(build_search_output(payloads=[build_record()])),
             stderr="",
         )
 
@@ -70,7 +71,7 @@ def test_retrieve_documents_with_local_index_applies_min_score() -> None:
     def fake_runner(command: list[str], timeout_seconds: float) -> SearchCommandResult:
         return SearchCommandResult(
             returncode=0,
-            stdout="summary results=1\n" + json.dumps(build_record(score=0.299)) + "\n",
+            stdout=json.dumps(build_search_output(payloads=[build_record(score=0.299)])),
             stderr="",
         )
 

@@ -198,7 +198,7 @@ def test_retrieve_maps_service_error_to_503() -> None:
     assert response.json() == {
         "detail": {
             "code": "RETRIEVAL_FAILED",
-            "message": "missing vector index file",
+            "message": "Search could not be completed.",
             "request_id": "req_retrieve_error_001",
             "trace_id": "trace_retrieve_error_001",
         }

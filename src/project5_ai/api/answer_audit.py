@@ -72,6 +72,7 @@ def answer_failure_audit_payload(
     request: AnswerRequest,
     context: ApiRequestContext,
     error_code: str,
+    error_reason: str,
     error_message: str,
 ) -> dict[str, Any]:
     """Build a structured audit payload for answer endpoint failures."""
@@ -86,5 +87,6 @@ def answer_failure_audit_payload(
         "mode": request.mode,
         "min_score": request.min_score,
         "error_code": error_code,
+        "error_reason": error_reason,
         "error_message": error_message,
     }

@@ -299,7 +299,7 @@ def test_torn_index_is_refused_by_search(mode: str, workspace: Workspace) -> Non
     workspace.tear()
     result = workspace.search("alpha", mode)
 
-    assert result.returncode == 1
+    assert result.returncode == 4
     assert result.stdout == ""
     assert "is inconsistent" in result.stderr
     assert "Refusing to read it" in result.stderr
@@ -321,7 +321,7 @@ def test_torn_index_is_refused_by_the_api_path(workspace: Workspace) -> None:
     status = build_index_status(index_path=workspace.index_dir)
     summary = build_index_summary(index_path=workspace.index_dir)
 
-    assert result.returncode == 1
+    assert result.returncode == 4
     assert "is inconsistent" in result.stderr
     assert status.status == "error"
     assert status.document_count == 0

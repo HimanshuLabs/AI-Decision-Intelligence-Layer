@@ -51,6 +51,10 @@ class GroundedAnswerStatus(StrEnum):
 class GroundedAnswerServiceError(RuntimeError):
     """Raised when grounded answer generation cannot complete safely."""
 
+    def __init__(self, message: str = "", *, reason: str = "generation_failed") -> None:
+        super().__init__(message)
+        self.reason = reason
+
 
 def _require_non_empty(value: str, field_name: str) -> str:
     normalized = value.strip()
@@ -312,12 +316,14 @@ def generate_grounded_answer(
         provider_available = provider.is_available()
     except LlmProviderError as exc:
         raise GroundedAnswerServiceError(
-            f"LLM provider availability check failed: {provider.provider_key}"
+            f"LLM provider availability check failed: {provider.provider_key}",
+            reason="provider_unavailable",
         ) from exc
 
     if not provider_available:
         raise GroundedAnswerServiceError(
-            f"LLM provider is unavailable: {provider.provider_key}"
+            f"LLM provider is unavailable: {provider.provider_key}",
+            reason="provider_unavailable",
         )
 
     prompt = build_grounded_prompt(
@@ -343,7 +349,8 @@ def generate_grounded_answer(
         )
     except AnswerGroundingValidationError as exc:
         raise GroundedAnswerServiceError(
-            f"LLM output failed grounding validation: {exc}"
+            f"LLM output failed grounding validation: {exc}",
+            reason="grounding_rejected",
         ) from exc
 
     return build_generated_answer_result(

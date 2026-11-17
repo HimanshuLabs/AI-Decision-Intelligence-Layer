@@ -324,7 +324,6 @@ def test_index_status_response_tracks_local_index_metadata() -> None:
         status="ok",
         index_name="project5_local",
         backend="local_numpy",
-        index_path="data/generated/vector_index",
         document_count=2,
         embedding_model="deterministic-hash-embedding",
         embedding_model_version="local-v001",

@@ -32,6 +32,7 @@ from project5_ai.llm import (
     MockLlmProvider,
     OllamaProvider,
 )
+from project5_ai.retrieval.search_protocol import build_search_output
 
 
 class StaticProvider(LlmProvider):
@@ -157,8 +158,12 @@ def test_build_answer_provider_returns_ollama_provider_without_runtime_call() ->
 
 
 def test_build_answer_provider_rejects_unknown_provider() -> None:
-    with pytest.raises(AnswerServiceError, match="Unsupported LLM provider"):
+    with pytest.raises(AnswerServiceError) as raised:
         build_answer_provider("openai")
+
+    assert raised.value.reason == "unsupported_provider"
+    assert "Unsupported LLM provider" in raised.value.detail
+    assert str(raised.value) == "The answer provider could not complete the request."
 
 
 def test_answer_from_retrieval_response_handles_empty_evidence() -> None:
@@ -189,7 +194,7 @@ def test_answer_with_local_index_retrieves_then_generates_grounded_answer() -> N
     def fake_runner(command: list[str], timeout_seconds: float) -> SearchCommandResult:
         return SearchCommandResult(
             returncode=0,
-            stdout="summary results=1\n" + json.dumps(build_record()) + "\n",
+            stdout=json.dumps(build_search_output(payloads=[build_record()])),
             stderr="",
         )
 
@@ -238,7 +243,7 @@ def test_answer_with_local_index_can_hide_evidence_but_keep_citations() -> None:
     def fake_runner(command: list[str], timeout_seconds: float) -> SearchCommandResult:
         return SearchCommandResult(
             returncode=0,
-            stdout="summary results=1\n" + json.dumps(build_record()) + "\n",
+            stdout=json.dumps(build_search_output(payloads=[build_record()])),
             stderr="",
         )
 
@@ -274,9 +279,13 @@ def test_answer_from_retrieval_response_wraps_provider_failures() -> None:
         results=[build_retrieved_document()],
     )
 
-    with pytest.raises(AnswerServiceError, match="LLM generation failed"):
+    with pytest.raises(AnswerServiceError) as raised:
         answer_from_retrieval_response(
             request=request,
             retrieval_response=retrieval_response,
             provider=provider,
         )
+
+    assert raised.value.reason == "generation_failed"
+    assert "LLM generation failed" in raised.value.detail
+    assert str(raised.value) == "The answer provider could not complete the request."

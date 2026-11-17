@@ -1,23 +1,29 @@
 """Local document search service for the retrieval API.
 
-This adapter uses the already validated local search CLI as the first API
-execution backend. It keeps the HTTP layer thin while preserving the existing
-hybrid retrieval, metadata filtering, and reranking behavior.
+This adapter runs the local search script as a subprocess and converts its
+output into the public API schema.
 
-A future checkpoint can refactor the CLI internals into a shared in-process
-service. For now, this keeps behavior aligned with the proven command-line
-retrieval path.
+Rules this module keeps:
+
+- Every value is passed to the script as one --name=value argument, so no
+  request text can be read as an option.
+- The script is run with --json. Its whole output must be one JSON document
+  with the expected schema version. Anything else is a search failure.
+- Every failure is a DocumentSearchServiceError. The text of that error is one
+  of two fixed sentences. The detail is kept apart for the server log.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import subprocess
 import sys
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
@@ -29,14 +35,66 @@ from project5_ai.api.schemas import (
     DocumentSearchResponse,
     RetrievedDocument,
 )
+from project5_ai.retrieval.search_protocol import (
+    SEARCH_EXIT_INDEX_INCONSISTENT,
+    SEARCH_EXIT_INDEX_MISSING,
+    SEARCH_OUTPUT_SCHEMA_VERSION,
+)
 
 DEFAULT_INDEX_PATH = Path("data/generated/vector_index")
 DEFAULT_SEARCH_SCRIPT = Path("scripts/search_vector_index.py")
 DEFAULT_SEARCH_TIMEOUT_SECONDS = 15.0
+INDEX_NOT_AVAILABLE_MESSAGE = "The search index is not available."
+SEARCH_NOT_COMPLETED_MESSAGE = "Search could not be completed."
+
+
+class SearchFailureReason(StrEnum):
+    """Why a search could not complete. Safe to log and to put in audit records."""
+
+    TIMEOUT = "timeout"
+    INDEX_UNAVAILABLE = "index_unavailable"
+    INDEX_INCONSISTENT = "index_inconsistent"
+    SEARCH_FAILED = "search_failed"
+    MALFORMED_OUTPUT = "malformed_output"
+
+
+_INDEX_REASONS = frozenset(
+    {SearchFailureReason.INDEX_UNAVAILABLE, SearchFailureReason.INDEX_INCONSISTENT}
+)
+_REASON_BY_EXIT_CODE = {
+    SEARCH_EXIT_INDEX_MISSING: SearchFailureReason.INDEX_UNAVAILABLE,
+    SEARCH_EXIT_INDEX_INCONSISTENT: SearchFailureReason.INDEX_INCONSISTENT,
+}
 
 
 class DocumentSearchServiceError(RuntimeError):
-    """Raised when local document search cannot complete."""
+    """Raised when local document search cannot complete.
+
+    str() of this error is always one of two fixed sentences, so it is safe to
+    send to a client. The detail may hold paths and command output and is for
+    the server log only.
+    """
+
+    def __init__(
+        self,
+        detail: str = "",
+        *,
+        reason: SearchFailureReason | str = SearchFailureReason.SEARCH_FAILED,
+    ) -> None:
+        self.reason = SearchFailureReason(reason)
+        self.detail = detail
+        super().__init__(self.public_message)
+
+    @property
+    def public_message(self) -> str:
+        """Return the fixed sentence a client may see."""
+        if self.reason in _INDEX_REASONS:
+            return INDEX_NOT_AVAILABLE_MESSAGE
+        return SEARCH_NOT_COMPLETED_MESSAGE
+
+
+def _malformed(detail: str) -> DocumentSearchServiceError:
+    return DocumentSearchServiceError(detail, reason=SearchFailureReason.MALFORMED_OUTPUT)
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,7 +124,12 @@ def run_search_command(
         )
     except subprocess.TimeoutExpired as exc:
         raise DocumentSearchServiceError(
-            f"local document search timed out after {timeout_seconds:.1f} seconds."
+            f"search timed out after {timeout_seconds:.1f} seconds.",
+            reason=SearchFailureReason.TIMEOUT,
+        ) from exc
+    except (OSError, ValueError) as exc:
+        raise DocumentSearchServiceError(
+            f"search command could not be started: {type(exc).__name__}.",
         ) from exc
 
     return SearchCommandResult(
@@ -76,12 +139,17 @@ def run_search_command(
     )
 
 
+def _option(flag: str, value: object) -> str:
+    """Return one --name=value argument. The value can never be read as an option."""
+    return f"{flag}={value}"
+
+
 def _append_optional_arg(args: list[str], flag: str, value: str | None) -> None:
-    """Append a CLI flag/value pair when the value is present."""
+    """Append one --name=value argument when the value is present."""
     if value is not None:
         normalized = value.strip()
         if normalized:
-            args.extend([flag, normalized])
+            args.append(_option(flag, normalized))
 
 
 def build_search_command(
@@ -96,14 +164,11 @@ def build_search_command(
     command = [
         sys.executable,
         str(search_script),
-        "--index-dir",
-        str(index_path),
-        "--query",
-        request.query,
-        "--top-k",
-        str(request.top_k),
-        "--mode",
-        request.mode,
+        "--json",
+        _option("--index-dir", index_path),
+        _option("--query", request.query),
+        _option("--top-k", request.top_k),
+        _option("--mode", request.mode),
     ]
 
     if request.rerank:
@@ -117,40 +182,47 @@ def build_search_command(
     _append_optional_arg(command, "--security-classification", filters.security_classification)
 
     if filters.event_timestamp_start is not None:
-        command.extend(
-            [
-                "--event-timestamp-start",
-                filters.event_timestamp_start.isoformat(),
-            ]
+        command.append(
+            _option("--event-timestamp-start", filters.event_timestamp_start.isoformat())
         )
 
     if filters.event_timestamp_end is not None:
-        command.extend(
-            [
-                "--event-timestamp-end",
-                filters.event_timestamp_end.isoformat(),
-            ]
+        command.append(
+            _option("--event-timestamp-end", filters.event_timestamp_end.isoformat())
         )
 
     return command
 
 
+def _refuse_json_constant(name: str) -> Any:
+    """Refuse NaN, Infinity and -Infinity, which are not JSON."""
+    raise ValueError(f"JSON constant {name} is not allowed.")
+
+
 def parse_search_records(stdout: str) -> list[dict[str, Any]]:
-    """Parse JSON result records from local search CLI stdout."""
-    records: list[dict[str, Any]] = []
+    """Parse the one JSON document that the search script prints with --json.
 
-    for line in stdout.splitlines():
-        normalized = line.strip()
-        if not normalized.startswith("{"):
-            continue
+    The constants NaN, Infinity and -Infinity are refused wherever they appear.
+    """
+    try:
+        payload = json.loads(stdout, parse_constant=_refuse_json_constant)
+    except ValueError as exc:
+        raise _malformed("search output is not one JSON document.") from exc
 
-        payload = json.loads(normalized)
-        if not isinstance(payload, dict):
-            raise DocumentSearchServiceError("local search emitted a non-object JSON line.")
+    if not isinstance(payload, dict):
+        raise _malformed("search output is not a JSON object.")
 
-        records.append(payload)
+    if payload.get("schema_version") != SEARCH_OUTPUT_SCHEMA_VERSION:
+        raise _malformed("search output has an unexpected schema version.")
 
-    return records
+    results = payload.get("results")
+    if not isinstance(results, list) or not all(isinstance(item, dict) for item in results):
+        raise _malformed("search output results must be a list of objects.")
+
+    if payload.get("result_count") != len(results):
+        raise _malformed("search output result_count does not match its results.")
+
+    return results
 
 
 def _coerce_score(record: dict[str, Any]) -> float:
@@ -158,18 +230,22 @@ def _coerce_score(record: dict[str, Any]) -> float:
     for field_name in ("score", "rerank_score", "fused_score", "vector_score", "keyword_score"):
         value = record.get(field_name)
         if value is not None:
-            return float(value)
+            score = float(value)
+            if not math.isfinite(score):
+                raise _malformed(f"search result has a non-finite {field_name}.")
+            return score
 
-    raise DocumentSearchServiceError(
-        f"local search result missing score field for document_id={record.get('document_id')!r}."
-    )
+    raise _malformed("search result is missing a score field.")
 
 
 def _coerce_optional_float(value: Any) -> float | None:
-    """Coerce an optional numeric value to float."""
+    """Coerce an optional numeric value to a finite float."""
     if value is None:
         return None
-    return float(value)
+    number = float(value)
+    if not math.isfinite(number):
+        raise _malformed("search result has a non-finite optional score.")
+    return number
 
 
 def _coerce_optional_datetime(value: Any) -> datetime | None:
@@ -186,22 +262,19 @@ def _coerce_optional_datetime(value: Any) -> datetime | None:
     return None
 
 
-def record_to_retrieved_document(record: dict[str, Any]) -> RetrievedDocument:
-    """Convert one local search record to the public API evidence schema."""
+def _build_retrieved_document(record: dict[str, Any]) -> RetrievedDocument:
     document_id = record.get("document_id")
     text = record.get("text")
     metadata = record.get("metadata")
 
     if not isinstance(document_id, str) or not document_id.strip():
-        raise DocumentSearchServiceError("local search result missing document_id.")
+        raise _malformed("search result missing document_id.")
 
     if not isinstance(text, str) or not text.strip():
-        raise DocumentSearchServiceError(f"local search result missing text: {document_id}.")
+        raise _malformed(f"search result missing text: {document_id}.")
 
     if not isinstance(metadata, dict):
-        raise DocumentSearchServiceError(
-            f"local search result missing metadata object: {document_id}."
-        )
+        raise _malformed(f"search result missing metadata object: {document_id}.")
 
     rerank_explanation = record.get("rerank_explanation")
     if rerank_explanation is not None and not isinstance(rerank_explanation, dict):
@@ -226,6 +299,30 @@ def record_to_retrieved_document(record: dict[str, Any]) -> RetrievedDocument:
     )
 
 
+def record_to_retrieved_document(record: dict[str, Any]) -> RetrievedDocument:
+    """Convert one local search record to the public API evidence schema.
+
+    A record that cannot be converted is a search failure, never an unhandled error.
+    """
+    try:
+        return _build_retrieved_document(record)
+    except DocumentSearchServiceError:
+        raise
+    except (ValueError, TypeError) as exc:
+        raise _malformed(
+            f"search result could not be converted: {type(exc).__name__}."
+        ) from exc
+
+
+def _failed_command_error(result: SearchCommandResult) -> DocumentSearchServiceError:
+    reason = _REASON_BY_EXIT_CODE.get(result.returncode, SearchFailureReason.SEARCH_FAILED)
+    stderr = result.stderr.strip() or "(empty)"
+    return DocumentSearchServiceError(
+        f"exit_code={result.returncode} stderr={stderr}",
+        reason=reason,
+    )
+
+
 def search_documents_with_local_index(
     *,
     request: DocumentSearchRequest,
@@ -247,8 +344,7 @@ def search_documents_with_local_index(
     latency_ms = (time.perf_counter() - started_at) * 1000
 
     if result.returncode != 0:
-        stderr = result.stderr.strip() or "local search failed without stderr."
-        raise DocumentSearchServiceError(stderr)
+        raise _failed_command_error(result)
 
     records = parse_search_records(result.stdout)
     documents = [record_to_retrieved_document(record) for record in records]
@@ -264,7 +360,6 @@ def search_documents_with_local_index(
             latency_ms=latency_ms,
             details={
                 "implementation": "local_cli_adapter",
-                "index_path": str(index_path),
                 "filters": request.filters.model_dump(mode="json", exclude_none=True),
                 "top_k": request.top_k,
                 "result_count": len(documents),
