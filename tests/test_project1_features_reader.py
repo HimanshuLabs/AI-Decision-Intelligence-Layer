@@ -69,6 +69,7 @@ EXPECTED_TEXT = (
     "Total spend: 0.0. Session count: 1."
 )
 LATER_PUBLISH = "2026-11-18T09:00:00.000001+00:00"
+VERIFIED_ON = "2026-11-17"
 PERSONAL_VALUE = "Zelda Quimby"
 
 
@@ -771,18 +772,86 @@ def test_the_airflow_dag_does_not_run_project1_mode() -> None:
     assert "project1" not in text.replace("project1_events_sample", "")
 
 
-def test_the_contract_describes_the_api_source_and_stays_unverified() -> None:
+def test_only_the_api_source_is_marked_verified() -> None:
+    contract = yaml.safe_load(CONTRACT_PATH.read_text(encoding="utf-8"))
+    sources = {item["source_id"]: item for item in contract["sources"]}
+    api_source = sources.pop("project1.api.features")
+
+    assert contract["contract_status"] == "api_features_verified"
+    assert contract["runtime_availability"] == "unverified"
+    assert api_source["availability"] == "verified"
+    assert api_source["verified_on"] == VERIFIED_ON
+    assert api_source["ingestion_mode"] == "snapshot_on_request"
+    assert sorted(sources) == [
+        "project1.files.bronze_silver_gold",
+        "project1.kafka.user_events",
+        "project1.kafka.user_events_dlq",
+        "project1.postgres.user_features",
+    ]
+    for other in sources.values():
+        assert other["availability"] == "unverified"
+        assert "verified_on" not in other
+        assert other["ingestion_mode"].startswith("planned_")
+
+
+def test_verification_records_its_date_method_target_and_evidence() -> None:
+    verification = yaml.safe_load(CONTRACT_PATH.read_text(encoding="utf-8"))["verification"]
+    evidence = " ".join(verification["what_was_verified"])
+
+    assert verification["verified_on"] == VERIFIED_ON
+    assert "project1.api.features" in verification["scope"]
+    assert "No other source in this file." in verification["scope"]
+    assert "Unauthenticated GET requests." in verification["read_with"]
+    assert "no Project 1 database identity" in verification["read_with"]
+    assert "used no credential" in verification["read_with"]
+    assert verification["verified_against"] == (
+        "http://127.0.0.1:8000, with Project 1 at commit 7c96bcd"
+    )
+    assert "GET /health answered with status healthy." in evidence
+    assert "read 397 users in 4 pages of 100" in evidence
+    assert "exactly the 17 contract fields" in evidence
+    assert "user_id was an increasing integer" in evidence
+    assert "the same features_computed_at: 2026-11-17T14:17:00.885962+00:00" in evidence
+    assert "The first upserted 397 and deleted 0" in evidence
+    assert "from 1,325 to 1,722 documents" in evidence
+    assert "The second upserted 0 and skipped 397." in evidence
+    assert "user_name or membership_tier" in evidence
+    assert 1325 + 397 == 1722
+
+
+def test_verification_says_what_it_does_not_assert() -> None:
+    verification = yaml.safe_load(CONTRACT_PATH.read_text(encoding="utf-8"))["verification"]
+    not_asserted = " ".join(verification["not_asserted"])
+    asserted = " ".join(
+        [
+            verification["scope"],
+            verification["read_with"],
+            verification["verified_against"],
+            *verification["what_was_verified"],
+        ]
+    )
+
+    assert "Not a database snapshot." in verification["what_a_walk_covers"]
+    assert "running or reachable now" in not_asserted
+    assert "correct or complete" in not_asserted
+    assert "That a walk is a database snapshot." in not_asserted
+    assert "Kafka, PostgreSQL or file sources of Project 1" in not_asserted
+    assert "Project 2, Project 3 or Project 4" in not_asserted
+    for other in ("Project 2", "Project 3", "Project 4", "project2", "project3", "project4"):
+        assert other not in asserted
+    for other in ("Kafka", "PostgreSQL", "parquet", "5433", "9092"):
+        assert other not in asserted
+    for claim in ("correct", "complete", "running", "available"):
+        assert claim not in asserted
+
+
+def test_the_contract_describes_the_api_source() -> None:
     text = CONTRACT_PATH.read_text(encoding="utf-8")
     contract = yaml.safe_load(text)
     sources = {item["source_id"]: item for item in contract["sources"]}
     source = sources["project1.api.features"]
     settings = Project1ReadSettings()
 
-    assert contract["contract_status"] == "planned"
-    assert contract["runtime_availability"] == "unverified"
-    assert source["availability"] == "unverified"
-    assert source["ingestion_mode"] == "planned_snapshot_on_request"
-    assert "verification" not in contract
     assert (source["source_system"], source["source_entity"]) == ("fastapi", "user_features")
     assert (source["domain_tag"], source["schema_version"]) == (
         "feature_store",
@@ -809,6 +878,7 @@ def test_the_contract_describes_the_api_source_and_stays_unverified() -> None:
     assert "No API probe." not in text
     assert "No RAG indexing." not in text
     assert "run with --mode project1" in text
-    assert "No live run is recorded here yet." in text
+    assert "No live run is recorded here yet." not in text
+    assert "The live run is recorded under verification." in text
     assert "No PostgreSQL reader." in text
     assert "No Kafka consumer." in text

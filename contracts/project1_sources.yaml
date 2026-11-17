@@ -1,15 +1,35 @@
 contract_version: 1
 source_project: project1
 source_project_name: "Project 1 - Real-Time Personalization Pipeline"
-contract_status: planned
+contract_status: api_features_verified
 runtime_availability: unverified
 availability_policy: "Project 5 must verify Project 1 services and files locally before ingestion. Missing sources must be marked unavailable, not fabricated."
 
 description: >
   Project 1 is the real-time personalization source system. It is expected to provide
   streaming user events, processed feature outputs, PostgreSQL feature records, API
-  responses, and monitoring signals. This contract documents expected source
-  boundaries only; it does not prove that Project 1 is currently running.
+  responses, and monitoring signals. The feature API source was verified on the
+  date recorded under verification. The Kafka, PostgreSQL and file sources are
+  expected boundaries only. Nothing here proves that Project 1 is currently
+  running.
+
+verification:
+  scope: "The source project1.api.features listed under sources. No other source in this file."
+  verified_on: "2026-11-17"
+  read_with: "Unauthenticated GET requests. Project 5 holds no Project 1 database identity and used no credential."
+  verified_against: "http://127.0.0.1:8000, with Project 1 at commit 7c96bcd"
+  what_was_verified:
+    - "GET /health answered with status healthy."
+    - "A walk of GET /features with --mode project1 read 397 users in 4 pages of 100. Every row held exactly the 17 contract fields, user_id was an increasing integer, and every row carried the same features_computed_at: 2026-11-17T14:17:00.885962+00:00."
+    - "Two pipeline runs each walked the API. The first upserted 397 and deleted 0, taking the index from 1,325 to 1,722 documents. The second upserted 0 and skipped 397."
+    - "No file written by those runs contains the field names user_name or membership_tier."
+  what_a_walk_covers: "The rows the API returned page by page at that time. Not a database snapshot. The user count above is what that walk read; it is not checked again."
+  not_asserted:
+    - "That Project 1 is running or reachable now. The reader checks the health endpoint and every row again on each read."
+    - "That the data in Project 1 is correct or complete."
+    - "That a walk is a database snapshot. Project 1 replaces its table when it publishes; the reader only refuses a walk that shows two publish timestamps."
+    - "Anything about the Kafka, PostgreSQL or file sources of Project 1."
+    - "Anything about Project 2, Project 3 or Project 4."
 
 local_assumptions:
   repository_hint: "$HOME/Desktop/Project-1- Real time suggestions"
@@ -127,12 +147,13 @@ sources:
     source_entity: user_features
     source_type: http_api
     status: optional
-    availability: unverified
+    availability: verified
+    verified_on: "2026-11-17"
     domain_tag: feature_store
     schema_version: project1.features_api.v1
     expected_url_hint: "http://127.0.0.1:8000"
     description: "User-level features served by the Project 1 FastAPI service. The only way Project 5 reads Project 1."
-    ingestion_mode: planned_snapshot_on_request
+    ingestion_mode: snapshot_on_request
     rag_role: "Structured per-user feature context for retrieval and explanation."
     # The only requests Project 5 sends to Project 1. Both are GET.
     endpoints_read:
@@ -207,7 +228,7 @@ checkpoint_notes:
   implemented_now:
     - "Source contract file."
     - "Read-only reader for the feature API (GET /health and GET /features on 127.0.0.1), run with --mode project1."
-    - "The rows read can be indexed by the local pipeline. No live run is recorded here yet."
+    - "The rows read can be indexed by the local pipeline. The live run is recorded under verification."
   not_implemented_now:
     - "No Kafka consumer."
     - "No PostgreSQL reader."

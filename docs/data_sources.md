@@ -37,7 +37,7 @@ Current local boundaries:
 
 Not implemented now:
 
-- No Project 1 ingestion by default. The user features can be read on request through the Project 1 feature API with `--mode project1`; no live run is recorded here yet.
+- No Project 1 ingestion by default. The user features can be read on request through the Project 1 feature API with `--mode project1`; the live run of 2026-11-17 is recorded in `contracts/project1_sources.yaml` under `verification`.
 - No Project 2/3 ingestion
 - No Project 4 ingestion by default. The three integration views can be read on request with `--mode project4`; the live run of 2026-11-16 is recorded in `contracts/project4_sources.yaml` under `verification`.
 - No production indexing
@@ -115,7 +115,7 @@ Expected source categories:
 | `project1.kafka.user_events_dlq` | Kafka stream | planned, unverified | Failed event and replay evidence |
 | `project1.postgres.user_features` | PostgreSQL table, not read by Project 5 | planned, unverified | Serving feature context |
 | `project1.files.bronze_silver_gold` | Local parquet dataset | planned, unverified | Historical stream-processing evidence |
-| `project1.api.features` | FastAPI source, read with `--mode project1` | planned, unverified | Per-user feature context |
+| `project1.api.features` | FastAPI source, read with `--mode project1` | verified 2026-11-17 | Per-user feature context |
 
 Project 1 validation requirements:
 
@@ -147,7 +147,14 @@ Project 2 or Project 4.
 - One document is written per user. `recency_hours` and `features_computed_at`
   change on every Project 1 publish, so they are kept with the extract and left
   out of the document; an unchanged user is not re-indexed.
-- The source stays `planned, unverified` until a live run is recorded.
+- The source was verified on 2026-11-17 with unauthenticated GET requests: a
+  walk read 397 users in 4 pages, and two pipeline runs indexed them (397
+  upserted, then 0). The evidence is recorded in `contracts/project1_sources.yaml`
+  under `verification`.
+- Verified does not mean that Project 1 is running now, that its data is correct,
+  or that a walk is a database snapshot. The reader checks the health endpoint
+  and every row again on each read.
+- The Project 1 Kafka, PostgreSQL and file sources stay `planned, unverified`.
 
 ## Project 2 and Project 3 sources
 

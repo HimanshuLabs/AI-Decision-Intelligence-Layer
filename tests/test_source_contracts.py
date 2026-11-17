@@ -83,14 +83,8 @@ def test_every_contract_states_the_no_fabrication_policy(relative_path: str) -> 
     assert "not fabricated" in policy
 
 
-@pytest.mark.parametrize(
-    "relative_path",
-    ("contracts/project1_sources.yaml", "contracts/project2_project3_sources.yaml"),
-)
-def test_project1_and_project2_contracts_stay_planned_and_unverified(
-    relative_path: str,
-) -> None:
-    text = _read_contract(relative_path)
+def test_project2_contract_stays_planned_and_unverified() -> None:
+    text = _read_contract("contracts/project2_project3_sources.yaml")
     contract = yaml.safe_load(text)
 
     assert contract["contract_status"] == "planned"
