@@ -16,7 +16,11 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./:#-]*")
+from project5_ai.retrieval.stopwords import QUERY_STOPWORDS
+
+# A token starts and ends with a letter, digit or underscore. The characters
+# . / : # - are kept only between two such characters, so they never end a token.
+TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_]+(?:[./:#-]+[A-Za-z0-9_]+)*")
 
 
 class KeywordSearchValidationError(ValueError):
@@ -28,8 +32,22 @@ def tokenize_keyword_text(text: str) -> tuple[str, ...]:
 
     The tokenizer keeps operational IDs and table-like names intact, for example:
     evt_sample_001, sku_001, model_v002, project1.files.events_sample.
+
+    Punctuation inside a token is kept (isolation_forest:v004, a UUID). Punctuation
+    before or after a token is not part of it, so "production." and "Status:" give
+    "production" and "status".
     """
     return tuple(match.group(0).lower() for match in TOKEN_PATTERN.finditer(text))
+
+
+def keyword_query_terms(query: str) -> tuple[str, ...]:
+    """Return the distinct query tokens that keyword search scores, in order.
+
+    Stopwords are removed from the query only. Documents keep every token. A
+    query made only of stopwords has no terms and so no results.
+    """
+    tokens = tokenize_keyword_text(query)
+    return tuple(dict.fromkeys(token for token in tokens if token not in QUERY_STOPWORDS))
 
 
 def _require_non_empty(value: str, field_name: str) -> str:
@@ -206,7 +224,7 @@ class LocalKeywordIndex:
 
     def search(self, request: KeywordSearchRequest) -> list[KeywordSearchResult]:
         """Search documents with BM25-style sparse scoring."""
-        query_terms = tuple(dict.fromkeys(tokenize_keyword_text(request.query)))
+        query_terms = keyword_query_terms(request.query)
         if not query_terms:
             return []
 
