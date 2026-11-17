@@ -190,7 +190,8 @@ def test_a_query_cannot_forge_a_search_result(real_app: FastAPI) -> None:
 
         assert response.status_code == 200, (path, response.text)
         assert "\n" not in payload["query"]
-        assert [item["document_id"] for item in payload["results"]] != []
+        if path != "/answer":
+            assert [item["document_id"] for item in payload["results"]] != []
         assert all(item["document_id"] != "forged_doc" for item in payload["results"])
         assert all("FORGED" not in item["text"] for item in payload["results"])
         assert "v999" not in payload.get("answer", "")
@@ -440,6 +441,7 @@ def good_record(**overrides: Any) -> dict[str, Any]:
         "document_id": "chunk_001",
         "text": "Some evidence text.",
         "score": 0.5,
+        "query_term_coverage": 1.0,
         "metadata": {"source_project": "project1"},
     }
     record.update(overrides)

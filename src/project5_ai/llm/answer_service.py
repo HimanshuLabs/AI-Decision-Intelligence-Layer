@@ -47,6 +47,8 @@ WITHHELD_ANSWER_MESSAGE = (
 )
 PROVIDER_DECLINED_REASON = "provider_declined"
 GROUNDING_REJECTED_REASON = "grounding_rejected"
+EMPTY_RETRIEVAL_REASON = "empty_retrieval"
+PROMPT_REJECTED_REASON = "prompt_rejected"
 
 
 class GroundedAnswerStatus(StrEnum):
@@ -252,6 +254,7 @@ def build_insufficient_evidence_answer(
     *,
     retrieval_response: RetrieveResponse,
     prompt_template: PromptTemplate,
+    reason: str = EMPTY_RETRIEVAL_REASON,
 ) -> GroundedAnswerResult:
     """Return deterministic insufficient-evidence result without provider call."""
     return GroundedAnswerResult(
@@ -267,7 +270,7 @@ def build_insufficient_evidence_answer(
             "retrieval_status": retrieval_response.status,
             "retrieval_total_results": retrieval_response.total_results,
             "provider_called": False,
-            "reason": "empty_retrieval",
+            "reason": reason,
         },
     )
 
@@ -343,24 +346,34 @@ def generate_grounded_answer(
     prompt_template: PromptTemplate | None = None,
     prompt_config_path: Path = DEFAULT_ANSWER_PROMPT_CONFIG_PATH,
     prompt_template_name: str = DEFAULT_PROMPT_TEMPLATE_NAME,
+    insufficient_evidence_reason: str = EMPTY_RETRIEVAL_REASON,
 ) -> GroundedAnswerResult:
     """Generate a grounded answer from retrieved evidence.
 
     Empty retrieval never calls the provider. Non-empty retrieval builds a
     grounded prompt and calls the injected provider. Provider output that
     cannot be verified against the evidence it cites is withheld, not raised.
+    Evidence or a prompt that the prompt model rejects is a service error, never
+    an unhandled one.
     """
     active_template = prompt_template or load_prompt_template(
         prompt_config_path,
         template_name=prompt_template_name,
     )
 
-    evidence = build_prompt_evidence(retrieval_response.results)
+    try:
+        evidence = build_prompt_evidence(retrieval_response.results)
+    except LlmValidationError as exc:
+        raise GroundedAnswerServiceError(
+            f"Prompt evidence was rejected: {exc}",
+            reason=PROMPT_REJECTED_REASON,
+        ) from exc
 
     if not evidence:
         return build_insufficient_evidence_answer(
             retrieval_response=retrieval_response,
             prompt_template=active_template,
+            reason=insufficient_evidence_reason,
         )
 
     try:
@@ -377,16 +390,23 @@ def generate_grounded_answer(
             reason="provider_unavailable",
         )
 
-    prompt = build_grounded_prompt(
-        template=active_template,
-        request_id=retrieval_response.request_id,
-        question=retrieval_response.query,
-        evidence=evidence,
-        trace_id=retrieval_response.trace_id,
-    )
+    try:
+        prompt = build_grounded_prompt(
+            template=active_template,
+            request_id=retrieval_response.request_id,
+            question=retrieval_response.query,
+            evidence=evidence,
+            trace_id=retrieval_response.trace_id,
+        )
+        generation_request = prompt.to_generation_request()
+    except LlmValidationError as exc:
+        raise GroundedAnswerServiceError(
+            f"Prompt could not be built: {exc}",
+            reason=PROMPT_REJECTED_REASON,
+        ) from exc
 
     try:
-        generation_result = provider.generate(prompt.to_generation_request())
+        generation_result = provider.generate(generation_request)
     except LlmProviderError as exc:
         raise GroundedAnswerServiceError(
             f"LLM generation failed: {provider.provider_key}"

@@ -32,6 +32,7 @@ from project5_ai.indexing.index_snapshot import (  # noqa: E402
     LoadedIndexSnapshot,
     load_index_snapshot,
 )
+from project5_ai.retrieval.coverage import CorpusTermStatistics, content_terms  # noqa: E402
 from project5_ai.retrieval.filters import RetrievalMetadataFilters  # noqa: E402
 from project5_ai.retrieval.hybrid import (  # noqa: E402
     HybridFusionConfig,
@@ -52,6 +53,7 @@ from project5_ai.retrieval.search_protocol import (  # noqa: E402
     SEARCH_EXIT_FAILED,
     SEARCH_EXIT_INDEX_INCONSISTENT,
     SEARCH_EXIT_INDEX_MISSING,
+    SEARCH_RESULT_COVERAGE_KEY,
     build_search_output,
 )
 from project5_ai.routing import classify_query  # noqa: E402
@@ -537,8 +539,19 @@ def emit_results(
     args: argparse.Namespace,
     summary: str,
     payloads: list[dict[str, Any]],
+    statistics: CorpusTermStatistics,
+    query_terms: tuple[str, ...],
 ) -> None:
-    """Print one JSON document with --json, otherwise a summary line and JSON lines."""
+    """Print one JSON document with --json, otherwise a summary line and JSON lines.
+
+    Every result gets its query term coverage first, in both output modes.
+    """
+    for payload in payloads:
+        payload[SEARCH_RESULT_COVERAGE_KEY] = statistics.coverage(
+            query_terms=query_terms,
+            text=str(payload.get("text") or ""),
+        )
+
     if args.json:
         print(
             json.dumps(
@@ -568,6 +581,12 @@ def run() -> int:
         if snapshot is None:
             raise FileNotFoundError(f"missing vector index file: {index_dir / MANIFEST_FILENAME}")
         manifest = snapshot.manifest
+        statistics = CorpusTermStatistics.from_texts(
+            document["text"]
+            for document in snapshot.documents
+            if isinstance(document.get("text"), str)
+        )
+        query_terms = content_terms(args.query)
         filter_mapping = parse_filter_mapping(args.filter)
         vector_filter = build_search_filter(
             args=args,
@@ -674,6 +693,8 @@ def run() -> int:
                     f"results={len(payloads)}"
                 ),
                 payloads=payloads,
+                statistics=statistics,
+                query_terms=query_terms,
             )
 
             return 0
@@ -721,6 +742,8 @@ def run() -> int:
                     f"results={len(payloads)}"
                 ),
                 payloads=payloads,
+                statistics=statistics,
+                query_terms=query_terms,
             )
 
             return 0
@@ -772,6 +795,8 @@ def run() -> int:
                 f"results={len(payloads)}"
             ),
             payloads=payloads,
+            statistics=statistics,
+            query_terms=query_terms,
         )
 
         return 0

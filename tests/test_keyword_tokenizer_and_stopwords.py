@@ -199,7 +199,7 @@ def search(index_dir: Path, mode: str, query: str) -> dict[str, Any]:
     )
     assert result.returncode == 0, result.stderr
     document = json.loads(result.stdout)
-    assert document["schema_version"] == "search_results.v1"
+    assert document["schema_version"] == "search_results.v2"
     return document
 
 

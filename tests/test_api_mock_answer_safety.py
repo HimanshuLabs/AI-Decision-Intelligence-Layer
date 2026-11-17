@@ -52,6 +52,7 @@ def build_record() -> dict[str, Any]:
             "User user_001 performed event product_view for product sku_001."
         ),
         "score": 0.91,
+        "query_term_coverage": 1.0,
         "metadata": {
             "source_project": "project1",
             "source_system": "local_file",

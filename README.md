@@ -93,8 +93,8 @@ tests, CI, Docker validation, Prometheus, Grafana, or Airflow.
 `POST /retrieve` is evidence-only. It never generates an answer or calls an LLM.
 
 `POST /answer` retrieves evidence first. It invokes the selected provider only
-after retrieval returns usable evidence. If retrieval is empty or falls below
-the configured evidence threshold, the provider is not used.
+after retrieval returns usable evidence. If retrieval is empty, or no result
+clears the server-side relevance floor, the provider is not used.
 
 ## Local runtime stack
 

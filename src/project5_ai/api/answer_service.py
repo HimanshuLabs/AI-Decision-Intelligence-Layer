@@ -16,7 +16,14 @@ from __future__ import annotations
 from pathlib import Path
 
 from project5_ai.api.dependencies import ApiRequestContext
-from project5_ai.api.retrieve_service import retrieve_documents_with_local_index
+from project5_ai.api.relevance import (
+    BELOW_RELEVANCE_FLOOR_REASON,
+    DEFAULT_RELEVANCE_GATE,
+    GateSummary,
+    RelevanceGate,
+    apply_relevance_gate,
+)
+from project5_ai.api.retrieve_service import apply_min_score_filter
 from project5_ai.api.schemas import AnswerRequest, AnswerResponse, RetrieveResponse
 from project5_ai.api.search_service import (
     DEFAULT_INDEX_PATH,
@@ -24,6 +31,7 @@ from project5_ai.api.search_service import (
     DEFAULT_SEARCH_TIMEOUT_SECONDS,
     SearchCommandRunner,
     run_search_command,
+    search_documents_with_local_index,
 )
 from project5_ai.llm import (
     GroundedAnswerResult,
@@ -33,6 +41,7 @@ from project5_ai.llm import (
     OllamaProvider,
     generate_grounded_answer,
 )
+from project5_ai.llm.answer_service import EMPTY_RETRIEVAL_REASON
 
 ANSWER_NOT_COMPLETED_MESSAGE = "The answer provider could not complete the request."
 
@@ -74,9 +83,13 @@ def build_answer_response(
     request: AnswerRequest,
     retrieval_response: RetrieveResponse,
     answer_result: GroundedAnswerResult,
+    gate_summary: GateSummary | None = None,
 ) -> AnswerResponse:
     """Convert retrieval and generation outputs into the public API schema."""
     returned_results = retrieval_response.results if request.include_evidence else []
+    answer_metadata = dict(answer_result.metadata)
+    if gate_summary is not None:
+        answer_metadata["relevance_gate"] = gate_summary.to_metadata()
 
     return AnswerResponse(
         status=retrieval_response.status,
@@ -98,7 +111,7 @@ def build_answer_response(
         finish_reason=answer_result.finish_reason,
         usage=dict(answer_result.usage),
         generation_latency_ms=answer_result.generation_latency_ms,
-        answer_metadata=dict(answer_result.metadata),
+        answer_metadata=answer_metadata,
     )
 
 
@@ -107,14 +120,24 @@ def answer_from_retrieval_response(
     request: AnswerRequest,
     retrieval_response: RetrieveResponse,
     provider: LlmProvider | None = None,
+    gate_summary: GateSummary | None = None,
 ) -> AnswerResponse:
-    """Generate an answer from an already-built retrieval response."""
+    """Generate an answer from an already-built retrieval response.
+
+    When the relevance gate dropped every retrieved result, the outcome is
+    insufficient evidence with the reason below_relevance_floor, and the
+    provider is not called.
+    """
     active_provider = provider or build_answer_provider(request.llm_provider)
+    below_floor = gate_summary is not None and gate_summary.nothing_usable
 
     try:
         answer_result = generate_grounded_answer(
             retrieval_response=retrieval_response,
             provider=active_provider,
+            insufficient_evidence_reason=(
+                BELOW_RELEVANCE_FLOOR_REASON if below_floor else EMPTY_RETRIEVAL_REASON
+            ),
         )
     except GroundedAnswerServiceError as exc:
         raise AnswerServiceError(str(exc), reason=exc.reason) from exc
@@ -123,6 +146,7 @@ def answer_from_retrieval_response(
         request=request,
         retrieval_response=retrieval_response,
         answer_result=answer_result,
+        gate_summary=gate_summary,
     )
 
 
@@ -135,9 +159,14 @@ def answer_with_local_index(
     timeout_seconds: float = DEFAULT_SEARCH_TIMEOUT_SECONDS,
     command_runner: SearchCommandRunner = run_search_command,
     provider: LlmProvider | None = None,
+    relevance_gate: RelevanceGate = DEFAULT_RELEVANCE_GATE,
 ) -> AnswerResponse:
-    """Retrieve local evidence first, then generate a grounded answer."""
-    retrieval_response = retrieve_documents_with_local_index(
+    """Retrieve local evidence, keep what clears the relevance gate, then answer.
+
+    The order is search, gate, min_score, answer. A result must pass both the
+    gate and min_score, and a request cannot lower the gate or switch it off.
+    """
+    search_response = search_documents_with_local_index(
         request=request,
         context=context,
         index_path=index_path,
@@ -145,9 +174,18 @@ def answer_with_local_index(
         timeout_seconds=timeout_seconds,
         command_runner=command_runner,
     )
+    gated_response, gate_summary = apply_relevance_gate(
+        response=RetrieveResponse.model_validate(search_response.model_dump(mode="python")),
+        gate=relevance_gate,
+    )
+    retrieval_response = apply_min_score_filter(
+        response=gated_response,
+        min_score=request.min_score,
+    )
 
     return answer_from_retrieval_response(
         request=request,
         retrieval_response=retrieval_response,
         provider=provider,
+        gate_summary=gate_summary,
     )

@@ -158,7 +158,7 @@ def test_real_index_answer_lists_only_the_labels_it_used(
     assert payload["status"] == "ok"
     assert payload["answer_status"] == "ok"
     assert payload["provider_name"] == "mock"
-    assert payload["total_results"] >= 2
+    assert payload["total_results"] >= 1
     assert payload["evidence_count"] == payload["total_results"]
     assert payload["citations"] == ["[1]"]
     assert payload["available_citations"] == all_labels(payload)

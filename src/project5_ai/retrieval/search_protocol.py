@@ -9,7 +9,9 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any, Final
 
-SEARCH_OUTPUT_SCHEMA_VERSION: Final[str] = "search_results.v1"
+SEARCH_OUTPUT_SCHEMA_VERSION: Final[str] = "search_results.v2"
+# Every result object carries this key: a number from 0 to 1. See retrieval/coverage.py.
+SEARCH_RESULT_COVERAGE_KEY: Final[str] = "query_term_coverage"
 SEARCH_EXIT_FAILED: Final[int] = 1
 SEARCH_EXIT_INDEX_MISSING: Final[int] = 3
 SEARCH_EXIT_INDEX_INCONSISTENT: Final[int] = 4

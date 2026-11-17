@@ -88,6 +88,7 @@ def build_record(**overrides: Any) -> dict[str, Any]:
         "document_id": "chunk_ragdoc_project1_events_sample_evt_sample_001_0000",
         "text": "Project 1 streaming event record evt_sample_001.",
         "score": 0.91,
+        "query_term_coverage": 1.0,
         "rerank_score": 0.95,
         "rerank_explanation": {
             "matched_keywords": ["project", "streaming"],

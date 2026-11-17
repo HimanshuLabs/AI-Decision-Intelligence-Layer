@@ -39,6 +39,7 @@ from project5_ai.retrieval.search_protocol import (
     SEARCH_EXIT_INDEX_INCONSISTENT,
     SEARCH_EXIT_INDEX_MISSING,
     SEARCH_OUTPUT_SCHEMA_VERSION,
+    SEARCH_RESULT_COVERAGE_KEY,
 )
 
 DEFAULT_INDEX_PATH = Path("data/generated/vector_index")
@@ -248,6 +249,22 @@ def _coerce_optional_float(value: Any) -> float | None:
     return number
 
 
+def _coerce_coverage(record: dict[str, Any]) -> float:
+    """Return the query term coverage of a result.
+
+    Every result must carry one. A result without a valid one is malformed
+    output, so it can never be mistaken for usable evidence.
+    """
+    value = record.get(SEARCH_RESULT_COVERAGE_KEY)
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise _malformed("search result has no numeric query_term_coverage.")
+
+    coverage = float(value)
+    if not math.isfinite(coverage) or not 0.0 <= coverage <= 1.0:
+        raise _malformed("search result query_term_coverage is not between 0 and 1.")
+    return coverage
+
+
 def _coerce_optional_datetime(value: Any) -> datetime | None:
     """Coerce an optional ISO-8601 timestamp into a datetime."""
     if value is None:
@@ -296,6 +313,7 @@ def _build_retrieved_document(record: dict[str, Any]) -> RetrievedDocument:
         ),
         rerank_score=_coerce_optional_float(record.get("rerank_score")),
         rerank_explanation=rerank_explanation,
+        query_term_coverage=_coerce_coverage(record),
     )
 
 

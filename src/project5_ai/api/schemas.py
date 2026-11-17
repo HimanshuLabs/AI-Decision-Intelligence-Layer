@@ -167,6 +167,7 @@ class RetrievedDocument(BaseModel):
     citation: ApiCitation
     rerank_score: float | None = None
     rerank_explanation: dict[str, Any] | None = None
+    query_term_coverage: float | None = Field(default=None, ge=0.0, le=1.0)
 
     @field_validator("document_id")
     @classmethod

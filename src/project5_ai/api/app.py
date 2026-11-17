@@ -35,6 +35,7 @@ from project5_ai.api.metrics import (
     observe_llm_provider_failure,
     observe_retrieval_response,
 )
+from project5_ai.api.relevance import DEFAULT_RELEVANCE_GATE, RelevanceGate
 from project5_ai.api.retrieve_service import retrieve_documents_with_local_index
 from project5_ai.api.schemas import (
     AnswerRequest,
@@ -319,7 +320,10 @@ def build_local_retrieve_handler(index_path: Path) -> RetrieveHandler:
     return handler
 
 
-def build_local_answer_handler(index_path: Path) -> AnswerHandler:
+def build_local_answer_handler(
+    index_path: Path,
+    relevance_gate: RelevanceGate = DEFAULT_RELEVANCE_GATE,
+) -> AnswerHandler:
     """Build the default local answer handler."""
 
     def handler(
@@ -330,6 +334,7 @@ def build_local_answer_handler(index_path: Path) -> AnswerHandler:
             request=request,
             context=context,
             index_path=index_path,
+            relevance_gate=relevance_gate,
         )
 
     return handler
@@ -341,13 +346,21 @@ def create_app(
     retrieve_handler: RetrieveHandler | None = None,
     answer_handler: AnswerHandler | None = None,
     api_metrics: ApiMetrics | None = None,
+    relevance_gate: RelevanceGate | None = None,
 ) -> FastAPI:
-    """Create the Project 5 retrieval API application."""
+    """Create the Project 5 retrieval API application.
+
+    relevance_gate replaces the default gate of the local /answer handler. It is
+    a server setting; no request can change it.
+    """
     active_document_search_handler = (
         document_search_handler or build_local_document_search_handler(index_path)
     )
     active_retrieve_handler = retrieve_handler or build_local_retrieve_handler(index_path)
-    active_answer_handler = answer_handler or build_local_answer_handler(index_path)
+    active_answer_handler = answer_handler or build_local_answer_handler(
+        index_path,
+        relevance_gate or DEFAULT_RELEVANCE_GATE,
+    )
     active_api_metrics = api_metrics or create_api_metrics()
 
     app = FastAPI(
