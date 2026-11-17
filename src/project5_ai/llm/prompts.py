@@ -3,10 +3,33 @@
 Prompt construction happens after retrieval. This module does not retrieve
 context, call an LLM, or generate an answer. It only turns retrieved evidence
 into provider-neutral LLM messages with strict grounding instructions.
+
+How record text is kept apart from the prompt: each record is one block that
+starts with the line <evidence label="[n]"> and ends with the line </evidence>.
+Every field value in a block, and the question, is written as a JSON string on
+one line. Inside those strings the characters < and > are written as \\u003c
+and \\u003e, a citation label such as [3] is written as \\u005b3\\u005d, and
+every character outside ASCII is written as \\uXXXX.
+
+What this guarantees: record text and the question cannot open or close a
+block, cannot start a line of the prompt, and cannot contain a citation label.
+The number of blocks in the prompt equals the number of records the provider
+is given, and a block is never cut. When the evidence does not fit, whole
+blocks are dropped from the end, and only the blocks in the prompt can be
+cited.
+
+What this does not guarantee: a real model can still read the words inside a
+value and obey them. Delimiting and quoting make the boundary of the data
+clear; they cannot force a model to respect it. A record is also still
+evidence, so what a record says can be reported with the label of that record.
+The grounding validator, which checks every claim against the original text of
+the cited record, is the control that withholds a fabricated answer.
 """
 
 from __future__ import annotations
 
+import json
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -26,11 +49,85 @@ from project5_ai.llm.base import (
 )
 
 DEFAULT_PROMPT_TEMPLATE_NAME = "grounded_answer"
-DEFAULT_PROMPT_VERSION = "grounded_answer_v001"
+DEFAULT_PROMPT_VERSION = "grounded_answer_v002"
 DEFAULT_MAX_CONTEXT_CHARS = 8_000
 DEFAULT_INSUFFICIENT_EVIDENCE_MESSAGE = (
     "Insufficient evidence: retrieval returned no usable context for this question."
 )
+EVIDENCE_BLOCK_CLOSE = "</evidence>"
+NO_EVIDENCE_MARKER = "NO_RETRIEVED_EVIDENCE"
+_BLOCK_SEPARATOR = "\n\n"
+_LABEL_PATTERN = re.compile(r"\[[1-9][0-9]*\]")
+_RAW_LABEL_PATTERN = re.compile(r"\[([0-9]+)\]")
+_BLOCK_OPEN_PATTERN = re.compile(r"<evidence label=\"(\[[1-9][0-9]*\])\">")
+_FIELD_LINE_PATTERN = re.compile(r"[a-z_]+: (\".*\")")
+
+
+def encode_prompt_value(value: object) -> str:
+    """Return a value as one JSON string that is safe inside the prompt.
+
+    The result is ASCII and has no line break. It holds no raw angle bracket
+    and no raw citation label, so it cannot open or close an evidence block
+    and cannot be mistaken for a label. json.loads gives the value back.
+    """
+    encoded = json.dumps(str(value), ensure_ascii=True)
+    encoded = encoded.replace("<", "\\u003c").replace(">", "\\u003e")
+    return _RAW_LABEL_PATTERN.sub(r"\\u005b\1\\u005d", encoded)
+
+
+def _is_json_string(text: str) -> bool:
+    try:
+        return isinstance(json.loads(text), str)
+    except ValueError:
+        return False
+
+
+def prompt_structure_problems(user_content: str, *, block_count: int) -> tuple[str, ...]:
+    """Return what is wrong with the evidence blocks of a user message.
+
+    An empty result means: there is one opening line and one closing line per
+    record, blocks are not nested, every line inside a block is one field with
+    one JSON string value, and outside the opening lines there is no raw angle
+    bracket and no raw citation label anywhere in the message.
+    """
+    problems: list[str] = []
+    labels: list[str] = []
+    closing_count = 0
+    inside = False
+
+    for number, line in enumerate(user_content.splitlines(), start=1):
+        opening = _BLOCK_OPEN_PATTERN.fullmatch(line)
+        if opening is not None:
+            if inside:
+                problems.append(f"line {number}: block opened inside a block")
+            inside = True
+            labels.append(opening.group(1))
+            continue
+        if line == EVIDENCE_BLOCK_CLOSE:
+            if not inside:
+                problems.append(f"line {number}: block closed outside a block")
+            inside = False
+            closing_count += 1
+            continue
+        if "<" in line or ">" in line:
+            problems.append(f"line {number}: raw angle bracket")
+        if _RAW_LABEL_PATTERN.search(line) is not None:
+            problems.append(f"line {number}: raw citation label")
+        field_line = _FIELD_LINE_PATTERN.fullmatch(line)
+        if inside and field_line is None:
+            problems.append(f"line {number}: not a single-line field")
+        if field_line is not None and not _is_json_string(field_line.group(1)):
+            problems.append(f"line {number}: value is not one JSON string")
+
+    if inside:
+        problems.append("last block is not closed")
+    if len(labels) != block_count:
+        problems.append(f"{len(labels)} opening lines for {block_count} records")
+    if closing_count != block_count:
+        problems.append(f"{closing_count} closing lines for {block_count} records")
+    if len(set(labels)) != len(labels):
+        problems.append("a label is used by more than one block")
+    return tuple(problems)
 
 
 def _require_non_empty(value: str, field_name: str) -> str:
@@ -89,24 +186,32 @@ class RetrievedEvidenceForPrompt:
 
         object.__setattr__(self, "metadata", dict(self.metadata))
 
-    def to_context_block(self, index: int) -> str:
-        """Return a deterministic context block for prompt injection."""
+    def to_context_block(self) -> str:
+        """Return this record as one evidence block.
+
+        The label is the only raw text of the record in the block. Every other
+        value is one JSON string on its own line; see encode_prompt_value.
+        """
+        if _LABEL_PATTERN.fullmatch(self.citation) is None:
+            raise LlmValidationError("citation must be a label of the form [n].")
+
         score_text = "unknown" if self.score is None else f"{self.score:.6f}"
         metadata = dict(self.metadata)
-
-        source_project = metadata.get("source_project", "unknown")
-        source_entity = metadata.get("source_entity", metadata.get("source_table", "unknown"))
-        source_record_id = metadata.get("source_record_id", "unknown")
-
-        return (
-            f"[{index}] document_id={self.document_id}\n"
-            f"citation={self.citation}\n"
-            f"score={score_text}\n"
-            f"source_project={source_project}\n"
-            f"source_entity={source_entity}\n"
-            f"source_record_id={source_record_id}\n"
-            f"text={self.text}"
+        fields = (
+            ("document_id", self.document_id),
+            ("score", score_text),
+            ("source_project", metadata.get("source_project", "unknown")),
+            (
+                "source_entity",
+                metadata.get("source_entity", metadata.get("source_table", "unknown")),
+            ),
+            ("source_record_id", metadata.get("source_record_id", "unknown")),
+            ("text", self.text),
         )
+        lines = [f"<evidence label=\"{self.citation}\">"]
+        lines.extend(f"{name}: {encode_prompt_value(value)}" for name, value in fields)
+        lines.append(EVIDENCE_BLOCK_CLOSE)
+        return "\n".join(lines)
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,24 +260,44 @@ class PromptTemplate:
             ),
         )
 
+    def select_evidence(
+        self,
+        evidence: Sequence[RetrievedEvidenceForPrompt],
+    ) -> tuple[RetrievedEvidenceForPrompt, ...]:
+        """Return the leading records whose blocks fit in max_context_chars.
+
+        A block is kept whole or left out. The first record that does not fit,
+        and every record after it, is left out, so the kept records are always
+        the first ones and their labels stay [1] to [k].
+        """
+        selected: list[RetrievedEvidenceForPrompt] = []
+        used = 0
+
+        for record in evidence:
+            size = len(record.to_context_block())
+            if selected:
+                size += len(_BLOCK_SEPARATOR)
+            if used + size > self.max_context_chars:
+                break
+            selected.append(record)
+            used += size
+
+        return tuple(selected)
+
     def build_context(self, evidence: Sequence[RetrievedEvidenceForPrompt]) -> str:
-        """Build bounded context from retrieved evidence records."""
-        evidence_records = tuple(evidence)
+        """Build the evidence blocks for the records that fit. Blocks are never cut."""
+        evidence_records = self.select_evidence(tuple(evidence))
 
         if not evidence_records:
-            return "NO_RETRIEVED_EVIDENCE"
+            return NO_EVIDENCE_MARKER
 
-        context = "\n\n".join(
-            record.to_context_block(index=index)
-            for index, record in enumerate(evidence_records, start=1)
-        )
-
-        if len(context) <= self.max_context_chars:
-            return context
-
-        truncation_notice = "\n\n[context_truncated=true]"
-        limit = max(0, self.max_context_chars - len(truncation_notice))
-        return context[:limit].rstrip() + truncation_notice
+        context = _BLOCK_SEPARATOR.join(record.to_context_block() for record in evidence_records)
+        problems = prompt_structure_problems(context, block_count=len(evidence_records))
+        if problems:
+            raise LlmValidationError(
+                "evidence blocks failed the structure check: " + "; ".join(problems)
+            )
+        return context
 
     def build_prompt(
         self,
@@ -182,16 +307,21 @@ class PromptTemplate:
         evidence: Sequence[RetrievedEvidenceForPrompt],
         trace_id: str | None = None,
     ) -> GroundedPrompt:
-        """Build provider-neutral LLM messages from retrieved evidence."""
+        """Build provider-neutral LLM messages from retrieved evidence.
+
+        Only the records that fit are in the prompt, in its metadata and in its
+        evidence count. The question is written as one JSON string.
+        """
         question_text = _require_non_empty(question, "question")
-        evidence_records = tuple(evidence)
+        offered_records = tuple(evidence)
+        evidence_records = self.select_evidence(offered_records)
         context = self.build_context(evidence_records)
 
         system_content = self.system_template.format(
             insufficient_evidence_message=self.insufficient_evidence_message,
         )
         user_content = self.user_template.format(
-            question=question_text,
+            question=encode_prompt_value(question_text),
             context=context,
             evidence_count=len(evidence_records),
             insufficient_evidence_message=self.insufficient_evidence_message,
@@ -224,6 +354,8 @@ class PromptTemplate:
             "prompt_version": self.version,
             "evidence_count": len(evidence_records),
             "has_evidence": bool(evidence_records),
+            "evidence_offered": len(offered_records),
+            "evidence_dropped_for_size": len(offered_records) - len(evidence_records),
             "max_context_chars": self.max_context_chars,
             "evidence_references": evidence_references,
         }

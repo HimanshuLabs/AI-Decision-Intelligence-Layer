@@ -85,18 +85,29 @@ def build_answer_response(
     answer_result: GroundedAnswerResult,
     gate_summary: GateSummary | None = None,
 ) -> AnswerResponse:
-    """Convert retrieval and generation outputs into the public API schema."""
-    returned_results = retrieval_response.results if request.include_evidence else []
+    """Convert retrieval and generation outputs into the public API schema.
+
+    When evidence blocks were dropped because they did not fit the prompt, the
+    response keeps the same leading results, so label [n] is still results[n-1].
+    """
+    prompt_results = list(retrieval_response.results)
+    total_results = retrieval_response.total_results
+    status = retrieval_response.status
     answer_metadata = dict(answer_result.metadata)
+    if answer_metadata.get("evidence_dropped_for_size"):
+        prompt_results = prompt_results[: answer_result.evidence_count]
+        total_results = len(prompt_results)
+        status = "ok" if prompt_results else "empty"
+    returned_results = prompt_results if request.include_evidence else []
     if gate_summary is not None:
         answer_metadata["relevance_gate"] = gate_summary.to_metadata()
 
     return AnswerResponse(
-        status=retrieval_response.status,
+        status=status,
         query=retrieval_response.query,
         request_id=retrieval_response.request_id,
         trace_id=retrieval_response.trace_id,
-        total_results=retrieval_response.total_results,
+        total_results=total_results,
         results=returned_results,
         debug_trace=retrieval_response.debug_trace,
         answer_status=answer_result.status.value,

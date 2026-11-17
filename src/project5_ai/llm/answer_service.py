@@ -49,6 +49,7 @@ PROVIDER_DECLINED_REASON = "provider_declined"
 GROUNDING_REJECTED_REASON = "grounding_rejected"
 EMPTY_RETRIEVAL_REASON = "empty_retrieval"
 PROMPT_REJECTED_REASON = "prompt_rejected"
+EVIDENCE_TOO_LARGE_REASON = "evidence_exceeds_prompt_limit"
 
 
 class GroundedAnswerStatus(StrEnum):
@@ -255,8 +256,14 @@ def build_insufficient_evidence_answer(
     retrieval_response: RetrieveResponse,
     prompt_template: PromptTemplate,
     reason: str = EMPTY_RETRIEVAL_REASON,
+    evidence_dropped_for_size: int | None = None,
 ) -> GroundedAnswerResult:
     """Return deterministic insufficient-evidence result without provider call."""
+    size_metadata = (
+        {}
+        if evidence_dropped_for_size is None
+        else {"evidence_dropped_for_size": evidence_dropped_for_size}
+    )
     return GroundedAnswerResult(
         request_id=retrieval_response.request_id,
         trace_id=retrieval_response.trace_id,
@@ -271,6 +278,7 @@ def build_insufficient_evidence_answer(
             "retrieval_total_results": retrieval_response.total_results,
             "provider_called": False,
             "reason": reason,
+            **size_metadata,
         },
     )
 
@@ -282,6 +290,7 @@ def build_generated_answer_result(
     evidence: Sequence[RetrievedEvidenceForPrompt],
     grounding_validation: Mapping[str, Any],
     insufficient_evidence_message: str = DEFAULT_INSUFFICIENT_EVIDENCE_MESSAGE,
+    evidence_dropped_for_size: int = 0,
 ) -> GroundedAnswerResult:
     """Build the answer service result from provider output and its validation.
 
@@ -299,6 +308,7 @@ def build_generated_answer_result(
         "llm_metadata": dict(generation_result.metadata),
         "evidence_document_ids": [record.document_id for record in evidence],
         "grounding_validation": validation,
+        "evidence_dropped_for_size": evidence_dropped_for_size,
     }
     citations: tuple[str, ...] = ()
 
@@ -354,7 +364,10 @@ def generate_grounded_answer(
     grounded prompt and calls the injected provider. Provider output that
     cannot be verified against the evidence it cites is withheld, not raised.
     Evidence or a prompt that the prompt model rejects is a service error, never
-    an unhandled one.
+    an unhandled one. Evidence that does not fit the prompt is dropped as whole
+    blocks from the end; only the blocks in the prompt are checked and offered
+    as citations, and when not even the first block fits the provider is not
+    called.
     """
     active_template = prompt_template or load_prompt_template(
         prompt_config_path,
@@ -405,6 +418,17 @@ def generate_grounded_answer(
             reason=PROMPT_REJECTED_REASON,
         ) from exc
 
+    evidence = evidence[: prompt.evidence_count]
+    dropped_for_size = int(prompt.metadata.get("evidence_dropped_for_size", 0))
+
+    if not evidence:
+        return build_insufficient_evidence_answer(
+            retrieval_response=retrieval_response,
+            prompt_template=active_template,
+            reason=EVIDENCE_TOO_LARGE_REASON,
+            evidence_dropped_for_size=dropped_for_size,
+        )
+
     try:
         generation_result = provider.generate(generation_request)
     except LlmProviderError as exc:
@@ -423,5 +447,6 @@ def generate_grounded_answer(
         generation_result=generation_result,
         evidence=evidence,
         grounding_validation=grounding_validation.to_metadata(),
+        evidence_dropped_for_size=dropped_for_size,
         insufficient_evidence_message=active_template.insufficient_evidence_message,
     )

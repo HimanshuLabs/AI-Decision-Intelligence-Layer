@@ -110,15 +110,18 @@ def test_prompt_template_rejects_invalid_max_context_chars() -> None:
 def test_retrieved_evidence_context_block_preserves_lineage() -> None:
     evidence = build_evidence()
 
-    block = evidence.to_context_block(index=1)
+    block = evidence.to_context_block()
 
-    assert "[1] document_id=chunk_project1_evt_sample_001" in block
-    assert "citation=[1]" in block
-    assert "score=0.910000" in block
-    assert "source_project=project1" in block
-    assert "source_entity=events_sample" in block
-    assert "source_record_id=evt_sample_001" in block
-    assert "text=Project 1 streaming event evt_sample_001 viewed sku_001." in block
+    assert block.splitlines() == [
+        "<evidence label=\"[1]\">",
+        "document_id: \"chunk_project1_evt_sample_001\"",
+        "score: \"0.910000\"",
+        "source_project: \"project1\"",
+        "source_entity: \"events_sample\"",
+        "source_record_id: \"evt_sample_001\"",
+        "text: \"Project 1 streaming event evt_sample_001 viewed sku_001.\"",
+        "</evidence>",
+    ]
 
 
 @pytest.mark.parametrize("field_name", ("document_id", "text", "citation"))
@@ -144,8 +147,8 @@ def test_prompt_context_truncates_to_context_guard() -> None:
 
     context = template.build_context((evidence,))
 
-    assert len(context) <= 80 + len("\n\n[context_truncated=true]")
-    assert "[context_truncated=true]" in context
+    assert context == "NO_RETRIEVED_EVIDENCE"
+    assert template.select_evidence((evidence,)) == ()
 
 
 def test_build_grounded_prompt_with_evidence_creates_system_and_user_messages() -> None:
@@ -277,7 +280,7 @@ def test_loaded_project_prompt_builds_context_only_generation_request() -> None:
 
     assert request.temperature == 0.0
     assert request.max_output_tokens == 512
-    assert request.prompt_version == "grounded_answer_v001"
+    assert request.prompt_version == "grounded_answer_v002"
     assert "Retrieval is the source of truth" in request.messages[0].content
     assert "Do not use outside knowledge" in request.messages[0].content
     assert "Show Project 1 streaming events." in request.messages[1].content

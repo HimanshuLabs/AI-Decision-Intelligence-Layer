@@ -184,7 +184,7 @@ def test_answer_from_retrieval_response_handles_empty_evidence() -> None:
     assert response.total_results == 0
     assert response.results == []
     assert response.provider_name is None
-    assert response.prompt_version == "grounded_answer_v001"
+    assert response.prompt_version == "grounded_answer_v002"
     assert response.answer_metadata["provider_called"] is False
     assert provider.requests == []
 
@@ -224,7 +224,7 @@ def test_answer_with_local_index_retrieves_then_generates_grounded_answer() -> N
     assert response.citations == ["[1]"]
     assert response.provider_name == "static"
     assert response.model_name == "static-model"
-    assert response.prompt_version == "grounded_answer_v001"
+    assert response.prompt_version == "grounded_answer_v002"
     assert response.usage["total_tokens"] == 33
     assert response.generation_latency_ms == 4.5
     assert response.answer_metadata["retrieval_total_results"] == 1
