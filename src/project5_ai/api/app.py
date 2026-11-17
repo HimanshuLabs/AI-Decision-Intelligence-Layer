@@ -30,11 +30,27 @@ from project5_ai.api.errors import (
     service_unavailable,
 )
 from project5_ai.api.metrics import (
+    PROVIDER_CALL_COMPLETED,
+    PROVIDER_CALL_FAILED,
+    PROVIDER_GENERATION_FAILED_REASON,
     ApiMetrics,
+    IndexGaugeRefresher,
+    answer_refusal_reason,
     create_api_metrics,
+    is_provider_failure,
+    observe_answer_empty_retrieval,
+    observe_answer_failure,
+    observe_answer_refusal,
+    observe_answer_request_duration,
     observe_answer_response,
+    observe_answer_withheld,
+    observe_document_search_response,
+    observe_invalid_request,
+    observe_llm_provider_call,
     observe_llm_provider_failure,
     observe_retrieval_response,
+    offered_result_count,
+    provider_was_called,
 )
 from project5_ai.api.relevance import DEFAULT_RELEVANCE_GATE, RelevanceGate
 from project5_ai.api.retrieve_service import retrieve_documents_with_local_index
@@ -349,6 +365,103 @@ def build_local_answer_handler(
     return handler
 
 
+def observe_completed_answer(
+    *,
+    metrics: ApiMetrics,
+    request: AnswerRequest,
+    response: AnswerResponse,
+    duration_seconds: float,
+) -> None:
+    """Record the metrics of an answer request that got a 200 response.
+
+    Every count here can be read off the audit record of the same request:
+    the empty-retrieval counter rises when retrieval_total_results is 0, the
+    provider-call counter when a provider was called, the withheld counter for
+    the event answer.withheld, and the refusal counter for the answer status
+    insufficient_evidence.
+    """
+    provider = response.provider_name or request.llm_provider
+    answer_metadata = response.answer_metadata
+
+    observe_answer_response(
+        metrics=metrics,
+        status=response.status,
+        answer_status=response.answer_status,
+        provider=provider,
+        generation_latency_ms=response.generation_latency_ms,
+    )
+    observe_answer_request_duration(
+        metrics=metrics,
+        provider=provider,
+        answer_status=response.answer_status,
+        duration_seconds=duration_seconds,
+    )
+    if offered_result_count(answer_metadata, fallback=response.total_results) == 0:
+        observe_answer_empty_retrieval(metrics=metrics, mode=request.mode)
+    if provider_was_called(answer_metadata, provider_name=response.provider_name):
+        observe_llm_provider_call(
+            metrics=metrics,
+            provider=provider,
+            outcome=PROVIDER_CALL_COMPLETED,
+        )
+    if is_withheld_answer(response):
+        observe_answer_withheld(metrics=metrics, provider=provider)
+    if response.answer_status == "insufficient_evidence":
+        observe_answer_refusal(
+            metrics=metrics,
+            reason=answer_refusal_reason(answer_metadata),
+        )
+
+
+def observe_failed_answer(
+    *,
+    metrics: ApiMetrics,
+    request: AnswerRequest,
+    answer_status: str,
+    failure_reason: str,
+    search_failed: bool,
+    duration_seconds: float,
+) -> None:
+    """Record the metrics of an answer request that got a 503 response.
+
+    failure_reason is the reason of the failure log line and of the audit
+    record; the failure counter rises under it. After a failed search nothing
+    else rises. After a failed answer the provider-failure counter rises only
+    when the provider was unavailable or its call failed, and the provider-call
+    counter only when a call was made.
+    """
+    provider = request.llm_provider
+
+    observe_answer_response(
+        metrics=metrics,
+        status="error",
+        answer_status=answer_status,
+        provider=provider,
+        generation_latency_ms=None,
+    )
+    observe_answer_request_duration(
+        metrics=metrics,
+        provider=provider,
+        answer_status=answer_status,
+        duration_seconds=duration_seconds,
+    )
+    observe_answer_failure(metrics=metrics, reason=failure_reason)
+    if search_failed:
+        return
+    if is_provider_failure(failure_reason):
+        observe_llm_provider_failure(
+            metrics=metrics,
+            provider=provider,
+            error_code="ANSWER_GENERATION_FAILED",
+        )
+    if failure_reason == PROVIDER_GENERATION_FAILED_REASON:
+        observe_llm_provider_call(
+            metrics=metrics,
+            provider=provider,
+            outcome=PROVIDER_CALL_FAILED,
+        )
+
+
 @asynccontextmanager
 async def service_lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Turn the service log on while the server runs.
@@ -395,6 +508,18 @@ def create_app(
     )
     active_api_metrics = api_metrics or create_api_metrics()
 
+    def read_index_for_gauges() -> tuple[str, int]:
+        index = build_index_status(index_path=index_path)
+        return index.status, index.document_count
+
+    index_gauges = IndexGaugeRefresher(
+        metrics=active_api_metrics,
+        index_path=index_path,
+        index_name=DEFAULT_INDEX_NAME,
+        backend=DEFAULT_INDEX_BACKEND,
+        read_index=read_index_for_gauges,
+    )
+
     app = FastAPI(
         title="Project 5 Retrieval API",
         description=(
@@ -410,7 +535,11 @@ def create_app(
         request: Request,
         exc: RequestValidationError,
     ) -> JSONResponse:
-        """Answer an invalid request with a 422 body that can always be encoded."""
+        """Answer an invalid request with a 422 body that can always be encoded.
+
+        The refusal is counted here, where its log line is written.
+        """
+        observe_invalid_request(metrics=active_api_metrics, path=request.url.path)
         return request_validation_response(request, exc)
 
     app.mount(
@@ -441,7 +570,14 @@ def create_app(
 
     @app.get("/metrics", response_class=Response)
     def metrics() -> Response:
-        """Return Prometheus text exposition for API metrics."""
+        """Return Prometheus text exposition for API metrics.
+
+        The index gauges are brought up to date first. That reads the index
+        only when its files changed since the last scrape. This route is a
+        plain function on purpose: the web server runs it in a worker thread,
+        so reading the index never blocks the event loop.
+        """
+        index_gauges.refresh()
         return Response(
             content=generate_latest(active_api_metrics.registry),
             media_type=CONTENT_TYPE_LATEST,
@@ -454,8 +590,13 @@ def create_app(
     ) -> DocumentSearchResponse:
         """Return document search results from the local retrieval index."""
         try:
-            return active_document_search_handler(request=request, context=context)
+            response = active_document_search_handler(request=request, context=context)
         except DocumentSearchServiceError as exc:
+            observe_document_search_response(
+                metrics=active_api_metrics,
+                status="error",
+                mode=request.mode,
+            )
             log_request_failure(
                 event="search_failed",
                 context=context,
@@ -468,6 +609,13 @@ def create_app(
                 code="RETRIEVAL_FAILED",
                 message=exc.public_message,
             ) from exc
+
+        observe_document_search_response(
+            metrics=active_api_metrics,
+            status=response.status,
+            mode=request.mode,
+        )
+        return response
 
     @app.post("/retrieve", response_model=RetrieveResponse)
     def retrieve(
@@ -516,16 +664,18 @@ def create_app(
         context: Annotated[ApiRequestContext, Depends(get_request_context)],
     ) -> AnswerResponse:
         """Retrieve evidence first, then generate a grounded answer."""
+        started_at = time.perf_counter()
         with request_context(context.request_id):
             try:
                 response = active_answer_handler(request=request, context=context)
             except DocumentSearchServiceError as exc:
-                observe_answer_response(
+                observe_failed_answer(
                     metrics=active_api_metrics,
-                    status="error",
+                    request=request,
                     answer_status="retrieval_failed",
-                    provider=request.llm_provider,
-                    generation_latency_ms=None,
+                    failure_reason=exc.reason.value,
+                    search_failed=True,
+                    duration_seconds=time.perf_counter() - started_at,
                 )
                 audit_payload = answer_failure_audit_payload(
                     request=request,
@@ -551,17 +701,13 @@ def create_app(
                     message=exc.public_message,
                 ) from exc
             except AnswerServiceError as exc:
-                observe_answer_response(
+                observe_failed_answer(
                     metrics=active_api_metrics,
-                    status="error",
+                    request=request,
                     answer_status="generation_failed",
-                    provider=request.llm_provider,
-                    generation_latency_ms=None,
-                )
-                observe_llm_provider_failure(
-                    metrics=active_api_metrics,
-                    provider=request.llm_provider,
-                    error_code="ANSWER_GENERATION_FAILED",
+                    failure_reason=exc.reason,
+                    search_failed=False,
+                    duration_seconds=time.perf_counter() - started_at,
                 )
                 audit_payload = answer_failure_audit_payload(
                     request=request,
@@ -587,12 +733,11 @@ def create_app(
                     message=exc.public_message,
                 ) from exc
 
-            observe_answer_response(
+            observe_completed_answer(
                 metrics=active_api_metrics,
-                status=response.status,
-                answer_status=response.answer_status,
-                provider=response.provider_name or request.llm_provider,
-                generation_latency_ms=response.generation_latency_ms,
+                request=request,
+                response=response,
+                duration_seconds=time.perf_counter() - started_at,
             )
             audit_payload = answer_response_audit_payload(response)
             if is_withheld_answer(response):

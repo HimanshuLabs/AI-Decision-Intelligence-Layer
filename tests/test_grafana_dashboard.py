@@ -18,6 +18,7 @@ IMPLEMENTED_PROJECT5_METRICS = {
     "project5_insufficient_evidence_total",
     "project5_llm_provider_selected_total",
     "project5_llm_provider_failure_total",
+    "project5_llm_provider_calls_total",
     "project5_index_document_count",
 }
 

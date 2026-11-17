@@ -777,22 +777,40 @@ Implemented API metrics:
 | Metric | Type | Purpose |
 | --- | --- | --- |
 | `project5_retrieval_requests_total` | Counter | Counts `/retrieve` requests by retrieval status and mode. |
-| `project5_retrieval_latency_seconds` | Histogram | Tracks `/retrieve` latency by retrieval status and mode. |
-| `project5_empty_retrieval_total` | Counter | Counts retrieval responses with zero usable evidence. |
+| `project5_retrieval_latency_seconds` | Histogram | Tracks `/retrieve` latency by retrieval status and mode. Buckets reach 20 s; a search is stopped after 15 s. |
+| `project5_empty_retrieval_total` | Counter | Counts completed searches that left no usable evidence, by `endpoint` (`retrieve` or `answer`) and mode. A failed search is not counted. |
 | `project5_answer_requests_total` | Counter | Counts `/answer` requests by retrieval status, answer status, and provider. |
-| `project5_answer_generation_latency_seconds` | Histogram | Tracks answer-generation latency by provider and answer status. |
+| `project5_answer_generation_latency_seconds` | Histogram | Tracks answer-generation latency, as the provider reported it, by provider and answer status. Buckets reach 120 s, the provider timeout. |
 | `project5_insufficient_evidence_total` | Counter | Counts `/answer` responses that correctly returned insufficient evidence. |
-| `project5_llm_provider_selected_total` | Counter | Counts selected answer providers. |
-| `project5_llm_provider_failure_total` | Counter | Counts LLM provider failures by provider and error code. |
-| `project5_index_document_count` | Gauge | Collector-level gauge for local vector index document count. |
+| `project5_llm_provider_selected_total` | Counter | Counts `/answer` requests by the provider they selected, whether or not the provider was called. |
+| `project5_llm_provider_failure_total` | Counter | Counts LLM provider failures by provider and error code: the provider was unavailable or its call failed. A rejected prompt is not counted. |
+| `project5_index_document_count` | Gauge | Document count of the local vector index, equal to `document_count` of `GET /index/status`. |
+| `project5_document_search_requests_total` | Counter | Counts `/documents/search` requests by status and mode. |
+| `project5_answer_request_duration_seconds` | Histogram | Time `/answer` spent on a request, search and generation together, by provider and answer status. Failed requests are included. |
+| `project5_llm_provider_calls_total` | Counter | Counts generation calls made to a provider, by provider and `outcome` (`completed` or `failed`). |
+| `project5_answer_withheld_total` | Counter | Counts generated answers withheld by grounding validation, by provider. |
+| `project5_answer_refusals_total` | Counter | Counts insufficient-evidence answers by `reason`: `empty_retrieval`, `below_relevance_floor`, `below_min_score`, `evidence_exceeds_prompt_limit`, `provider_declined`, `other`. |
+| `project5_index_status` | Gauge | 1 for the current status of the index (`ok`, `empty` or `error`), 0 for the other two; equal to `status` of `GET /index/status`. |
+| `project5_answer_failures_total` | Counter | Counts `/answer` requests that ended in a 503, by `reason`: `timeout`, `index_unavailable`, `index_inconsistent`, `search_failed`, `malformed_output`, `prompt_rejected`, `provider_unavailable`, `generation_failed`, `unsupported_provider`, `other`. |
+| `project5_request_invalid_total` | Counter | Counts requests refused with a 422, by `endpoint`: `documents_search`, `retrieve`, `answer`, `other`. The URL path is never a label value. |
 
 Current instrumentation coverage:
 
 - `/retrieve` records successful, empty, and retrieval-error responses.
-- `/answer` records successful, insufficient-evidence, retrieval-failure, and generation-failure responses.
-- `/answer` records provider failure only for answer-generation failures.
+- `/documents/search` records its request count only.
+- `/answer` records successful, insufficient-evidence, withheld, retrieval-failure, and generation-failure responses.
+- `/answer` records a provider failure only when the provider was unavailable or its call failed.
 - Empty retrieval is counted as an evidence outcome, not an exception.
 - Insufficient evidence is counted as a valid answer outcome when no usable context exists.
+- Every label value comes from a fixed set in the code. No label carries a query, an ID or error text.
+- The two index gauges are refreshed when `/metrics` is read. The index is read again only when the
+  modification time, size or inode of one of its files changed; otherwise a scrape costs six `stat` calls.
+- The reason `below_min_score` exists only as a metric label. The answer and its audit record say
+  `empty_retrieval` for that case; the audit record shows it as `relevance_gate.usable` above 0 with
+  `retrieval_total_results` 0.
+- A request refused with 422 raises `project5_request_invalid_total` and nothing else.
+- An `/answer` request that ends in a 503 raises `project5_answer_failures_total` under the reason of
+  its failure log line.
 
 Implemented local observability components:
 
