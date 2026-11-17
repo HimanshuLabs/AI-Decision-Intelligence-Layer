@@ -10,7 +10,7 @@
 
 templates:
   grounded_answer:
-    version: grounded_answer_v003
+    version: grounded_answer_v004
     temperature: 0.0
     max_output_tokens: 512
     max_context_chars: 8000

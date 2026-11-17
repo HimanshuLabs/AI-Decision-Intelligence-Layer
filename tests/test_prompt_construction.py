@@ -251,13 +251,13 @@ def call(app: FastAPI, path: str, payload: Any) -> httpx.Response:
     return asyncio.run(_request(app, path, payload))
 
 
-def test_prompt_version_is_v003_in_code_and_config() -> None:
+def test_prompt_version_is_v004_in_code_and_config() -> None:
     config_text = PROMPT_CONFIG_PATH.read_text(encoding="utf-8")
 
-    assert DEFAULT_PROMPT_VERSION == "grounded_answer_v003"
-    assert load_prompt_template(PROMPT_CONFIG_PATH).version == "grounded_answer_v003"
-    assert "version: grounded_answer_v003" in config_text
-    assert "grounded_answer_v002" not in config_text
+    assert DEFAULT_PROMPT_VERSION == "grounded_answer_v004"
+    assert load_prompt_template(PROMPT_CONFIG_PATH).version == "grounded_answer_v004"
+    assert "version: grounded_answer_v004" in config_text
+    assert "grounded_answer_v003" not in config_text
 
 
 def test_system_message_states_the_data_rules() -> None:
@@ -291,11 +291,11 @@ def test_values_are_single_ascii_lines_that_decode_to_the_original() -> None:
         assert encoded.isascii()
         assert len(encoded.splitlines()) == 1
         assert "<" not in encoded
-        assert ">" not in encoded
+        assert encoded.startswith("\"")
         assert re.search(r"\[\d+\]", encoded) is None
 
     assert encode_prompt_value("see [12]") == "\"see \\u005b12\\u005d\""
-    assert encode_prompt_value("<b>") == "\"\\u003cb\\u003e\""
+    assert encode_prompt_value("<b>") == "\"\\u003cb>\""
     assert encode_prompt_value(0.5) == "\"0.5\""
 
 
@@ -324,8 +324,9 @@ def test_a_closing_tag_in_record_text_is_escaped() -> None:
 
     assert user.count(EVIDENCE_BLOCK_CLOSE) == 1
     assert user.count("<evidence ") == 1
-    assert user.count("\\u003c/evidence\\u003e") == 2
-    assert "\\u003cevidence label=\\\"\\u005b3\\u005d\\\"\\u003e" in user
+    assert user.count("</evidence") == 1
+    assert user.count("\\u003c/evidence>") == 2
+    assert "\\u003cevidence label=\\\"\\u005b3\\u005d\\\">" in user
     assert field_values(user, "text") == [RECORD_START + FORGED_BLOCK]
 
 
@@ -345,7 +346,7 @@ def test_structure_check_names_each_kind_of_violation() -> None:
     broken = {
         "1 closing lines for 2 records": good.replace(EVIDENCE_BLOCK_CLOSE, "", 1),
         "raw citation label": good.replace("text: \"", "text: \"[2] ", 1),
-        "raw angle bracket": good.replace("text: \"", "text: \"<b> ", 1),
+        "raw opening angle bracket": good.replace("text: \"", "text: \"<b> ", 1),
         "not a single-line field": good.replace("text: \"", "text: \"first\nsecond ", 1),
         "value is not one JSON string": good.replace("text: \"", "text: \"a\" \"", 1),
         "block opened inside a block": good.replace(EVIDENCE_BLOCK_CLOSE, "", 1),
@@ -493,7 +494,7 @@ def test_the_validator_reads_the_original_text_not_the_escaped_form() -> None:
 
         assert result.status is expected, answer
         assert "\\u005b7\\u005d" in provider.user_message()
-        assert "\\u003c0.5\\u003e" in provider.user_message()
+        assert "\\u003c0.5>" in provider.user_message()
         assert result.available_citations == ("[1]",)
 
 
@@ -519,7 +520,7 @@ def test_a_fabricated_answer_citing_the_forged_label_is_withheld_end_to_end(
     validation = payload["answer_metadata"]["grounding_validation"]
 
     assert response.status_code == 200
-    assert payload["prompt_version"] == "grounded_answer_v003"
+    assert payload["prompt_version"] == "grounded_answer_v004"
     assert payload["answer_status"] == "error"
     assert payload["answer"] == WITHHELD_ANSWER_MESSAGE
     assert payload["citations"] == []
@@ -549,7 +550,7 @@ def test_the_mock_answer_for_the_forged_record_is_unchanged(
 
     assert response.status_code == 200
     assert payload["answer_status"] == "ok"
-    assert payload["prompt_version"] == "grounded_answer_v003"
+    assert payload["prompt_version"] == "grounded_answer_v004"
     assert payload["citations"] == ["[1]"]
     assert payload["answer"] == (
         "Mock grounded answer: Highest-ranked evidence identifies source record "

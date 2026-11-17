@@ -278,7 +278,7 @@ def test_loaded_project_prompt_builds_context_only_generation_request() -> None:
 
     assert request.temperature == 0.0
     assert request.max_output_tokens == 512
-    assert request.prompt_version == "grounded_answer_v003"
+    assert request.prompt_version == "grounded_answer_v004"
     assert "Retrieval is the source of truth" in request.messages[0].content
     assert "Do not use outside knowledge" in request.messages[0].content
     assert "Show Project 1 streaming events." in request.messages[1].content

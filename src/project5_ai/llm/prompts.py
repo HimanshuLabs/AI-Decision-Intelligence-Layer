@@ -7,9 +7,11 @@ into provider-neutral LLM messages with strict grounding instructions.
 How record text is kept apart from the prompt: each record is one block that
 starts with the line <evidence label="[n]"> and ends with the line </evidence>.
 Every field value in a block, and the question, is written as a JSON string on
-one line. Inside those strings the characters < and > are written as \\u003c
-and \\u003e, a citation label such as [3] is written as \\u005b3\\u005d, and
-every character outside ASCII is written as \\uXXXX.
+one line. Inside those strings the character < is written as \\u003c, a
+citation label such as [3] is written as \\u005b3\\u005d, and every character
+outside ASCII is written as \\uXXXX. The character > is written as it is: both
+block lines begin with <, so text without a raw < cannot form one, and a model
+copies an arrow such as -> correctly only when it is shown unescaped.
 
 What this guarantees: record text and the question cannot open or close a
 block, cannot start a line of the prompt, and cannot contain a citation label.
@@ -49,7 +51,7 @@ from project5_ai.llm.base import (
 )
 
 DEFAULT_PROMPT_TEMPLATE_NAME = "grounded_answer"
-DEFAULT_PROMPT_VERSION = "grounded_answer_v003"
+DEFAULT_PROMPT_VERSION = "grounded_answer_v004"
 DEFAULT_MAX_CONTEXT_CHARS = 8_000
 DEFAULT_INSUFFICIENT_EVIDENCE_MESSAGE = (
     "Insufficient evidence: retrieval returned no usable context for this question."
@@ -66,12 +68,14 @@ _FIELD_LINE_PATTERN = re.compile(r"[a-z_]+: (\".*\")")
 def encode_prompt_value(value: object) -> str:
     """Return a value as one JSON string that is safe inside the prompt.
 
-    The result is ASCII and has no line break. It holds no raw angle bracket
-    and no raw citation label, so it cannot open or close an evidence block
-    and cannot be mistaken for a label. json.loads gives the value back.
+    The result is ASCII, has no line break and starts with a double quote. It
+    holds no raw < and no raw citation label, so it cannot open or close an
+    evidence block and cannot be mistaken for a label. A raw > is kept: an
+    opening line and a closing line both begin with <. json.loads gives the
+    value back.
     """
     encoded = json.dumps(str(value), ensure_ascii=True)
-    encoded = encoded.replace("<", "\\u003c").replace(">", "\\u003e")
+    encoded = encoded.replace("<", "\\u003c")
     return _RAW_LABEL_PATTERN.sub(r"\\u005b\1\\u005d", encoded)
 
 
@@ -87,8 +91,9 @@ def prompt_structure_problems(user_content: str, *, block_count: int) -> tuple[s
 
     An empty result means: there is one opening line and one closing line per
     record, blocks are not nested, every line inside a block is one field with
-    one JSON string value, and outside the opening lines there is no raw angle
-    bracket and no raw citation label anywhere in the message.
+    one JSON string value, and outside the opening and closing lines there is
+    no raw < and no raw citation label anywhere in the message. A raw > is
+    allowed: it cannot begin a line of a block.
     """
     problems: list[str] = []
     labels: list[str] = []
@@ -109,8 +114,8 @@ def prompt_structure_problems(user_content: str, *, block_count: int) -> tuple[s
             inside = False
             closing_count += 1
             continue
-        if "<" in line or ">" in line:
-            problems.append(f"line {number}: raw angle bracket")
+        if "<" in line:
+            problems.append(f"line {number}: raw opening angle bracket")
         if _RAW_LABEL_PATTERN.search(line) is not None:
             problems.append(f"line {number}: raw citation label")
         field_line = _FIELD_LINE_PATTERN.fullmatch(line)

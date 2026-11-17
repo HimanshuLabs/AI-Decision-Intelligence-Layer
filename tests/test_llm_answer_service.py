@@ -212,7 +212,7 @@ def test_generate_grounded_answer_returns_insufficient_evidence_without_provider
     assert result.answer == DEFAULT_INSUFFICIENT_EVIDENCE_MESSAGE
     assert result.evidence_count == 0
     assert result.citations == ()
-    assert result.prompt_version == "grounded_answer_v003"
+    assert result.prompt_version == "grounded_answer_v004"
     assert result.metadata["provider_called"] is False
     assert result.metadata["reason"] == "empty_retrieval"
     assert provider.requests == []
@@ -238,7 +238,7 @@ def test_generate_grounded_answer_invokes_provider_with_retrieved_context() -> N
     assert result.provider_name == "recording"
     assert result.model_name == "recording-grounded-model"
     assert result.model_version == "test-v001"
-    assert result.prompt_version == "grounded_answer_v003"
+    assert result.prompt_version == "grounded_answer_v004"
     assert result.finish_reason == "stop"
     assert result.usage == {
         "input_tokens": 101,
@@ -255,7 +255,7 @@ def test_generate_grounded_answer_invokes_provider_with_retrieved_context() -> N
     assert len(provider.requests) == 1
     request = provider.requests[0]
     assert request.request_id == "req_answer_001"
-    assert request.prompt_version == "grounded_answer_v003"
+    assert request.prompt_version == "grounded_answer_v004"
     assert request.temperature == 0.0
     assert request.max_output_tokens == 512
     assert request.metadata["trace_id"] == "trace_answer_001"
