@@ -12,6 +12,8 @@ import pytest
 
 from project5_ai.llm import (
     OLLAMA_DEFAULT_BASE_URL,
+    OLLAMA_DEFAULT_NUM_CTX,
+    OLLAMA_DEFAULT_SEED,
     OLLAMA_DEFAULT_TIMEOUT_SECONDS,
     OLLAMA_EVALUATION_MODEL,
     OLLAMA_FALLBACK_MODEL,
@@ -289,6 +291,8 @@ def test_ollama_provider_sends_chat_payload_with_temperature_and_token_budget(
     assert payload["options"] == {
         "temperature": 0.0,
         "num_predict": 128,
+        "seed": 20261117,
+        "num_ctx": 8192,
     }
 
 
@@ -361,3 +365,50 @@ def test_ollama_provider_raises_unavailable_when_chat_api_is_down() -> None:
 
     with pytest.raises(LlmProviderUnavailableError, match="Ollama API unavailable"):
         provider.generate(build_request())
+
+
+def test_ollama_provider_sends_a_fixed_seed_and_context_size(
+    ollama_mock_server: str,
+) -> None:
+    provider = OllamaProvider(base_url=ollama_mock_server)
+
+    first = provider.generate(build_request())
+    first_options = dict(OllamaMockHandler.last_chat_payload["options"])
+    provider.generate(build_request())
+    second_options = dict(OllamaMockHandler.last_chat_payload["options"])
+
+    assert OLLAMA_DEFAULT_SEED == 20261117
+    assert OLLAMA_DEFAULT_NUM_CTX == 8192
+    assert first_options["seed"] == OLLAMA_DEFAULT_SEED
+    assert first_options["num_ctx"] == OLLAMA_DEFAULT_NUM_CTX
+    assert second_options == first_options
+    assert first.metadata["seed"] == OLLAMA_DEFAULT_SEED
+    assert first.metadata["num_ctx"] == OLLAMA_DEFAULT_NUM_CTX
+
+
+def test_ollama_provider_sends_the_seed_and_context_size_it_was_given(
+    ollama_mock_server: str,
+) -> None:
+    provider = OllamaProvider(base_url=ollama_mock_server, seed=7, num_ctx=4096)
+
+    provider.generate(build_request())
+    options = OllamaMockHandler.last_chat_payload["options"]
+
+    assert (options["seed"], options["num_ctx"]) == (7, 4096)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    (
+        {"seed": 0},
+        {"seed": -1},
+        {"seed": True},
+        {"seed": 1.5},
+        {"num_ctx": 0},
+        {"num_ctx": True},
+        {"num_ctx": "8192"},
+    ),
+)
+def test_ollama_provider_rejects_an_invalid_seed_or_context_size(kwargs: dict[str, Any]) -> None:
+    with pytest.raises(LlmValidationError, match="must be an integer of at least 1"):
+        OllamaProvider(**kwargs)

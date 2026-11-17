@@ -5,15 +5,25 @@ but they do not prove that provider output is grounded.
 
 The rule
 --------
-The answer is split into sentences. A citation label such as [1] covers its
-own sentence and the uncited sentences before it, back to the previous cited
-sentence. Every checkable claim in those sentences must be found in the record
-or records cited there, never in another record.
+The answer is split into lines and each line into sentences. A citation label
+such as [1] covers its own sentence and the uncited sentences before it on the
+same line, back to the previous cited sentence. A line break ends that: a
+checkable claim that has no label by the end of its line is an uncited claim,
+whatever the next line cites. Every checkable claim must be found in the record
+or records cited for it, never in another record.
 
 Checkable claims are timestamps and dates, UUIDs, identifiers and versions,
 numbers, status words, and names. Each cited record must also be matched by at
 least one claim from its own text or record id; the project name, entity name
 and domain tag do not count.
+
+The insufficient-evidence sentence
+----------------------------------
+An answer that starts with the insufficient-evidence sentence is a decline,
+whatever follows it. An answer that holds that sentence anywhere else is a
+decline when it cites nothing, and is rejected with refusal_with_citation when
+it cites a record. So an answer that both answers and declines is never
+supported, and nothing of it is repaired or cut out.
 
 What the rule does NOT prove
 ----------------------------
@@ -123,6 +133,7 @@ _PRECISION_FRACTION = 4
 
 _LIST_MARKER_PATTERN = re.compile(r"(?m)^[ \t]*(?:[-*\u2022]|\d{1,2}[.)])[ \t]+")
 _SENTENCE_BREAK_PATTERN = re.compile(r"(?<=[.!?])[\")\]\u201d]*\s+|\s*\n+\s*")
+_LINE_BREAK_PATTERN = re.compile(r"\n+")
 _UUID_PATTERN = re.compile(
     r"(?<![A-Za-z0-9_-])[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}(?![A-Za-z0-9_-])"
 )
@@ -293,9 +304,22 @@ def split_sentences(text: str) -> tuple[str, ...]:
     isolation_forest:v004) is followed by another character, so it never ends
     a sentence. List markers at the start of a line are dropped.
     """
-    without_markers = _LIST_MARKER_PATTERN.sub("", text)
-    parts = (part.strip() for part in _SENTENCE_BREAK_PATTERN.split(without_markers))
+    return _sentences(_LIST_MARKER_PATTERN.sub("", text))
+
+
+def _sentences(text_without_markers: str) -> tuple[str, ...]:
+    parts = (part.strip() for part in _SENTENCE_BREAK_PATTERN.split(text_without_markers))
     return tuple(part for part in parts if part)
+
+
+def split_lines_into_sentences(text: str) -> tuple[tuple[str, ...], ...]:
+    """Split text into its lines, and each line into sentences. Empty lines are dropped.
+
+    Joined in order, the sentences are the ones split_sentences returns.
+    """
+    without_markers = _LIST_MARKER_PATTERN.sub("", text)
+    lines = (_sentences(line) for line in _LINE_BREAK_PATTERN.split(without_markers))
+    return tuple(line for line in lines if line)
 
 
 def _blank(match: re.Match[str]) -> str:
@@ -599,6 +623,17 @@ def _is_insufficient_evidence_reply(answer: str, insufficient_evidence_message: 
     return normalized.startswith(message) or normalized.startswith("insufficient evidence")
 
 
+def _has_insufficient_evidence_sentence(answer: str, insufficient_evidence_message: str) -> bool:
+    """Return whether the insufficient-evidence sentence is anywhere in the answer."""
+    message = " ".join(insufficient_evidence_message.split()).casefold()
+    if message in " ".join(answer.split()).casefold():
+        return True
+    return any(
+        sentence.casefold().lstrip("\"*_` ").startswith("insufficient evidence")
+        for sentence in split_sentences(answer)
+    )
+
+
 def validate_generated_answer(
     *,
     answer: str,
@@ -623,7 +658,9 @@ def validate_generated_answer(
 
     available_citations = tuple(record.citation for record in evidence_records)
 
-    if declined:
+    has_refusal = _has_insufficient_evidence_sentence(answer_text, insufficient_evidence_message)
+
+    if declined or (has_refusal and not citations_in_answer):
         return AnswerGroundingValidationResult(
             is_supported=True,
             citations_in_answer=(),
@@ -637,40 +674,51 @@ def validate_generated_answer(
     reasons: list[str] = []
     matched: list[str] = []
     has_specific_support: dict[str, bool] = {}
-    pending: list[_Claim] = []
+    has_uncited_claim = False
+
+    if has_refusal:
+        reasons.append("refusal_with_citation")
 
     if not citations_in_answer:
         reasons.append("missing_citation")
 
-    for sentence in split_sentences(answer_text):
-        scan = _scan(sentence)
-        pending.extend(_sentence_claims(scan))
-        labels = _unique_in_order([label for _, label in scan.labels])
-        if not labels:
-            continue
+    for line in split_lines_into_sentences(answer_text):
+        pending: list[_Claim] = []
 
-        unknown = [label for label in labels if label not in indexes]
-        known = [label for label in labels if label in indexes]
-        if unknown:
-            reasons.append("unknown_citation:" + ",".join(unknown))
-
-        for label in known:
-            has_specific_support.setdefault(label, False)
-
-        for claim in pending if known else ():
-            supporting = [label for label in known if _claim_is_supported(claim, indexes[label])]
-            if not supporting:
-                reasons.append(f"unsupported_{claim.kind}:" + ",".join(known))
+        for sentence in line:
+            scan = _scan(sentence)
+            pending.extend(_sentence_claims(scan))
+            labels = _unique_in_order([label for _, label in scan.labels])
+            if not labels:
                 continue
-            if claim.key:
-                matched.append(claim.key)
-            for label in supporting:
-                if _claim_is_specific(claim, indexes[label]):
-                    has_specific_support[label] = True
 
-        pending = []
+            unknown = [label for label in labels if label not in indexes]
+            known = [label for label in labels if label in indexes]
+            if unknown:
+                reasons.append("unknown_citation:" + ",".join(unknown))
 
-    if citations_in_answer and pending:
+            for label in known:
+                has_specific_support.setdefault(label, False)
+
+            for claim in pending if known else ():
+                supporting = [
+                    label for label in known if _claim_is_supported(claim, indexes[label])
+                ]
+                if not supporting:
+                    reasons.append(f"unsupported_{claim.kind}:" + ",".join(known))
+                    continue
+                if claim.key:
+                    matched.append(claim.key)
+                for label in supporting:
+                    if _claim_is_specific(claim, indexes[label]):
+                        has_specific_support[label] = True
+
+            pending = []
+
+        if pending:
+            has_uncited_claim = True
+
+    if citations_in_answer and has_uncited_claim:
         reasons.append("uncited_claim")
 
     reasons.extend(

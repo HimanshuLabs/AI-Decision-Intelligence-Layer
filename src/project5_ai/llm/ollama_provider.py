@@ -38,6 +38,12 @@ OLLAMA_FALLBACK_MODEL = "llama3.2:1b"
 OLLAMA_EVALUATION_MODEL = "qwen3:4b"
 OLLAMA_MODEL_VERSION = "local-ollama"
 OLLAMA_DEFAULT_TIMEOUT_SECONDS = 120.0
+# Sent with every request. The seed reduces run-to-run variation; it does not
+# make runs identical. num_ctx is sent so that the context window is the one
+# this project sized its prompt for and not whatever the Ollama server defaults
+# to.
+OLLAMA_DEFAULT_SEED = 20261117
+OLLAMA_DEFAULT_NUM_CTX = 8192
 
 
 def _require_non_empty(value: str, field_name: str) -> str:
@@ -59,6 +65,12 @@ def _validate_timeout(value: float) -> float:
     if timeout <= 0:
         raise LlmValidationError("timeout_seconds must be positive.")
     return timeout
+
+
+def _validate_integer(value: int, field_name: str, *, minimum: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+        raise LlmValidationError(f"{field_name} must be an integer of at least {minimum}.")
+    return value
 
 
 def _post_json(
@@ -149,8 +161,16 @@ class OllamaProvider(LlmProvider):
     model: str = OLLAMA_PRIMARY_MODEL
     version: str = OLLAMA_MODEL_VERSION
     timeout_seconds: float = OLLAMA_DEFAULT_TIMEOUT_SECONDS
+    seed: int = OLLAMA_DEFAULT_SEED
+    num_ctx: int = OLLAMA_DEFAULT_NUM_CTX
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "seed", _validate_integer(self.seed, "seed", minimum=1))
+        object.__setattr__(
+            self,
+            "num_ctx",
+            _validate_integer(self.num_ctx, "num_ctx", minimum=1),
+        )
         object.__setattr__(self, "base_url", _normalize_base_url(self.base_url))
         object.__setattr__(self, "model", _require_non_empty(self.model, "model"))
         object.__setattr__(self, "version", _require_non_empty(self.version, "version"))
@@ -222,6 +242,8 @@ class OllamaProvider(LlmProvider):
             "options": {
                 "temperature": request.temperature,
                 "num_predict": request.max_output_tokens,
+                "seed": self.seed,
+                "num_ctx": self.num_ctx,
             },
         }
 
@@ -271,6 +293,8 @@ class OllamaProvider(LlmProvider):
                 "eval_duration": response.get("eval_duration"),
                 "temperature": request.temperature,
                 "max_output_tokens": request.max_output_tokens,
+                "seed": self.seed,
+                "num_ctx": self.num_ctx,
                 "base_url": self.base_url,
             },
         )

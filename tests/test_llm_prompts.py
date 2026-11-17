@@ -114,8 +114,6 @@ def test_retrieved_evidence_context_block_preserves_lineage() -> None:
 
     assert block.splitlines() == [
         "<evidence label=\"[1]\">",
-        "document_id: \"chunk_project1_evt_sample_001\"",
-        "score: \"0.910000\"",
         "source_project: \"project1\"",
         "source_entity: \"events_sample\"",
         "source_record_id: \"evt_sample_001\"",
@@ -174,7 +172,7 @@ def test_build_grounded_prompt_with_evidence_creates_system_and_user_messages() 
     assert prompt.messages[1].role is LlmRole.USER
     assert "Use retrieved evidence only" in prompt.messages[0].content
     assert "What happened in Project 1?" in prompt.messages[1].content
-    assert "chunk_project1_evt_sample_001" in prompt.messages[1].content
+    assert "evt_sample_001" in prompt.messages[1].content
     assert "Project 1 streaming event" in prompt.messages[1].content
 
 
@@ -280,7 +278,7 @@ def test_loaded_project_prompt_builds_context_only_generation_request() -> None:
 
     assert request.temperature == 0.0
     assert request.max_output_tokens == 512
-    assert request.prompt_version == "grounded_answer_v002"
+    assert request.prompt_version == "grounded_answer_v003"
     assert "Retrieval is the source of truth" in request.messages[0].content
     assert "Do not use outside knowledge" in request.messages[0].content
     assert "Show Project 1 streaming events." in request.messages[1].content

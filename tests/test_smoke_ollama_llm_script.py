@@ -84,7 +84,7 @@ def test_build_smoke_prompt_uses_project_prompt_config() -> None:
     prompt = smoke.build_smoke_prompt(config)
 
     assert prompt.request_id == "manual_ollama_smoke_001"
-    assert prompt.prompt_version == "grounded_answer_v002"
+    assert prompt.prompt_version == "grounded_answer_v003"
     assert prompt.temperature == 0.0
     assert prompt.max_output_tokens == 512
     assert prompt.evidence_count == 1

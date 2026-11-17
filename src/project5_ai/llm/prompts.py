@@ -49,7 +49,7 @@ from project5_ai.llm.base import (
 )
 
 DEFAULT_PROMPT_TEMPLATE_NAME = "grounded_answer"
-DEFAULT_PROMPT_VERSION = "grounded_answer_v002"
+DEFAULT_PROMPT_VERSION = "grounded_answer_v003"
 DEFAULT_MAX_CONTEXT_CHARS = 8_000
 DEFAULT_INSUFFICIENT_EVIDENCE_MESSAGE = (
     "Insufficient evidence: retrieval returned no usable context for this question."
@@ -191,15 +191,17 @@ class RetrievedEvidenceForPrompt:
 
         The label is the only raw text of the record in the block. Every other
         value is one JSON string on its own line; see encode_prompt_value.
+
+        The block holds the source fields and the record text only. The chunk
+        id and the retrieval score are left out: a model copies what it is
+        shown, and the grounding validator checks an answer against the record
+        text, so a value that is not in the record cannot be verified.
         """
         if _LABEL_PATTERN.fullmatch(self.citation) is None:
             raise LlmValidationError("citation must be a label of the form [n].")
 
-        score_text = "unknown" if self.score is None else f"{self.score:.6f}"
         metadata = dict(self.metadata)
         fields = (
-            ("document_id", self.document_id),
-            ("score", score_text),
             ("source_project", metadata.get("source_project", "unknown")),
             (
                 "source_entity",

@@ -45,6 +45,8 @@ from project5_ai.llm.mock_provider import (
 )
 from project5_ai.llm.ollama_provider import (
     OLLAMA_DEFAULT_BASE_URL,
+    OLLAMA_DEFAULT_NUM_CTX,
+    OLLAMA_DEFAULT_SEED,
     OLLAMA_DEFAULT_TIMEOUT_SECONDS,
     OLLAMA_EVALUATION_MODEL,
     OLLAMA_FALLBACK_MODEL,
@@ -83,6 +85,8 @@ __all__ = [
     "generate_grounded_answer",
     "retrieved_document_to_prompt_evidence",
     "OLLAMA_DEFAULT_BASE_URL",
+    "OLLAMA_DEFAULT_NUM_CTX",
+    "OLLAMA_DEFAULT_SEED",
     "OLLAMA_DEFAULT_TIMEOUT_SECONDS",
     "OLLAMA_EVALUATION_MODEL",
     "OLLAMA_FALLBACK_MODEL",
