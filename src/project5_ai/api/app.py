@@ -9,8 +9,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, Response
-from fastapi.responses import FileResponse
+from fastapi import Depends, FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
@@ -20,7 +21,11 @@ from project5_ai.api.answer_audit import (
 )
 from project5_ai.api.answer_service import AnswerServiceError, answer_with_local_index
 from project5_ai.api.dependencies import ApiRequestContext, get_request_context
-from project5_ai.api.errors import log_request_failure, service_unavailable
+from project5_ai.api.errors import (
+    log_request_failure,
+    request_validation_response,
+    service_unavailable,
+)
 from project5_ai.api.metrics import (
     ApiMetrics,
     create_api_metrics,
@@ -351,6 +356,14 @@ def create_app(
         ),
         version=API_VERSION,
     )
+
+    @app.exception_handler(RequestValidationError)
+    async def request_validation_failed(
+        request: Request,
+        exc: RequestValidationError,
+    ) -> JSONResponse:
+        """Answer an invalid request with a 422 body that can always be encoded."""
+        return request_validation_response(request, exc)
 
     app.mount(
         "/console/assets",

@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
-from fastapi import HTTPException
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any
 
-from project5_ai.api.dependencies import ApiRequestContext
+from fastapi import HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+from project5_ai.api.dependencies import REQUEST_ID_HEADER, TRACE_ID_HEADER, ApiRequestContext
 from project5_ai.api.schemas import ApiErrorResponse
 from project5_ai.logging_config import get_logger
 
@@ -116,3 +121,71 @@ def service_unavailable(
             "trace_id": context.trace_id,
         },
     )
+
+
+INVALID_REQUEST_REASON = "invalid_request"
+VALIDATION_FALLBACK_TYPE = "value_error"
+VALIDATION_FALLBACK_MESSAGE = "Invalid request."
+LOG_VALIDATION_ERROR_LIMIT = 5
+
+
+def encodable_text(value: object) -> str:
+    """Return text that can always be encoded as UTF-8.
+
+    A lone surrogate cannot be encoded, so it is written as a visible escape
+    such as \\ud800. Every other character is kept as it is.
+    """
+    return str(value).encode("utf-8", errors="backslashreplace").decode("utf-8")
+
+
+def validation_error_items(errors: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Return what a client may see of request-validation errors.
+
+    Each item carries type, loc and msg only. The refused input and the error
+    context are left out, so the body repeats nothing the client sent except
+    the field names in loc.
+    """
+    items: list[dict[str, Any]] = []
+    for error in errors:
+        location = error.get("loc") or ()
+        items.append(
+            {
+                "type": encodable_text(error.get("type") or VALIDATION_FALLBACK_TYPE),
+                "loc": [
+                    part if type(part) is int else encodable_text(part) for part in location
+                ],
+                "msg": encodable_text(error.get("msg") or VALIDATION_FALLBACK_MESSAGE),
+            }
+        )
+    return items
+
+
+def _error_label(item: Mapping[str, Any]) -> str:
+    return str(item["type"]) + "@" + ".".join(str(part) for part in item["loc"])
+
+
+def log_request_validation_failure(
+    *,
+    request: Request,
+    items: Sequence[Mapping[str, Any]],
+) -> None:
+    """Write one line for a refused request. It names fields, never their values."""
+    shown = "; ".join(_error_label(item) for item in items[:LOG_VALIDATION_ERROR_LIMIT])
+    FAILURE_LOGGER.warning(
+        "request_invalid request_id=%s trace_id=%s reason=%s path=\"%s\" detail=\"%s\"",
+        escape_for_log(request.headers.get(REQUEST_ID_HEADER) or "-", limit=LOG_ID_LIMIT),
+        escape_for_log(request.headers.get(TRACE_ID_HEADER) or "-", limit=LOG_ID_LIMIT),
+        INVALID_REQUEST_REASON,
+        escape_for_log(request.url.path, limit=LOG_ID_LIMIT),
+        escape_for_log(f"errors={len(items)} {shown}", limit=LOG_DETAIL_LIMIT),
+    )
+
+
+def request_validation_response(
+    request: Request,
+    exc: RequestValidationError,
+) -> JSONResponse:
+    """Build the 422 response for a request that failed validation, and log it."""
+    items = validation_error_items(exc.errors())
+    log_request_validation_failure(request=request, items=items)
+    return JSONResponse(status_code=422, content={"detail": items})

@@ -28,6 +28,7 @@ from project5_ai.api.errors import (
     LOG_TRUNCATION_MARK,
     escape_for_log,
     log_request_failure,
+    validation_error_items,
 )
 from project5_ai.api.schemas import (
     QUERY_MAX_LENGTH,
@@ -703,3 +704,195 @@ def test_search_script_exit_codes(real_index: Path, torn_index: Path, tmp_path: 
     assert (torn.returncode, torn.stdout) == (SEARCH_EXIT_INDEX_INCONSISTENT, "")
     assert (bad_filter.returncode, bad_filter.stdout) == (SEARCH_EXIT_FAILED, "")
     assert usage.returncode == 2
+
+
+SURROGATE = "\ud800"
+QUERY_CONTROL_MESSAGE = "Value error, query must not contain control characters."
+FILTER_CONTROL_MESSAGE = "Value error, metadata filter must not contain control characters."
+# Each row: the request, then the expected type, loc and msg of the one error.
+# The msg is None where pydantic owns the wording; it is then only checked to
+# be a non-empty string.
+SURROGATE_REQUESTS: dict[str, tuple[dict[str, Any], str, list[str | int], str | None]] = {
+    "a_in_query": (
+        {"query": f"roll{SURROGATE}back"},
+        "value_error",
+        ["body", "query"],
+        QUERY_CONTROL_MESSAGE,
+    ),
+    "b_in_filter_value": (
+        {"query": "rollback", "filters": {"source_project": f"project{SURROGATE}4"}},
+        "value_error",
+        ["body", "filters", "source_project"],
+        FILTER_CONTROL_MESSAGE,
+    ),
+    "c_in_mode": (
+        {"query": "rollback", "mode": f"key{SURROGATE}word"},
+        "string_unicode",
+        ["body", "mode"],
+        None,
+    ),
+    "d_in_unknown_field_value": (
+        {"query": "rollback", "note": f"text{SURROGATE}"},
+        "extra_forbidden",
+        ["body", "note"],
+        None,
+    ),
+    "e_in_unknown_field_name": (
+        {"query": "rollback", f"note{SURROGATE}": "text"},
+        "string_unicode",
+        ["body"],
+        None,
+    ),
+}
+
+
+async def _post_bytes(app: FastAPI, path: str, body: bytes) -> httpx.Response:
+    transport = httpx.ASGITransport(app=app)
+    headers = {**HEADERS, "Content-Type": "application/json"}
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        return await client.post(path, content=body, headers=headers)
+
+
+def post_bytes(app: FastAPI, path: str, body: bytes) -> httpx.Response:
+    """Send a raw request body. An unhandled server error fails the test."""
+    return asyncio.run(_post_bytes(app, path, body))
+
+
+def post_ascii_json(app: FastAPI, path: str, payload: dict[str, Any]) -> httpx.Response:
+    """Send a payload as ASCII JSON, so a lone surrogate travels as a \\udXXX escape."""
+    return post_bytes(app, path, json.dumps(payload).encode("ascii"))
+
+
+def validation_items(response: httpx.Response) -> list[dict[str, Any]]:
+    """Return the items of a 422 body after checking that it is UTF-8 and its shape."""
+    body = json.loads(response.content.decode("utf-8"))
+
+    assert response.status_code == 422, response.status_code
+    assert list(body) == ["detail"]
+    assert body["detail"] != []
+    assert all(sorted(item) == ["loc", "msg", "type"] for item in body["detail"])
+    assert all(isinstance(item["msg"], str) and item["msg"] for item in body["detail"])
+    return body["detail"]
+
+
+def types_and_locations(items: list[dict[str, Any]]) -> list[tuple[str, list[str | int]]]:
+    return [(item["type"], item["loc"]) for item in items]
+
+
+@pytest.mark.parametrize("name", sorted(SURROGATE_REQUESTS))
+def test_a_surrogate_anywhere_in_a_request_is_a_422_on_every_endpoint(
+    real_app: FastAPI,
+    name: str,
+) -> None:
+    payload, expected_type, expected_loc, expected_msg = SURROGATE_REQUESTS[name]
+
+    for path in SEARCH_ENDPOINTS:
+        response = post_ascii_json(real_app, path, payload)
+
+        assert response.status_code == 422, (path, response.status_code)
+        items = validation_items(response)
+        assert types_and_locations(items) == [(expected_type, expected_loc)], path
+        assert expected_msg is None or items[0]["msg"] == expected_msg, path
+
+
+def test_raw_surrogate_bytes_in_a_request_are_a_422(real_app: FastAPI) -> None:
+    for path in SEARCH_ENDPOINTS:
+        response = post_bytes(real_app, path, b"{\"query\": \"roll\xed\xa0\x80back\"}")
+
+        assert validation_items(response) == [
+            {"type": "value_error", "loc": ["body", "query"], "msg": QUERY_CONTROL_MESSAGE}
+        ], path
+
+
+def test_validation_body_for_ordinary_errors_is_exact(real_app: FastAPI) -> None:
+    missing = call(real_app, "POST", "/retrieve", {"top_k": 3})
+    control = call(real_app, "POST", "/retrieve", {"query": "roll\x00back"})
+    too_long = call(real_app, "POST", "/retrieve", {"query": "x" * 2001})
+
+    assert types_and_locations(validation_items(missing)) == [("missing", ["body", "query"])]
+    assert control.status_code == 422
+    assert control.json() == {
+        "detail": [
+            {"type": "value_error", "loc": ["body", "query"], "msg": QUERY_CONTROL_MESSAGE}
+        ]
+    }
+    assert types_and_locations(validation_items(too_long)) == [
+        ("string_too_long", ["body", "query"])
+    ]
+
+
+def test_validation_body_never_repeats_a_refused_value(real_app: FastAPI) -> None:
+    marker = "zzmarkerzz"
+    payloads = [
+        {"query": f"roll\x00back {marker}"},
+        {"query": marker * 201},
+        {"query": "rollback", "mode": marker},
+        {"query": "rollback", "top_k": marker},
+        {"query": "rollback", "filters": {"event_timestamp_start": marker}},
+        {"query": "rollback", "note": marker},
+    ]
+
+    for payload in payloads:
+        for path in SEARCH_ENDPOINTS:
+            response = call(real_app, "POST", path, payload)
+
+            assert validation_items(response) != []
+            assert marker not in response.text, (path, sorted(payload))
+            assert len(response.content) < 400
+
+
+def test_invalid_json_is_a_422_with_the_same_shape(real_app: FastAPI) -> None:
+    for path in SEARCH_ENDPOINTS:
+        items = validation_items(post_bytes(real_app, path, b"{not json"))
+
+        assert [item["type"] for item in items] == ["json_invalid"]
+
+
+def test_validation_error_items_keep_three_keys_and_escape_surrogates() -> None:
+    items = validation_error_items(
+        [
+            {
+                "type": "extra_forbidden",
+                "loc": ("body", "a\ud800b", 3),
+                "msg": "bad \udfff value",
+                "input": "refused \ud800 input",
+                "ctx": {"error": ValueError("refused")},
+                "url": "https://errors.example/extra_forbidden",
+            },
+            {},
+        ]
+    )
+
+    assert items == [
+        {"type": "extra_forbidden", "loc": ["body", "a\\ud800b", 3], "msg": "bad \\udfff value"},
+        {"type": "value_error", "loc": [], "msg": "Invalid request."},
+    ]
+    assert json.dumps(items, ensure_ascii=False).encode("utf-8")
+
+
+def test_a_refused_request_is_logged_as_one_line_without_its_values(
+    real_app: FastAPI,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.WARNING)
+
+    response = call(
+        real_app,
+        "POST",
+        "/retrieve",
+        {"query": "zzmarkerzz\x00", "note\nfake line": "zzvaluezz"},
+    )
+    lines = failure_lines(caplog)
+
+    assert response.status_code == 422
+    assert len(lines) == 1
+    assert "\n" not in lines[0]
+    assert lines[0].startswith(
+        "request_invalid request_id=req_hygiene trace_id=trace_hygiene "
+        "reason=invalid_request path=\"/retrieve\" detail=\"errors=2 "
+    )
+    assert "value_error@body.query" in lines[0]
+    assert "extra_forbidden@body.note\\nfake line" in lines[0]
+    assert "zzmarkerzz" not in lines[0]
+    assert "zzvaluezz" not in lines[0]
+    assert all(32 <= ord(character) < 127 for character in lines[0])
