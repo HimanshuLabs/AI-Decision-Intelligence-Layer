@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from typing import Any
 
@@ -26,6 +27,7 @@ from project5_ai.llm import (
     generate_grounded_answer,
     retrieved_document_to_prompt_evidence,
 )
+from project5_ai.llm.answer_service import WITHHELD_ANSWER_MESSAGE
 
 
 class RecordingLlmProvider(LlmProvider):
@@ -311,15 +313,33 @@ def test_generate_grounded_answer_wraps_provider_generation_failure() -> None:
         )
 
 
-def test_generate_grounded_answer_rejects_unsupported_provider_output() -> None:
+def test_generate_grounded_answer_withholds_unsupported_provider_output() -> None:
     provider = UnsupportedClaimLlmProvider()
     retrieval_response = build_retrieval_response()
 
-    with pytest.raises(GroundedAnswerServiceError, match="grounding validation"):
-        generate_grounded_answer(
-            retrieval_response=retrieval_response,
-            provider=provider,
-        )
+    result = generate_grounded_answer(
+        retrieval_response=retrieval_response,
+        provider=provider,
+    )
+    validation = result.metadata["grounding_validation"]
+
+    assert result.status is GroundedAnswerStatus.ERROR
+    assert result.has_answer is False
+    assert result.answer == WITHHELD_ANSWER_MESSAGE
+    assert result.citations == ()
+    assert result.available_citations == ("[1]",)
+    assert result.evidence_count == 1
+    assert result.provider_name == "recording"
+    assert result.usage == {"input_tokens": 101, "output_tokens": 12, "total_tokens": 113}
+    assert result.metadata["provider_called"] is True
+    assert result.metadata["reason"] == "grounding_rejected"
+    assert validation["is_supported"] is False
+    assert validation["unsupported_reasons"] == [
+        "unsupported_number:[1]",
+        "no_specific_support:[1]",
+    ]
+    assert validation["matched_evidence_markers"] == []
+    assert "managed cloud" not in json.dumps(result.to_dict())
 
 
 def test_grounded_answer_result_serializes_traceable_payload() -> None:
@@ -351,6 +371,7 @@ def test_grounded_answer_result_serializes_traceable_payload() -> None:
         "answer": "According to [1], Project 1 has evidence.",
         "evidence_count": 1,
         "citations": ["[1]"],
+        "available_citations": [],
         "provider_name": "recording",
         "model_name": "recording-model",
         "model_version": "test-v001",
@@ -364,3 +385,60 @@ def test_grounded_answer_result_serializes_traceable_payload() -> None:
         "generation_latency_ms": 3.5,
         "metadata": {"source": "unit_test"},
     }
+
+
+class DecliningLlmProvider(RecordingLlmProvider):
+    """Provider that replies with the insufficient-evidence message plus a stray claim."""
+
+    def generate(self, request: LlmGenerationRequest) -> LlmGenerationResult:
+        self.requests.append(request)
+
+        return LlmGenerationResult(
+            request_id=request.request_id,
+            provider_name=self.provider_name,
+            model_name=self.model_name,
+            model_version=self.model_version,
+            prompt_version=request.prompt_version,
+            content=DEFAULT_INSUFFICIENT_EVIDENCE_MESSAGE + " Possibly evt_sample_999.",
+            finish_reason=LlmFinishReason.STOP,
+            usage=LlmTokenUsage(input_tokens=101, output_tokens=12),
+            latency_ms=12.5,
+            metadata={"recording": True},
+        )
+
+
+def test_generate_grounded_answer_returns_the_fixed_sentence_when_provider_declines() -> None:
+    result = generate_grounded_answer(
+        retrieval_response=build_retrieval_response(),
+        provider=DecliningLlmProvider(),
+    )
+
+    assert result.status is GroundedAnswerStatus.INSUFFICIENT_EVIDENCE
+    assert result.answer == DEFAULT_INSUFFICIENT_EVIDENCE_MESSAGE
+    assert result.citations == ()
+    assert result.available_citations == ("[1]",)
+    assert result.evidence_count == 1
+    assert result.provider_name == "recording"
+    assert result.metadata["provider_called"] is True
+    assert result.metadata["reason"] == "provider_declined"
+    assert result.metadata["grounding_validation"]["outcome"] == "insufficient_evidence"
+    assert "evt_sample_999" not in json.dumps(result.to_dict())
+
+
+def test_generate_grounded_answer_returns_only_the_labels_the_answer_used() -> None:
+    second_id = "chunk_ragdoc_project1_events_sample_evt_sample_002_0000"
+    second = build_document(
+        document_id=second_id,
+        text="Project 1 streaming event record evt_sample_002 for sku_009.",
+        citation=ApiCitation(document_id=second_id, source_record_id="evt_sample_002"),
+    )
+
+    result = generate_grounded_answer(
+        retrieval_response=build_retrieval_response(results=[build_document(), second]),
+        provider=RecordingLlmProvider(),
+    )
+
+    assert result.status is GroundedAnswerStatus.OK
+    assert result.evidence_count == 2
+    assert result.citations == ("[1]",)
+    assert result.available_citations == ("[1]", "[2]")

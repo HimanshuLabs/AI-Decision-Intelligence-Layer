@@ -7,7 +7,6 @@ import pytest
 from project5_ai.llm import (
     AnswerGroundingValidationError,
     RetrievedEvidenceForPrompt,
-    evidence_support_markers,
     extract_citation_labels,
     validate_generated_answer,
     validate_generated_answer_is_grounded,
@@ -39,16 +38,6 @@ def test_extract_citation_labels_preserves_order_and_deduplicates() -> None:
         "[2]",
         "[1]",
     )
-
-
-def test_evidence_support_markers_include_lineage_and_signal_tokens() -> None:
-    markers = evidence_support_markers(build_evidence())
-
-    assert "evt_sample_001" in markers
-    assert "sku_001" in markers
-    assert "events_sample" in markers
-    assert "chunk_ragdoc_project1_events_sample_evt_sample_001_0000" in markers
-    assert "[1]" not in markers
 
 
 def test_validate_generated_answer_accepts_cited_supported_answer() -> None:
@@ -91,7 +80,7 @@ def test_validate_generated_answer_rejects_cited_but_unsupported_claim() -> None
     )
 
     assert result.is_supported is False
-    assert "no_evidence_marker_matched" in result.unsupported_reasons
+    assert result.unsupported_reasons == ("no_specific_support:[1]",)
 
 
 def test_validate_generated_answer_accepts_insufficient_evidence_without_context() -> None:
@@ -106,7 +95,7 @@ def test_validate_generated_answer_accepts_insufficient_evidence_without_context
 
 
 def test_validate_generated_answer_is_grounded_raises_for_unsupported_output() -> None:
-    with pytest.raises(AnswerGroundingValidationError, match="no_evidence_marker_matched"):
+    with pytest.raises(AnswerGroundingValidationError, match="no_specific_support"):
         validate_generated_answer_is_grounded(
             answer="According to [1], the answer is unsupported by retrieved context.",
             evidence=(build_evidence(),),

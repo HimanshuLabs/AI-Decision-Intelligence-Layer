@@ -116,6 +116,7 @@ def test_answer_endpoint_returns_handler_response_with_mock_default() -> None:
         "answer": "Insufficient evidence: retrieval returned no usable context for this question.",
         "evidence_count": 0,
         "citations": [],
+        "available_citations": [],
         "provider_name": None,
         "model_name": None,
         "model_version": None,

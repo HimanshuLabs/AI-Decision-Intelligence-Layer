@@ -14,6 +14,8 @@ from project5_ai.api.schemas import AnswerRequest, AnswerResponse
 
 ANSWER_AUDIT_SUCCESS_EVENT = "answer.completed"
 ANSWER_AUDIT_FAILURE_EVENT = "answer.failed"
+ANSWER_AUDIT_WITHHELD_EVENT = "answer.withheld"
+WITHHELD_ANSWER_STATUS = "error"
 
 
 def _safe_metadata_mapping(value: object) -> dict[str, Any]:
@@ -38,13 +40,28 @@ def _grounding_validation_summary(answer_metadata: Mapping[str, Any]) -> dict[st
     }
 
 
+def is_withheld_answer(response: AnswerResponse) -> bool:
+    """Return whether the generated answer was withheld by grounding validation."""
+    return response.answer_status == WITHHELD_ANSWER_STATUS
+
+
+def withheld_reason_codes(response: AnswerResponse) -> list[str]:
+    """Return the reason codes of a withheld answer. They never carry answer text."""
+    validation = _safe_metadata_mapping(response.answer_metadata.get("grounding_validation"))
+    return [str(reason) for reason in validation.get("unsupported_reasons", [])]
+
+
 def answer_response_audit_payload(response: AnswerResponse) -> dict[str, Any]:
     """Build a structured audit payload for a completed answer response."""
     answer_metadata = dict(response.answer_metadata)
     evidence_document_ids = list(answer_metadata.get("evidence_document_ids", []))
 
     return {
-        "event": ANSWER_AUDIT_SUCCESS_EVENT,
+        "event": (
+            ANSWER_AUDIT_WITHHELD_EVENT
+            if is_withheld_answer(response)
+            else ANSWER_AUDIT_SUCCESS_EVENT
+        ),
         "request_id": response.request_id,
         "trace_id": response.trace_id,
         "query": response.query,

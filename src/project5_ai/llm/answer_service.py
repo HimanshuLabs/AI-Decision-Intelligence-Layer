@@ -21,8 +21,9 @@ from typing import Any
 
 from project5_ai.api.schemas import RetrievedDocument, RetrieveResponse
 from project5_ai.llm.answer_validation import (
-    AnswerGroundingValidationError,
-    validate_generated_answer_is_grounded,
+    OUTCOME_INSUFFICIENT_EVIDENCE,
+    OUTCOME_SUPPORTED,
+    validate_generated_answer,
 )
 from project5_ai.llm.base import (
     LlmGenerationResult,
@@ -31,6 +32,7 @@ from project5_ai.llm.base import (
     LlmValidationError,
 )
 from project5_ai.llm.prompts import (
+    DEFAULT_INSUFFICIENT_EVIDENCE_MESSAGE,
     DEFAULT_PROMPT_TEMPLATE_NAME,
     PromptTemplate,
     RetrievedEvidenceForPrompt,
@@ -39,6 +41,12 @@ from project5_ai.llm.prompts import (
 )
 
 DEFAULT_ANSWER_PROMPT_CONFIG_PATH = Path("config/prompts.yaml")
+WITHHELD_ANSWER_MESSAGE = (
+    "The generated answer was withheld because it could not be verified against the "
+    "cited evidence."
+)
+PROVIDER_DECLINED_REASON = "provider_declined"
+GROUNDING_REJECTED_REASON = "grounding_rejected"
 
 
 class GroundedAnswerStatus(StrEnum):
@@ -46,6 +54,7 @@ class GroundedAnswerStatus(StrEnum):
 
     OK = "ok"
     INSUFFICIENT_EVIDENCE = "insufficient_evidence"
+    ERROR = "error"
 
 
 class GroundedAnswerServiceError(RuntimeError):
@@ -96,6 +105,7 @@ class GroundedAnswerResult:
     usage: Mapping[str, int] = field(default_factory=dict)
     generation_latency_ms: float | None = None
     metadata: Mapping[str, Any] = field(default_factory=dict)
+    available_citations: Sequence[str] = field(default_factory=tuple)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "request_id", _require_non_empty(self.request_id, "request_id"))
@@ -111,6 +121,14 @@ class GroundedAnswerResult:
 
         citations = tuple(_require_non_empty(citation, "citation") for citation in self.citations)
         object.__setattr__(self, "citations", citations)
+        object.__setattr__(
+            self,
+            "available_citations",
+            tuple(
+                _require_non_empty(citation, "citation")
+                for citation in self.available_citations
+            ),
+        )
 
         for field_name in (
             "provider_name",
@@ -149,6 +167,7 @@ class GroundedAnswerResult:
             "answer": self.answer,
             "evidence_count": self.evidence_count,
             "citations": list(self.citations),
+            "available_citations": list(self.available_citations),
             "provider_name": self.provider_name,
             "model_name": self.model_name,
             "model_version": self.model_version,
@@ -259,16 +278,53 @@ def build_generated_answer_result(
     generation_result: LlmGenerationResult,
     evidence: Sequence[RetrievedEvidenceForPrompt],
     grounding_validation: Mapping[str, Any],
+    insufficient_evidence_message: str = DEFAULT_INSUFFICIENT_EVIDENCE_MESSAGE,
 ) -> GroundedAnswerResult:
-    """Build a grounded answer service result from provider output."""
+    """Build the answer service result from provider output and its validation.
+
+    Supported output is returned with the labels it used. When the provider
+    declined, the fixed insufficient-evidence message is returned. Any other
+    output is withheld: the result carries a fixed sentence and reason codes,
+    never the provider text.
+    """
+    validation = dict(grounding_validation)
+    available_citations = tuple(record.citation for record in evidence)
+    outcome = validation.get("outcome")
+    metadata: dict[str, Any] = {
+        "retrieval_status": retrieval_response.status,
+        "retrieval_total_results": retrieval_response.total_results,
+        "llm_metadata": dict(generation_result.metadata),
+        "evidence_document_ids": [record.document_id for record in evidence],
+        "grounding_validation": validation,
+    }
+    citations: tuple[str, ...] = ()
+
+    if outcome == OUTCOME_SUPPORTED and validation.get("is_supported") is True:
+        status = GroundedAnswerStatus.OK
+        answer = generation_result.content
+        citations = tuple(
+            label
+            for label in validation.get("citations_in_answer", ())
+            if label in available_citations
+        )
+    elif outcome == OUTCOME_INSUFFICIENT_EVIDENCE:
+        status = GroundedAnswerStatus.INSUFFICIENT_EVIDENCE
+        answer = insufficient_evidence_message
+        metadata.update(provider_called=True, reason=PROVIDER_DECLINED_REASON)
+    else:
+        status = GroundedAnswerStatus.ERROR
+        answer = WITHHELD_ANSWER_MESSAGE
+        metadata.update(provider_called=True, reason=GROUNDING_REJECTED_REASON)
+
     return GroundedAnswerResult(
         request_id=retrieval_response.request_id,
         trace_id=retrieval_response.trace_id,
         query=retrieval_response.query,
-        status=GroundedAnswerStatus.OK,
-        answer=generation_result.content,
+        status=status,
+        answer=answer,
         evidence_count=len(evidence),
-        citations=tuple(record.citation for record in evidence),
+        citations=citations,
+        available_citations=available_citations,
         provider_name=generation_result.provider_name,
         model_name=generation_result.model_name,
         model_version=generation_result.model_version,
@@ -276,13 +332,7 @@ def build_generated_answer_result(
         finish_reason=generation_result.finish_reason.value,
         usage=generation_result.usage.to_dict(),
         generation_latency_ms=generation_result.latency_ms,
-        metadata={
-            "retrieval_status": retrieval_response.status,
-            "retrieval_total_results": retrieval_response.total_results,
-            "llm_metadata": dict(generation_result.metadata),
-            "evidence_document_ids": [record.document_id for record in evidence],
-            "grounding_validation": dict(grounding_validation),
-        },
+        metadata=metadata,
     )
 
 
@@ -297,7 +347,8 @@ def generate_grounded_answer(
     """Generate a grounded answer from retrieved evidence.
 
     Empty retrieval never calls the provider. Non-empty retrieval builds a
-    grounded prompt and calls the injected provider.
+    grounded prompt and calls the injected provider. Provider output that
+    cannot be verified against the evidence it cites is withheld, not raised.
     """
     active_template = prompt_template or load_prompt_template(
         prompt_config_path,
@@ -341,21 +392,16 @@ def generate_grounded_answer(
             f"LLM generation failed: {provider.provider_key}"
         ) from exc
 
-    try:
-        grounding_validation = validate_generated_answer_is_grounded(
-            answer=generation_result.content,
-            evidence=evidence,
-            insufficient_evidence_message=active_template.insufficient_evidence_message,
-        )
-    except AnswerGroundingValidationError as exc:
-        raise GroundedAnswerServiceError(
-            f"LLM output failed grounding validation: {exc}",
-            reason="grounding_rejected",
-        ) from exc
+    grounding_validation = validate_generated_answer(
+        answer=generation_result.content,
+        evidence=evidence,
+        insufficient_evidence_message=active_template.insufficient_evidence_message,
+    )
 
     return build_generated_answer_result(
         retrieval_response=retrieval_response,
         generation_result=generation_result,
         evidence=evidence,
         grounding_validation=grounding_validation.to_metadata(),
+        insufficient_evidence_message=active_template.insufficient_evidence_message,
     )

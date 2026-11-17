@@ -18,6 +18,8 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from project5_ai.api.answer_audit import (
     answer_failure_audit_payload,
     answer_response_audit_payload,
+    is_withheld_answer,
+    withheld_reason_codes,
 )
 from project5_ai.api.answer_service import AnswerServiceError, answer_with_local_index
 from project5_ai.api.dependencies import ApiRequestContext, get_request_context
@@ -546,10 +548,18 @@ def create_app(
                 provider=response.provider_name or request.llm_provider,
                 generation_latency_ms=response.generation_latency_ms,
             )
-            ANSWER_AUDIT_LOGGER.info(
-                "answer completed",
-                extra=answer_response_audit_payload(response),
-            )
+            audit_payload = answer_response_audit_payload(response)
+            if is_withheld_answer(response):
+                ANSWER_AUDIT_LOGGER.warning("answer withheld", extra=audit_payload)
+                log_request_failure(
+                    event="answer_withheld",
+                    context=context,
+                    reason="grounding_rejected",
+                    query=request.query,
+                    detail="reasons=" + "; ".join(withheld_reason_codes(response)),
+                )
+            else:
+                ANSWER_AUDIT_LOGGER.info("answer completed", extra=audit_payload)
             return response
 
     return app

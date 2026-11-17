@@ -90,6 +90,7 @@ def build_answer_response(
         answer=answer_result.answer,
         evidence_count=answer_result.evidence_count,
         citations=list(answer_result.citations),
+        available_citations=list(answer_result.available_citations),
         provider_name=answer_result.provider_name,
         model_name=answer_result.model_name,
         model_version=answer_result.model_version,

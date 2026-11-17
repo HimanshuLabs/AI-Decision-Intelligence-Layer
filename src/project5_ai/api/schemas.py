@@ -236,6 +236,7 @@ class AnswerResponse(RetrieveResponse):
     answer: str
     evidence_count: int = Field(ge=0)
     citations: list[str] = Field(default_factory=list)
+    available_citations: list[str] = Field(default_factory=list)
     provider_name: str | None = None
     model_name: str | None = None
     model_version: str | None = None
@@ -265,7 +266,7 @@ class AnswerResponse(RetrieveResponse):
             return None
         return _normalize_non_empty(value, "answer metadata field")
 
-    @field_validator("citations")
+    @field_validator("citations", "available_citations")
     @classmethod
     def validate_citations(cls, value: list[str]) -> list[str]:
         """Reject blank citation labels."""
