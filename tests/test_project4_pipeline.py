@@ -505,13 +505,14 @@ def test_airflow_dag_still_runs_sample_mode_only() -> None:
     assert "project4" not in text
 
 
-def test_contract_notes_are_true_and_the_contract_is_still_unverified() -> None:
+def test_contract_notes_are_true_and_point_at_the_recorded_live_run() -> None:
     text = (REPO_ROOT / "contracts" / "project4_sources.yaml").read_text(encoding="utf-8")
 
     assert "No Project 4 connector." not in text
     assert "No PostgreSQL reader." not in text
     assert "No RAG indexing." not in text
     assert "run with --mode project4" in text
-    assert "No live run is recorded here yet." in text
-    assert "contract_status: planned\n" in text
+    assert "No live run is recorded here yet." not in text
+    assert "The live run is recorded under verification." in text
+    assert "contract_status: views_verified\n" in text
     assert "runtime_availability: unverified\n" in text

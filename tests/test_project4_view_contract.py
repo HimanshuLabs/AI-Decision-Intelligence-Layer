@@ -42,6 +42,7 @@ LINEAGE_COLUMNS = (
     ("domain_tag", "text"),
     ("recorded_at", "timestamp with time zone"),
 )
+VERIFIED_ON = "2026-11-16"
 WRITE_ENDPOINTS = ("/predict", "/predict/batch", "/admin/rollback")
 
 
@@ -136,12 +137,65 @@ def test_contract_lists_no_postgres_source_outside_the_three_views() -> None:
     assert "table_or_view" not in PROJECT4_CONTRACT_PATH.read_text(encoding="utf-8")
 
 
-def test_contract_stays_planned_and_unverified() -> None:
+def test_only_the_three_views_are_marked_verified() -> None:
     contract = load_contract()
+    view_ids = {view.source_id for view in PROJECT4_VIEWS}
+    views = [item for item in contract["sources"] if item["source_id"] in view_ids]
+    others = [item for item in contract["sources"] if item["source_id"] not in view_ids]
 
-    assert contract["contract_status"] == "planned"
+    assert contract["contract_status"] == "views_verified"
     assert contract["runtime_availability"] == "unverified"
-    assert {item["availability"] for item in contract["sources"]} == {"unverified"}
+    assert len(views) == 3
+    assert [item["source_id"] for item in others] == [
+        "project4.api.inference_service",
+        "project4.api.metrics",
+        "project4.files.docs_reports",
+    ]
+    for item in views:
+        assert item["availability"] == "verified"
+        assert item["verified_on"] == VERIFIED_ON
+        assert item["ingestion_mode"] == "snapshot_on_request"
+    for item in others:
+        assert item["availability"] == "unverified"
+        assert "verified_on" not in item
+        assert item["ingestion_mode"].startswith("planned_")
+
+
+def test_verification_records_its_date_identity_target_and_evidence() -> None:
+    verification = load_contract()["verification"]
+    evidence = " ".join(verification["what_was_verified"])
+
+    assert verification["verified_on"] == VERIFIED_ON
+    assert verification["verified_as"] == "project5_reader"
+    assert verification["verified_against"] == "127.0.0.1:5435/project4_ml"
+    assert "three views of schema integration" in verification["scope"]
+    assert "No other source in this file." in verification["scope"]
+    assert "column_signature_md5" in evidence
+    assert "denied the ml schema" in evidence
+    assert "1,323 records" in evidence
+    assert "5 from model_metadata" in evidence
+    assert "1,143 from prediction_outputs" in evidence
+    assert "out of 18,296" in evidence
+    assert "175 from drift_validation_rollback" in evidence
+    assert "A repeat run upserted 0." in evidence
+    assert "2026-11-17" in evidence
+    assert 5 + 1143 + 175 == 1323
+
+
+def test_verification_says_what_it_does_not_assert() -> None:
+    verification = load_contract()["verification"]
+    not_asserted = " ".join(verification["not_asserted"])
+    asserted = " ".join([verification["scope"], *verification["what_was_verified"]])
+
+    assert "Not the rows." in verification["what_a_signature_covers"]
+    assert "running or reachable now" in not_asserted
+    assert "correct or complete" in not_asserted
+    assert "API, metrics or file sources of Project 4" in not_asserted
+    assert "Project 1, Project 2 or Project 3" in not_asserted
+    for other in ("Project 1", "Project 2", "Project 3", "project1", "project2", "project3"):
+        assert other not in asserted
+    for claim in ("correct", "complete", "running", "available"):
+        assert claim not in asserted
 
 
 def test_write_endpoints_are_not_listed_as_readable_sources() -> None:

@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 from project5_ai.sources.inventory import (
     CONTRACT_FILES as INVENTORY_CONTRACT_FILES,
@@ -65,18 +66,39 @@ def test_source_projects_are_explicit() -> None:
     )
 
 
-def test_contracts_do_not_claim_runtime_availability() -> None:
-    for relative_path in EXPECTED_CONTRACT_FILES:
-        text = _read_contract(relative_path)
+@pytest.mark.parametrize("relative_path", EXPECTED_CONTRACT_FILES)
+def test_no_contract_claims_that_a_source_is_running_now(relative_path: str) -> None:
+    contract = yaml.safe_load(_read_contract(relative_path))
 
-        assert "contract_status: planned" in text
-        assert "runtime_availability: unverified" in text
-        assert "availability: unverified" in text
-        assert "status: optional" in text
-        assert "unavailable" in text
-        assert "not fabricated" in text
-        if relative_path != "contracts/project4_sources.yaml":
-            assert "No RAG indexing." in text
+    assert contract["runtime_availability"] == "unverified"
+    assert {source["status"] for source in contract["sources"]} == {"optional"}
+
+
+@pytest.mark.parametrize("relative_path", EXPECTED_CONTRACT_FILES)
+def test_every_contract_states_the_no_fabrication_policy(relative_path: str) -> None:
+    contract = yaml.safe_load(_read_contract(relative_path))
+    policy = contract["availability_policy"]
+
+    assert "must be marked unavailable" in policy
+    assert "not fabricated" in policy
+
+
+@pytest.mark.parametrize(
+    "relative_path",
+    ("contracts/project1_sources.yaml", "contracts/project2_project3_sources.yaml"),
+)
+def test_project1_and_project2_contracts_stay_planned_and_unverified(
+    relative_path: str,
+) -> None:
+    text = _read_contract(relative_path)
+    contract = yaml.safe_load(text)
+
+    assert contract["contract_status"] == "planned"
+    assert {source["availability"] for source in contract["sources"]} == {"unverified"}
+    assert all(source["ingestion_mode"].startswith("planned_") for source in contract["sources"])
+    assert "verification" not in contract
+    assert "verified_on" not in text
+    assert "No RAG indexing." in text
 
 
 def test_contracts_include_rag_metadata_and_source_ids() -> None:

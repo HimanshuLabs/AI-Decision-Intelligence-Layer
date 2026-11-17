@@ -1,16 +1,34 @@
 contract_version: 1
 source_project: project4
 source_project_name: "Project 4 - ML Pipeline and Anomaly Detection Platform"
-contract_status: planned
+contract_status: views_verified
 runtime_availability: unverified
 availability_policy: "Project 5 must verify Project 4 database, API, metrics, files, and runtime artifacts locally before ingestion. Missing sources must be marked unavailable, not fabricated."
 
 description: >
   Project 4 is the ML and anomaly detection platform. It is expected to provide
   model metadata, prediction outputs, drift checks, rollback evidence, validation
-  reports, API responses, and observability signals. This contract documents
-  expected source boundaries only; it does not prove that Project 4 is currently
-  running or locally restored.
+  reports, API responses, and observability signals. The three integration
+  views were verified on the date recorded under verification. The API, metrics
+  and file sources are expected boundaries only. Nothing here proves that
+  Project 4 is currently running or locally restored.
+
+verification:
+  scope: "The three views of schema integration listed under sources. No other source in this file."
+  verified_on: "2026-11-16"
+  verified_as: project5_reader
+  verified_against: "127.0.0.1:5435/project4_ml"
+  what_was_verified:
+    - "Each view is readable by the reader role, and its column names, types and order give the column_signature_md5 recorded for it."
+    - "The reader role is denied the ml schema."
+    - "A full run with --mode project4 read and indexed 1,323 records: 5 from model_metadata, 1,143 from prediction_outputs (the rows where is_anomaly is true, out of 18,296), 175 from drift_validation_rollback. A repeat run upserted 0."
+    - "On 2026-11-17 the then-current code rebuilt the same index from the stored extract of that run, without reading Project 4: upserted 0."
+  what_a_signature_covers: "Column names, data types and their order. Not the rows. The row counts above are what that run read; they are not checked again."
+  not_asserted:
+    - "That Project 4 is running or reachable now. The reader checks the signatures again before every read."
+    - "That the data in Project 4 is correct or complete."
+    - "Anything about the API, metrics or file sources of Project 4."
+    - "Anything about Project 1, Project 2 or Project 3."
 
 local_assumptions:
   repository_hint: "$HOME/Desktop/Project-4-ML-Pipeline-Anomaly-Detection"
@@ -35,13 +53,14 @@ sources:
     expected_view: model_metadata
     schema_version: project4.integration.v1
     status: optional
-    availability: unverified
+    availability: verified
+    verified_on: "2026-11-16"
     domain_tag: ml_model_registry
     expected_host: 127.0.0.1
     expected_port: 5435
     expected_database: project4_ml
     description: "Project 4 model versions, status, active model pointer, training run, and registry notes."
-    ingestion_mode: planned_snapshot_or_incremental
+    ingestion_mode: snapshot_on_request
     rag_role: "Model lineage and production model context for decision intelligence."
     column_count: 26
     column_signature_md5: 6ac0c9195b96abda9db79a6822b10dbd
@@ -93,13 +112,14 @@ sources:
     expected_view: prediction_outputs
     schema_version: project4.integration.v1
     status: optional
-    availability: unverified
+    availability: verified
+    verified_on: "2026-11-16"
     domain_tag: anomaly_predictions
     expected_host: 127.0.0.1
     expected_port: 5435
     expected_database: project4_ml
     description: "Project 4 online and batch prediction outputs with anomaly labels and scores."
-    ingestion_mode: planned_snapshot_or_incremental
+    ingestion_mode: snapshot_on_request
     rag_role: "Anomaly decision evidence for retrieval, explanation, and operational summaries."
     column_count: 23
     column_signature_md5: 36f6f02f015e3c84cdfbbc68bfc67364
@@ -148,13 +168,14 @@ sources:
     expected_view: drift_validation_rollback
     schema_version: project4.integration.v1
     status: optional
-    availability: unverified
+    availability: verified
+    verified_on: "2026-11-16"
     domain_tag: ml_observability
     expected_host: 127.0.0.1
     expected_port: 5435
     expected_database: project4_ml
     description: "Project 4 drift checks, validation outcomes, and rollback records."
-    ingestion_mode: planned_snapshot_or_incremental
+    ingestion_mode: snapshot_on_request
     rag_role: "ML reliability and failure-mode context for production decision support."
     column_count: 22
     column_signature_md5: 093e2da8861ba8a59567bcf5d0692daa
@@ -296,7 +317,7 @@ checkpoint_notes:
     - "Source contract file only."
     - "Integration view column contract: names, types, order, and signature."
     - "Read-only reader for the three integration views, run with --mode project4."
-    - "The rows read can be indexed by the local pipeline. No live run is recorded here yet."
+    - "The rows read can be indexed by the local pipeline. The live run is recorded under verification."
   not_implemented_now:
     - "No API client."
     - "No metrics scraper."

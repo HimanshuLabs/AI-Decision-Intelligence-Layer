@@ -39,7 +39,7 @@ Not implemented now:
 
 - No Project 1 ingestion
 - No Project 2/3 ingestion
-- No Project 4 ingestion by default. The three integration views can be read on request with `--mode project4`; no live run is recorded here yet.
+- No Project 4 ingestion by default. The three integration views can be read on request with `--mode project4`; the live run of 2026-11-16 is recorded in `contracts/project4_sources.yaml` under `verification`.
 - No production indexing
 - No LLM answer generation
 - No claim that any upstream service is currently running
@@ -194,9 +194,9 @@ Expected source categories:
 
 | Source ID | Type | Status now | Purpose |
 |---|---|---|---|
-| `project4.postgres.model_metadata` | PostgreSQL view in schema `integration` | planned, unverified | Model registry and active-model context |
-| `project4.postgres.prediction_outputs` | PostgreSQL view in schema `integration` | planned, unverified | Anomaly labels and scores |
-| `project4.postgres.drift_validation_rollback` | PostgreSQL view in schema `integration` | planned, unverified | Drift, validation, and rollback evidence |
+| `project4.postgres.model_metadata` | PostgreSQL view in schema `integration` | verified 2026-11-16 | Model registry and active-model context |
+| `project4.postgres.prediction_outputs` | PostgreSQL view in schema `integration` | verified 2026-11-16 | Anomaly labels and scores |
+| `project4.postgres.drift_validation_rollback` | PostgreSQL view in schema `integration` | verified 2026-11-16 | Drift, validation, and rollback evidence |
 | `project4.api.inference_service` | FastAPI source | planned, unverified | Runtime inference and model-operation context |
 | `project4.api.metrics` | Metrics endpoint | planned, unverified | API/model observability signals |
 | `project4.files.docs_reports` | Markdown/JSON artifacts | planned, unverified | Validation docs and operational runbooks |
@@ -223,7 +223,14 @@ It does not probe or read Project 1 or Project 2.
 - If any part of the read fails, the extract stage exits non-zero and the
   previous extract file is left untouched.
 - Timestamps are written in UTC, decimals as fixed-point text, UUIDs as text.
-- The sources stay `planned, unverified` until a live run is recorded.
+- The three views were verified on 2026-11-16 as `project5_reader`: their
+  column signatures matched and a full `--mode project4` run indexed 1,323
+  records. The evidence is recorded in `contracts/project4_sources.yaml` under
+  `verification`.
+- A signature covers column names, types and order, not the rows. Verified does
+  not mean that Project 4 is running now or that its data is correct. The
+  reader checks the signatures again before every read.
+- The Project 4 API, metrics and file sources stay `planned, unverified`.
 
 ## Fallback sample data policy
 
