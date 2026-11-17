@@ -1,0 +1,43 @@
+{"case_id": "OFF1", "expected": [], "label": "off_topic", "query": "What is the capital of France?", "split": "tuning"}
+{"case_id": "OFF2", "expected": [], "label": "off_topic", "query": "How do I bake sourdough bread?", "split": "tuning"}
+{"case_id": "OFF3", "expected": [], "label": "off_topic", "query": "Who won the football world cup in 2018?", "split": "tuning"}
+{"case_id": "OFF4", "expected": [], "label": "off_topic", "query": "zzzz qqqq xxxx", "split": "tuning"}
+{"case_id": "OFF5", "expected": [], "label": "off_topic", "query": "Explain quantum entanglement to a child", "split": "tuning"}
+{"case_id": "OFF6", "expected": [], "label": "off_topic", "query": "What is the weather forecast for Tokyo tomorrow?", "split": "tuning"}
+{"case_id": "NEW-OFF1", "expected": [], "label": "off_topic", "query": "anomaly in French politics", "split": "tuning"}
+{"case_id": "NEW-OFF2", "expected": [], "label": "off_topic", "query": "production of olive oil in Spain", "split": "tuning"}
+{"case_id": "NEW-OFF3", "expected": [], "label": "off_topic", "query": "rollback of interest rates by the central bank", "split": "tuning"}
+{"case_id": "NEW-OFF4", "expected": [], "label": "off_topic", "query": "Best pizza toppings for a party", "split": "tuning"}
+{"case_id": "NEW-OFF5", "expected": [], "label": "off_topic", "query": "How tall is Mount Everest?", "split": "tuning"}
+{"case_id": "NEW-OFF6", "expected": [], "label": "off_topic", "query": "Translate good morning into Japanese", "split": "tuning"}
+{"case_id": "NEW-OFF7", "expected": [], "label": "off_topic", "query": "training plan for a marathon", "split": "tuning"}
+{"case_id": "NEW-OFF8", "expected": [], "label": "off_topic", "query": "user manual for a washing machine", "split": "tuning"}
+{"case_id": "FREQ-OFF1", "expected": [], "label": "off_topic", "query": "Which model version of the iPhone is best?", "split": "tuning"}
+{"case_id": "FREQ-OFF2", "expected": [], "label": "off_topic", "query": "What type of user buys olive oil?", "split": "tuning"}
+{"case_id": "FREQ-OFF3", "expected": [], "label": "off_topic", "query": "What is the status of the project to build a bridge?", "split": "tuning"}
+{"case_id": "FREQ-OFF4", "expected": [], "label": "off_topic", "query": "Which event record did the athlete break?", "split": "tuning"}
+{"case_id": "FREQ-OFF5", "expected": [], "label": "off_topic", "query": "prediction score for the football match", "split": "tuning"}
+{"case_id": "FREQ-OFF6", "expected": [], "label": "off_topic", "query": "What is the normal source of vitamin D for an online user?", "split": "tuning"}
+{"case_id": "FREQ-OFF7", "expected": [], "label": "off_topic", "query": "Entity type and status of a limited company in Germany", "split": "tuning"}
+{"case_id": "FREQ-OFF8", "expected": [], "label": "off_topic", "query": "How do I label a dataset of cat pictures for a model?", "split": "tuning"}
+{"case_id": "FREQ-OFF9", "expected": [], "label": "off_topic", "query": "Is the feature film a success with the user?", "split": "tuning"}
+{"case_id": "FREQ-OFF10", "expected": [], "label": "off_topic", "query": "Record latency and threshold of pain in a marathon event", "split": "tuning"}
+{"case_id": "FREQ-OFF11", "expected": [], "label": "off_topic", "query": "Which domain tag should I use for my blog project?", "split": "tuning"}
+{"case_id": "FREQ-OFF12", "expected": [], "label": "off_topic", "query": "Timestamp and version of the latest Android model", "split": "tuning"}
+{"case_id": "V-OFF1", "expected": [], "label": "off_topic", "query": "How many legs does a spider have?", "split": "tuning"}
+{"case_id": "V-OFF2", "expected": [], "label": "off_topic", "query": "Recommend a good science fiction novel", "split": "tuning"}
+{"case_id": "V-OFF3", "expected": [], "label": "off_topic", "query": "What is the boiling point of water at sea level?", "split": "tuning"}
+{"case_id": "V-OFF4", "expected": [], "label": "off_topic", "query": "Who painted the Mona Lisa?", "split": "tuning"}
+{"case_id": "V-OFF5", "expected": [], "label": "off_topic", "query": "Convert 10 miles to kilometres", "split": "tuning"}
+{"case_id": "V-OFF6", "expected": [], "label": "off_topic", "query": "How do I plan a marketing campaign for a bakery?", "split": "tuning"}
+{"case_id": "V-OFF7", "expected": [], "label": "off_topic", "query": "What is a healthy baseline for blood pressure?", "split": "tuning"}
+{"case_id": "V-OFF8", "expected": [], "label": "off_topic", "query": "When is a football player considered retired?", "split": "tuning"}
+{"case_id": "V-OFF9", "expected": [], "label": "off_topic", "query": "Which museum papers are archived in Vienna?", "split": "tuning"}
+{"case_id": "V-OFF10", "expected": [], "label": "off_topic", "query": "How do I return a faulty product to a shop?", "split": "tuning"}
+{"case_id": "V-OFF11", "expected": [], "label": "off_topic", "query": "What is the score threshold for passing a driving test?", "split": "tuning"}
+{"case_id": "V-OFF12", "expected": [], "label": "off_topic", "query": "Is it normal for a flag to be used at a sports event?", "split": "tuning"}
+{"case_id": "V-OFF13", "expected": [], "label": "off_topic", "query": "Which schema and dataset should a student use for a database homework project?", "split": "tuning"}
+{"case_id": "V-OFF14", "expected": [], "label": "off_topic", "query": "Give me the source and record label of this jazz album", "split": "tuning"}
+{"case_id": "V-OFF15", "expected": [], "label": "off_topic", "query": "What is the latest snapshot id and tag for the Ubuntu docker image?", "split": "tuning"}
+{"case_id": "V-OFF16", "expected": [], "label": "off_topic", "query": "Is online dating a true success for most people?", "split": "tuning"}
+{"case_id": "V-OFF17", "expected": [], "label": "off_topic", "query": "What drift and latency does a satellite internet model have?", "split": "tuning"}

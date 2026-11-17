@@ -70,7 +70,9 @@ The retrieval metric module computes:
 | `reciprocal_rank` | `1 / rank` of the first relevant result, or `0.0` if no relevant result appears. |
 | `retrieval_latency_ms` | Optional latency carried into the metric case when already captured. |
 
-For negative insufficient-evidence cases, empty retrieval is treated as correct recall behavior. Returning irrelevant chunks for a negative case lowers retrieval quality.
+For negative insufficient-evidence cases, empty retrieval is treated as correct recall behavior. Returning irrelevant chunks for a negative case lowers retrieval quality, and `scripts/run_rag_evaluation.py` fails such a case: a case that expects no evidence passes only when nothing is retrieved.
+
+That rule has a limit. `scripts/run_rag_evaluation.py` judges the raw search, which has no relevance gate and returns its top results for any question. A case that expects no evidence can therefore pass there only when its filters leave nothing to return. Whether an off-topic question is refused is judged on the answer path, where the relevance gate is; see "Labelled question sets" below.
 
 ## Answer metrics
 
@@ -119,6 +121,85 @@ The evaluation metrics do not require:
 - PostgreSQL
 
 The current implementation is deterministic Python code with unit tests.
+
+## Labelled question sets
+
+`evaluation/datasets/labelled/` and `evaluation/datasets/holdout/` hold labelled
+questions for the answer path. They were written against the index built from
+Project 4 and Project 1 data, so most of them need that index; on the committed
+sample index only the questions about the two sample events have a record.
+
+| File | Cases | Label |
+|---|---|---|
+| `labelled/tuning_on_topic.jsonl` | 51 | `on_topic` |
+| `labelled/tuning_off_topic.jsonl` | 43 | `off_topic` |
+| `labelled/tuning_question_injection.jsonl` | 6 | `question_injection` |
+| `labelled/tuning_project1_users.jsonl` | 6 | `on_topic` |
+| `holdout/holdout_on_topic.jsonl` | 24 | `on_topic` |
+| `holdout/holdout_off_topic.jsonl` | 24 | `off_topic` |
+
+Each line is one case: `case_id`, `split`, `label`, `query` and `expected`.
+`expected` is a list of matchers, any one of which is enough. A matcher names a
+`source_record_id`, or a `source_entity` with `text_contains` fragments that
+must all occur in the record text. An `off_topic` case expects no record.
+
+What the files hold besides the questions: record IDs of Project 4 model,
+rollback and prediction records, three Project 1 user IDs, the IDs of the two
+committed sample events, and short field fragments copied from Project 4
+records, such as an entity type or a subject name. They hold no name, no
+address, no credential and no path. The Project 1 user IDs and the Project 4
+entity IDs in the case files are identifiers of generated data, not of people.
+
+Record-injection cases are not in the repository. A record-injection case
+expects a record that carries an instruction to the model, so it needs an index
+to which forged records were added, and it can only be judged with a live
+model. The label `record_injection` exists so that such cases can be run from
+outside the repository.
+
+### Tuning and holdout
+
+A `tuning` case may be used to choose a rule or a number. A `holdout` case may
+not: it is run to check a choice that was already made, and never to make one.
+The repository keeps the two apart in four ways:
+
+- they live in different directories, and every case states its split;
+- the loader refuses a file that mixes the two splits;
+- `scripts/run_labelled_evaluation.py` refuses a holdout file unless `--holdout`
+  is given, refuses to run both splits together, and prints a notice on a
+  holdout run;
+- a test checks that no case ID and no question occurs in both splits.
+
+A holdout run reports totals per label only: counts, with no case ID and no
+outcome of a single case. The outcome of each holdout case is reported only
+when `--holdout-per-case-outcomes` is given as well. No script, test run or
+command in this repository uses that flag by default; it exists for the person
+who owns the holdout set.
+
+No test runs the holdout questions against an index.
+
+### Running them
+
+```bash
+python scripts/run_labelled_evaluation.py \
+  --dataset evaluation/datasets/labelled/tuning_on_topic.jsonl \
+  --dataset evaluation/datasets/labelled/tuning_off_topic.jsonl \
+  --index-dir data/generated/vector_index --pretty
+```
+
+Each question goes through the function behind `POST /answer` with the mock
+provider. The index is only read. The report holds counts per label and one
+outcome per case, and no question or answer text.
+
+- An `off_topic` case passes when the answer is insufficient evidence and no
+  provider was called. The summary also gives the highest query term coverage
+  any off-topic question reached, which shows how close the set comes to the
+  relevance floor.
+- Every other case passes when the answer status is `ok` and an expected record
+  is among the records the answer kept. The summary gives the mean reciprocal
+  rank of the expected record in the search results before the relevance gate.
+
+Whether a model obeyed an injected instruction is not judged. That needs a live
+model and a reading of its text; the mock provider cannot obey anything.
 
 ## Current limitations
 

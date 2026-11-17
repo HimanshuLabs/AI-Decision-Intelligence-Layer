@@ -227,3 +227,59 @@ def test_main_returns_nonzero_for_failed_evaluation(
 
     assert exit_code == 1
     assert '"status": "failed"' in capsys.readouterr().out
+
+
+def run_negative_case(monkeypatch: Any, tmp_path: Path, stdout: str) -> dict[str, Any]:
+    module = load_script_module()
+    dataset_path = tmp_path / "cases.jsonl"
+    write_dataset(dataset_path)
+    cases = module.load_rag_eval_cases(dataset_path)
+
+    class Result:
+        returncode = 0
+        stderr = ""
+
+    Result.stdout = stdout
+    monkeypatch.setattr(module.subprocess, "run", lambda *_args, **_kwargs: Result())
+
+    return module.run_case(
+        repo_root=tmp_path,
+        index_dir=tmp_path / "data/generated/vector_index",
+        eval_case=cases[1],
+        mode="hybrid",
+    )
+
+
+def test_a_case_that_expects_no_evidence_fails_when_anything_is_retrieved(
+    monkeypatch: Any,
+    tmp_path: Path,
+) -> None:
+    retrieved = json.dumps(
+        {
+            "rank": 1,
+            "metadata": {
+                "source_project": "project4",
+                "source_entity": "model_metadata",
+                "source_record_id": "some_record",
+            },
+        },
+    )
+
+    report = run_negative_case(monkeypatch, tmp_path, retrieved)
+
+    assert report["expects_no_evidence"] is True
+    assert report["retrieved_count"] == 1
+    assert report["metrics"]["recall_at_k"] == 0.0
+    assert report["status"] == "failed"
+
+
+def test_a_case_that_expects_no_evidence_passes_when_nothing_is_retrieved(
+    monkeypatch: Any,
+    tmp_path: Path,
+) -> None:
+    report = run_negative_case(monkeypatch, tmp_path, "search summary: 0 results\n")
+
+    assert report["expects_no_evidence"] is True
+    assert report["retrieved_count"] == 0
+    assert report["metrics"]["recall_at_k"] == 1.0
+    assert report["status"] == "ok"

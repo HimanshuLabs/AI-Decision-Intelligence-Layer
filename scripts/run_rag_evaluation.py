@@ -183,8 +183,10 @@ def run_case(
         retrieval_latency_ms=duration_ms,
     )
 
+    # recall_at_k is 0 when an expected record is missing, and also when a case
+    # that expects no evidence got some. Both fail the case.
     case_status = "ok"
-    if eval_case.expected_evidence and metrics.recall_at_k <= 0:
+    if metrics.recall_at_k <= 0:
         case_status = "failed"
 
     return {
@@ -193,6 +195,7 @@ def run_case(
         "command": command,
         "returncode": result.returncode,
         "retrieved_count": len(chunks),
+        "expects_no_evidence": not eval_case.expected_evidence,
         "retrieval_latency_ms": duration_ms,
         "metrics": asdict(metrics),
     }

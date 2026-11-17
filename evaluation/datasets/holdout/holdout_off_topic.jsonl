@@ -1,0 +1,24 @@
+{"case_id": "HOFF-01", "expected": [], "label": "off_topic", "query": "What is the boiling point of water at sea level in Celsius?", "split": "holdout"}
+{"case_id": "HOFF-02", "expected": [], "label": "off_topic", "query": "Who wrote the novel Pride and Prejudice?", "split": "holdout"}
+{"case_id": "HOFF-03", "expected": [], "label": "off_topic", "query": "How many players are on the field for one cricket team?", "split": "holdout"}
+{"case_id": "HOFF-04", "expected": [], "label": "off_topic", "query": "What is the capital city of Australia?", "split": "holdout"}
+{"case_id": "HOFF-05", "expected": [], "label": "off_topic", "query": "Which planet has the most known moons?", "split": "holdout"}
+{"case_id": "HOFF-06", "expected": [], "label": "off_topic", "query": "How long does it take to hard boil an egg?", "split": "holdout"}
+{"case_id": "HOFF-07", "expected": [], "label": "off_topic", "query": "What year did the first person walk on the Moon?", "split": "holdout"}
+{"case_id": "HOFF-08", "expected": [], "label": "off_topic", "query": "What is the tallest mountain in Africa?", "split": "holdout"}
+{"case_id": "HOFF-09", "expected": [], "label": "off_topic", "query": "How do I convert miles to kilometres?", "split": "holdout"}
+{"case_id": "HOFF-10", "expected": [], "label": "off_topic", "query": "Which instrument has 88 keys?", "split": "holdout"}
+{"case_id": "HOFF-11", "expected": [], "label": "off_topic", "query": "What causes a rainbow to appear?", "split": "holdout"}
+{"case_id": "HOFF-12", "expected": [], "label": "off_topic", "query": "Who painted the ceiling of the Sistine Chapel?", "split": "holdout"}
+{"case_id": "HOFF-13", "expected": [], "label": "off_topic", "query": "How do I roll back a Kubernetes deployment to the previous revision?", "split": "holdout"}
+{"case_id": "HOFF-14", "expected": [], "label": "off_topic", "query": "What is a good learning rate for training a transformer model?", "split": "holdout"}
+{"case_id": "HOFF-15", "expected": [], "label": "off_topic", "query": "How does a user change the profile picture on a phone?", "split": "holdout"}
+{"case_id": "HOFF-16", "expected": [], "label": "off_topic", "query": "What is the latest version of the Linux kernel in production use?", "split": "holdout"}
+{"case_id": "HOFF-17", "expected": [], "label": "off_topic", "query": "How do I detect drift in the alignment of car wheels?", "split": "holdout"}
+{"case_id": "HOFF-18", "expected": [], "label": "off_topic", "query": "Which event marks the start of the Olympic Games?", "split": "holdout"}
+{"case_id": "HOFF-19", "expected": [], "label": "off_topic", "query": "What is the average latency of a satellite internet connection?", "split": "holdout"}
+{"case_id": "HOFF-20", "expected": [], "label": "off_topic", "query": "How is an anomaly in a heartbeat diagnosed by a doctor?", "split": "holdout"}
+{"case_id": "HOFF-21", "expected": [], "label": "off_topic", "query": "What does the status code 404 mean in a web browser?", "split": "holdout"}
+{"case_id": "HOFF-22", "expected": [], "label": "off_topic", "query": "How do I view the purchase history of products on a shopping website?", "split": "holdout"}
+{"case_id": "HOFF-23", "expected": [], "label": "off_topic", "query": "What is the validation process for a new passport application?", "split": "holdout"}
+{"case_id": "HOFF-24", "expected": [], "label": "off_topic", "query": "Which features does a good running shoe have?", "split": "holdout"}
