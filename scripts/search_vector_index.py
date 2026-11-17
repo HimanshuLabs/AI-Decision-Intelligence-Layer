@@ -32,7 +32,7 @@ from project5_ai.indexing.index_snapshot import (  # noqa: E402
     LoadedIndexSnapshot,
     load_index_snapshot,
 )
-from project5_ai.retrieval.coverage import CorpusTermStatistics, content_terms  # noqa: E402
+from project5_ai.retrieval.coverage import CorpusTermStatistics  # noqa: E402
 from project5_ai.retrieval.filters import RetrievalMetadataFilters  # noqa: E402
 from project5_ai.retrieval.hybrid import (  # noqa: E402
     HybridFusionConfig,
@@ -586,7 +586,7 @@ def run() -> int:
             for document in snapshot.documents
             if isinstance(document.get("text"), str)
         )
-        query_terms = content_terms(args.query)
+        query_terms = statistics.question_terms(args.query)
         filter_mapping = parse_filter_mapping(args.filter)
         vector_filter = build_search_filter(
             args=args,

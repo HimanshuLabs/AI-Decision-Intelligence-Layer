@@ -169,6 +169,36 @@ and the rule and never repeats the value.
 The relevance floor was measured on the labelled question set at 0.4 only. Any
 other value is untested.
 
+#### What `query_term_coverage` is
+
+Every search result carries `query_term_coverage`, a number from 0 to 1. It is
+the share of the question's weighted content terms that the record contains. A
+term weighs more the fewer documents hold it; a stopword is not a content term.
+When the rule below fires, terms found in no document are left out of that
+share, so `1.0` does not mean that every word of the question is in the record.
+It can mean that every word of the question that the index knows is in the
+record.
+
+The rule, as `POST /answer` applies it: a record is usable when it contains at
+least 40% of the question's weighted content terms. Terms that occur in no
+document are left out of that share when they are at most a quarter of the
+question's content terms and the record contains every other content term, at
+least one of which occurs in at most a quarter of the documents.
+
+- The 40% is the relevance floor above. The two quarters are constants of the
+  rule, not settings.
+- The value depends on the document frequencies of the index. The same question
+  and record can score differently on another index.
+- On the two-document sample index the rule never fires, because no term there
+  is in at most a quarter of the documents.
+- `/retrieve` and `/documents/search` return the value and do not filter on it.
+  Only `/answer` refuses records below the floor.
+- A question word found in no document is tried again without a plural ending,
+  so "statuses" meets "status". The terms of a record are not changed by that.
+  A word that a record holds only inside an identifier with underscores is not
+  a term of that record: "v003" is not in a record that only says
+  `feature_schema_v003`.
+
 At start the service log gains one line with the event `service.settings`: the
 host and the port of the Ollama address, the relevance floor and the two limits
 below. The address is never logged whole.

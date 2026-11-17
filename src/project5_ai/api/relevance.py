@@ -9,14 +9,33 @@ usable.
 The gate applies to POST /answer only. A request cannot lower it or switch it
 off. It does not change ranking.
 
+What query_term_coverage is: the share of the question's weighted content
+terms that the record contains. When the rule below fires, terms found in no
+document are left out of that share, so 1.0 does not mean that every word of
+the question is in the record.
+
+The rule: a record is usable when it contains at least 40% of the question's
+weighted content terms. Terms that occur in no document are left out of that
+share when they are at most a quarter of the question's content terms and the
+record contains every other content term, at least one of which occurs in at
+most a quarter of the documents.
+
+The value depends on the document frequencies of the index. On the
+two-document sample index the rule never fires, because no term there is in at
+most a quarter of the documents. The 40% is the default floor and can be set
+by the operator; the two quarters are constants of the rule.
+
 What the gate still lets through: a question whose distinctive words happen to
 be in a record, whatever the question is about, and a question made only of
-words that are in nearly every record. The grounding validator is the second
-line of defence.
+words that are in nearly every record. It also lets through a question about
+something else that is written almost wholly in index vocabulary: at least
+three words of the index, one of them rare, all in one record, and one word
+that is in no record. The grounding validator is the second line of defence.
 
-What the gate wrongly refuses: an on-topic question that uses words the
-records do not use (a synonym, another inflection than a plural), because its
-distinctive words are then missing from every record.
+What the gate wrongly refuses: an on-topic question that uses two or more
+words the records do not use (a synonym, another inflection than a plural),
+and an on-topic question whose only index words are common ones, because
+nothing then tells it from a question that is merely dressed in index words.
 """
 
 from __future__ import annotations
