@@ -50,13 +50,8 @@ PROVIDER_CALL_COMPLETED = "completed"
 PROVIDER_CALL_FAILED = "failed"
 PROVIDER_CALL_OUTCOMES = (PROVIDER_CALL_COMPLETED, PROVIDER_CALL_FAILED)
 
-# Why an answer was "insufficient evidence". The first, second, fourth and
-# fifth are the reason of the answer metadata and of the audit record. The
-# third is told apart here: the answer says "empty_retrieval" although the
-# relevance gate kept results and min_score then removed all of them. The
-# answer service is meant to give that case its own reason. When it does, the
-# reason passes through the fixed set below as it is, and the derivation in
-# answer_refusal_reason is to be removed.
+# Why an answer was "insufficient evidence". Each of the first five is a reason
+# of the answer metadata and of the audit record; the label is that reason.
 REFUSAL_EMPTY_RETRIEVAL = "empty_retrieval"
 REFUSAL_BELOW_RELEVANCE_FLOOR = "below_relevance_floor"
 REFUSAL_BELOW_MIN_SCORE = "below_min_score"
@@ -141,6 +136,7 @@ class ApiMetrics:
     index_status: Gauge
     answer_failures_total: Counter
     request_invalid_total: Counter
+    request_too_large_total: Counter
 
 
 def create_api_metrics(
@@ -272,6 +268,13 @@ def create_api_metrics(
         registry=active_registry,
     )
 
+    request_too_large_total = Counter(
+        "project5_request_too_large_total",
+        "Total requests refused with a 413 because the body was over the limit, by endpoint.",
+        ("endpoint",),
+        registry=active_registry,
+    )
+
     return ApiMetrics(
         registry=active_registry,
         retrieval_requests_total=retrieval_requests_total,
@@ -291,6 +294,7 @@ def create_api_metrics(
         index_status=index_status,
         answer_failures_total=answer_failures_total,
         request_invalid_total=request_invalid_total,
+        request_too_large_total=request_too_large_total,
     )
 
 
@@ -399,17 +403,9 @@ def answer_refusal_reason(answer_metadata: Mapping[str, Any]) -> str:
     """Return the fixed reason label of an insufficient-evidence answer.
 
     The label is the reason of the answer metadata when that is one of the
-    fixed reasons, with one exception: "empty_retrieval" becomes
-    "below_min_score" when the relevance gate kept at least one result, because
-    then the search was not empty and min_score removed what the gate kept.
-    Anything else is "other".
+    fixed reasons. Anything else is "other".
     """
     reason = answer_metadata.get("reason")
-    if reason == REFUSAL_EMPTY_RETRIEVAL:
-        gate = answer_metadata.get("relevance_gate")
-        if isinstance(gate, Mapping) and _is_count(gate.get("usable")) and gate["usable"] > 0:
-            return REFUSAL_BELOW_MIN_SCORE
-        return REFUSAL_EMPTY_RETRIEVAL
     if isinstance(reason, str) and reason in ANSWER_REFUSAL_REASONS:
         return reason
     return REFUSAL_OTHER
@@ -451,6 +447,11 @@ def invalid_request_endpoint(path: str) -> str:
 def observe_invalid_request(*, metrics: ApiMetrics, path: str) -> None:
     """Record a request refused with a 422. The path is mapped, never used as it is."""
     metrics.request_invalid_total.labels(endpoint=invalid_request_endpoint(path)).inc()
+
+
+def observe_request_too_large(*, metrics: ApiMetrics, path: str) -> None:
+    """Record a request refused with a 413. The path is mapped, never used as it is."""
+    metrics.request_too_large_total.labels(endpoint=invalid_request_endpoint(path)).inc()
 
 
 def is_provider_failure(reason: str) -> bool:

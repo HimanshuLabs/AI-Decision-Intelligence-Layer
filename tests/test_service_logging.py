@@ -611,10 +611,15 @@ def test_the_running_server_turns_the_service_log_on_and_off(
 
     assert attached == 1
     assert service_handlers() == before
-    assert [line["message"] for line in lines] == ["service started", "answer completed"]
+    assert [line["message"] for line in lines] == [
+        "service started",
+        "service settings",
+        "answer completed",
+    ]
     assert lines[0]["extra"] == {
         "event": "service.started",
         "version": "0.1.0",
         "log_level": "INFO",
     }
-    assert lines[1]["extra"]["event"] == "answer.completed"
+    assert lines[1]["extra"]["event"] == "service.settings"
+    assert lines[2]["extra"]["event"] == "answer.completed"

@@ -10,8 +10,6 @@ services:
     ports:
       - "127.0.0.1:8005:8005"
     environment:
-      PROJECT5_API_HOST: "0.0.0.0"
-      PROJECT5_API_PORT: "8005"
       PYTHONDONTWRITEBYTECODE: "1"
       PYTHONUNBUFFERED: "1"
     volumes:

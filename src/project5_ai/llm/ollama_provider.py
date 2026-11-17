@@ -31,6 +31,24 @@ from project5_ai.llm.base import (
 )
 from project5_ai.llm.mock_provider import estimate_token_count
 
+
+class _RefuseRedirects(urllib.request.HTTPRedirectHandler):
+    """Turn every redirect into an HTTP error instead of following it."""
+
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+
+def _open(request: urllib.request.Request | str, *, timeout_seconds: float) -> Any:
+    """Open a request to Ollama with no proxy and without following a redirect.
+
+    A prompt holds retrieved records. It goes to the configured address and
+    nowhere else: a proxy named in the environment is not used, and a redirect
+    is an HTTP error.
+    """
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _RefuseRedirects())
+    return opener.open(request, timeout=timeout_seconds)
+
 OLLAMA_PROVIDER_NAME = "ollama"
 OLLAMA_DEFAULT_BASE_URL = "http://127.0.0.1:11434"
 OLLAMA_PRIMARY_MODEL = "llama3.2:3b"
@@ -87,7 +105,7 @@ def _post_json(
     )
 
     try:
-        with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
+        with _open(request, timeout_seconds=timeout_seconds) as response:
             raw_body = response.read().decode("utf-8")
     except urllib.error.HTTPError as exc:
         raise LlmProviderError(f"Ollama HTTP error: {exc.code}") from exc
@@ -109,7 +127,7 @@ def _post_json(
 
 def _get_json(*, url: str, timeout_seconds: float) -> dict[str, Any]:
     try:
-        with urllib.request.urlopen(url, timeout=timeout_seconds) as response:
+        with _open(url, timeout_seconds=timeout_seconds) as response:
             raw_body = response.read().decode("utf-8")
     except urllib.error.HTTPError as exc:
         raise LlmProviderError(f"Ollama HTTP error: {exc.code}") from exc

@@ -259,6 +259,7 @@ ZERO_ROW: dict[str, Any] = {
     "provider_failure": 0.0,
     "failures": {},
     "invalid": {},
+    "too_large": {},
     "duration_observations": 0.0,
     "generation_observations": 0.0,
     "other_counters": 0.0,
@@ -277,6 +278,7 @@ ROW_BREAKDOWNS = {
     "project5_llm_provider_calls_total": ("calls", "outcome"),
     "project5_answer_failures_total": ("failures", "reason"),
     "project5_request_invalid_total": ("invalid", "endpoint"),
+    "project5_request_too_large_total": ("too_large", "endpoint"),
 }
 
 
@@ -394,7 +396,7 @@ def test_row_of_results_all_removed_by_min_score(audit_log: pytest.LogCaptureFix
     response = post(app, "/answer", {"query": QUERY, "min_score": 0.99})
     audit = audit_record(audit_log)
 
-    assert response.json()["answer_metadata"]["reason"] == "empty_retrieval"
+    assert response.json()["answer_metadata"]["reason"] == "below_min_score"
     assert row(registry) == expected_row(
         requests={("empty", "insufficient_evidence"): 1.0},
         selected=1.0,
@@ -403,7 +405,7 @@ def test_row_of_results_all_removed_by_min_score(audit_log: pytest.LogCaptureFix
         refusals={"below_min_score": 1.0},
         duration_observations=1.0,
     )
-    assert audit.failure_reason == "empty_retrieval"
+    assert audit.failure_reason == "below_min_score"
     assert (audit.relevance_gate["usable"], audit.retrieval_total_results) == (1, 0)
 
 
@@ -707,6 +709,7 @@ def test_no_label_value_can_come_from_a_client() -> None:
         ("project5_answer_failures_total", "reason"): set(ANSWER_FAILURE_REASONS),
         ("project5_empty_retrieval_total", "endpoint"): {"retrieve", "answer"},
         ("project5_request_invalid_total", "endpoint"): set(INVALID_REQUEST_ENDPOINTS),
+        ("project5_request_too_large_total", "endpoint"): set(INVALID_REQUEST_ENDPOINTS),
     }
     allowed = {
         "status": {"ok", "empty", "error"},
@@ -779,7 +782,8 @@ def test_refusal_reasons_are_a_fixed_set_and_anything_else_is_other() -> None:
     ) == "empty_retrieval"
     assert answer_refusal_reason(
         {"reason": "empty_retrieval", "relevance_gate": {"usable": 2}}
-    ) == "below_min_score"
+    ) == "empty_retrieval"
+    assert answer_refusal_reason({"reason": "below_min_score"}) == "below_min_score"
     assert answer_refusal_reason(
         {"reason": "below_relevance_floor", "relevance_gate": {"usable": 2}}
     ) == "below_relevance_floor"
@@ -984,6 +988,10 @@ def test_an_index_that_cannot_be_read_shows_as_an_error_with_no_documents(
         OSError("unreadable"),
         ("nonsense", 4),
         IndexState(status="ok", reason="a reason nobody defined", document_count=4),
+        IndexState(status="fine", reason="ok", document_count=4),
+        IndexState(status="ok", reason="ok", document_count=-1),
+        IndexState(status="ok", reason="ok", document_count=True),
+        IndexState(status="ok", reason="ok", document_count="4"),  # type: ignore[arg-type]
         ok_state(4),
     ]
 
@@ -1002,6 +1010,7 @@ def test_an_index_that_cannot_be_read_shows_as_an_error_with_no_documents(
         ("error", "index_unreadable", 0, "OSError"),
         ("error", "index_unreadable", 0, "InvalidIndexState"),
         ("error", "index_unreadable", 0, "InvalidIndexState"),
+        *[("error", "index_unreadable", 0, "InvalidIndexState")] * 4,
         ("ok", "ok", 4, None),
     ]
 

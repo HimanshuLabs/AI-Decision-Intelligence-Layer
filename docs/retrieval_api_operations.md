@@ -143,8 +143,50 @@ Purpose:
 - `environment` is `PROJECT5_ENVIRONMENT` as the process was started with it; a
   missing value gives `local`. No `.env` file is read for it.
 - `api_port` is the port of the socket that received the request, or `null`
-  when the server does not say. It is not read from `PROJECT5_API_PORT`, which
-  no code reads.
+  when the server does not say. The port is fixed by the start command of the
+  image; there is no setting for it.
+
+### Service settings and request limits
+
+One rule holds for every setting of the API: it is read from the environment of
+the API process, once, when the application is created or the server starts.
+The API loads no `.env` file and no config file, and nothing a request sends can
+set or change a setting. In a container the values come from the compose file or
+the ConfigMap; on the host they must be exported before the server starts.
+
+| Variable | Default | Allowed | A wrong value |
+| --- | --- | --- | --- |
+| `PROJECT5_ENVIRONMENT` | `local` | up to 40 characters | gives `local` |
+| `PROJECT5_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` | gives `INFO` |
+| `PROJECT5_OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | `http`, a loopback host (`127.0.0.0/8`, `::1` or `localhost`), an explicit port; no user name, password, path, query or fragment | the API refuses to start |
+| `PROJECT5_MIN_QUERY_TERM_COVERAGE` | `0.4` | a decimal greater than 0 and at most 1 | the API refuses to start |
+
+The first two are labels and fall back, because a wrong label hides nothing.
+The last two decide where prompts go and which evidence may be used, so a wrong
+value stops the start instead of being replaced. The error names the variable
+and the rule and never repeats the value.
+
+The relevance floor was measured on the labelled question set at 0.4 only. Any
+other value is untested.
+
+At start the service log gains one line with the event `service.settings`: the
+host and the port of the Ollama address, the relevance floor and the two limits
+below. The address is never logged whole.
+
+Requests to Ollama use no proxy and follow no redirect.
+
+Two limits are fixed in the code and are not settings:
+
+- A request body may hold at most 65,536 bytes. A larger body is refused with
+  HTTP 413 and the fixed body
+  `{"detail": {"code": "REQUEST_TOO_LARGE", "message": "The request body is too large."}}`.
+  A body that declares its length is refused before it is read. A body sent
+  without a length is counted as it arrives and refused when the count passes
+  the limit. The refusal writes one `request_too_large` log line with the sizes
+  and none of the body.
+- A 422 response lists at most 20 errors. When there are more, one last item of
+  type `too_many_errors` says how many were left out. The log line still counts
+  every error.
 
 Example:
 
@@ -838,6 +880,7 @@ Implemented API metrics:
 | `project5_index_status` | Gauge | 1 for the current status of the index (`ok`, `empty` or `error`), 0 for the other two; equal to `status` of `GET /index/status`. |
 | `project5_answer_failures_total` | Counter | Counts `/answer` requests that ended in a 503, by `reason`: `timeout`, `index_unavailable`, `index_inconsistent`, `search_failed`, `malformed_output`, `prompt_rejected`, `provider_unavailable`, `generation_failed`, `unsupported_provider`, `other`. |
 | `project5_request_invalid_total` | Counter | Counts requests refused with a 422, by `endpoint`: `documents_search`, `retrieve`, `answer`, `other`. The URL path is never a label value. |
+| `project5_request_too_large_total` | Counter | Counts requests refused with a 413 because the body was over 65,536 bytes, by `endpoint`: `documents_search`, `retrieve`, `answer`, `other`. |
 
 Current instrumentation coverage:
 
@@ -850,10 +893,11 @@ Current instrumentation coverage:
 - Every label value comes from a fixed set in the code. No label carries a query, an ID or error text.
 - The two index gauges are refreshed when `/metrics` is read. The index is read again only when the
   modification time, size or inode of one of its files changed; otherwise a scrape costs six `stat` calls.
-- The reason `below_min_score` exists only as a metric label. The answer and its audit record say
-  `empty_retrieval` for that case; the audit record shows it as `relevance_gate.usable` above 0 with
-  `retrieval_total_results` 0.
+- The reason label of `project5_answer_refusals_total` is the `reason` of the answer metadata and the
+  `failure_reason` of the audit record. `below_min_score` means the relevance gate kept at least one
+  result and `min_score` then removed all of them.
 - A request refused with 422 raises `project5_request_invalid_total` and nothing else.
+- A request refused with 413 raises `project5_request_too_large_total` and nothing else.
 - An `/answer` request that ends in a 503 raises `project5_answer_failures_total` under the reason of
   its failure log line.
 

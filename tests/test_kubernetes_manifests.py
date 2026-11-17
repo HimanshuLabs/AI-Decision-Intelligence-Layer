@@ -34,8 +34,10 @@ def test_namespace_and_configmap_are_non_secret_runtime_contracts() -> None:
 
     assert "kind: ConfigMap" in configmap
     assert "name: project5-api-config" in configmap
-    assert "PROJECT5_API_HOST: \"0.0.0.0\"" in configmap
-    assert "PROJECT5_API_PORT: \"8005\"" in configmap
+    assert "PROJECT5_ENVIRONMENT: \"local\"" in configmap
+    assert "PROJECT5_LOG_LEVEL: \"INFO\"" in configmap
+    assert "PROJECT5_API_HOST" not in configmap
+    assert "PROJECT5_API_PORT" not in configmap
     assert "kind: Secret" not in configmap
     assert "API_KEY" not in configmap
 

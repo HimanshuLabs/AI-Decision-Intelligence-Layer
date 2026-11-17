@@ -11,6 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from project5_ai.api.dependencies import REQUEST_ID_HEADER, TRACE_ID_HEADER, ApiRequestContext
+from project5_ai.api.request_limits import MAX_VALIDATION_ERROR_ITEMS
 from project5_ai.api.schemas import ApiErrorResponse
 from project5_ai.logging_config import get_logger
 
@@ -154,6 +155,10 @@ INVALID_REQUEST_REASON = "invalid_request"
 VALIDATION_FALLBACK_TYPE = "value_error"
 VALIDATION_FALLBACK_MESSAGE = "Invalid request."
 LOG_VALIDATION_ERROR_LIMIT = 5
+TOO_MANY_ERRORS_TYPE = "too_many_errors"
+REQUEST_TOO_LARGE_CODE = "REQUEST_TOO_LARGE"
+REQUEST_TOO_LARGE_MESSAGE = "The request body is too large."
+REQUEST_TOO_LARGE_REASON = "body_too_large"
 
 
 def encodable_text(value: object) -> str:
@@ -228,7 +233,78 @@ def request_validation_response(
     request: Request,
     exc: RequestValidationError,
 ) -> JSONResponse:
-    """Build the 422 response for a request that failed validation, and log it."""
+    """Build the 422 response for a request that failed validation, and log it.
+
+    The log line counts every error. The response lists at most
+    MAX_VALIDATION_ERROR_ITEMS of them; see shown_validation_items.
+    """
     items = validation_error_items(exc.errors())
     log_request_validation_failure(request=request, items=items)
-    return JSONResponse(status_code=422, content={"detail": items})
+    return JSONResponse(status_code=422, content={"detail": shown_validation_items(items)})
+
+
+def shown_validation_items(items: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return the items a 422 response lists.
+
+    Up to the limit, that is every item. Beyond it, the first ones are kept and
+    one last item of a fixed type says how many were left out, so a client can
+    tell a cut list from a complete one.
+    """
+    if len(items) <= MAX_VALIDATION_ERROR_ITEMS:
+        return list(items)
+
+    left_out = len(items) - MAX_VALIDATION_ERROR_ITEMS
+    return [
+        *items[:MAX_VALIDATION_ERROR_ITEMS],
+        {
+            "type": TOO_MANY_ERRORS_TYPE,
+            "loc": [],
+            "msg": f"{left_out} more errors are not listed.",
+        },
+    ]
+
+
+def request_too_large_response() -> JSONResponse:
+    """Build the 413 response for a body over the limit. It is the same for every request."""
+    return JSONResponse(
+        status_code=413,
+        content={
+            "detail": {
+                "code": REQUEST_TOO_LARGE_CODE,
+                "message": REQUEST_TOO_LARGE_MESSAGE,
+            }
+        },
+    )
+
+
+def log_request_too_large(
+    *,
+    path: str,
+    request_id: str,
+    trace_id: str,
+    declared_bytes: int | None,
+    limit_bytes: int,
+) -> None:
+    """Write one line for a refused body. It holds sizes, never any of the body.
+
+    declared_bytes is the Content-Length of the request, or None when the body
+    came without one and was refused while it was read.
+    """
+    declared = "none" if declared_bytes is None else str(declared_bytes)
+    FAILURE_LOGGER.warning(
+        "request_too_large request_id=%s trace_id=%s reason=%s path=\"%s\" detail=\"%s\"",
+        escape_for_log(request_id, limit=LOG_ID_LIMIT),
+        escape_for_log(trace_id, limit=LOG_ID_LIMIT),
+        REQUEST_TOO_LARGE_REASON,
+        escape_for_log(path, limit=LOG_ID_LIMIT),
+        f"limit_bytes={limit_bytes} declared_bytes={declared}",
+        extra={
+            "event": "request_too_large",
+            "request_id": capped_text(request_id, LOG_ID_LIMIT),
+            "trace_id": capped_text(trace_id, LOG_ID_LIMIT),
+            "reason": REQUEST_TOO_LARGE_REASON,
+            "path": capped_text(path, LOG_ID_LIMIT),
+            "limit_bytes": limit_bytes,
+            "declared_bytes": declared_bytes,
+        },
+    )

@@ -42,8 +42,12 @@ from project5_ai.llm import (
     generate_grounded_answer,
 )
 from project5_ai.llm.answer_service import EMPTY_RETRIEVAL_REASON
+from project5_ai.llm.ollama_provider import OLLAMA_DEFAULT_BASE_URL
 
 ANSWER_NOT_COMPLETED_MESSAGE = "The answer provider could not complete the request."
+# The relevance gate kept at least one result and min_score then removed all
+# of them. The search was not empty, so this is not "empty_retrieval".
+BELOW_MIN_SCORE_REASON = "below_min_score"
 
 
 class AnswerServiceError(RuntimeError):
@@ -64,13 +68,21 @@ class AnswerServiceError(RuntimeError):
         return ANSWER_NOT_COMPLETED_MESSAGE
 
 
-def build_answer_provider(provider_name: str) -> LlmProvider:
-    """Build an LLM provider from the API provider selector."""
+def build_answer_provider(
+    provider_name: str,
+    *,
+    ollama_base_url: str = OLLAMA_DEFAULT_BASE_URL,
+) -> LlmProvider:
+    """Build an LLM provider from the API provider selector.
+
+    ollama_base_url is a server setting. A request selects a provider by name
+    and can never give an address.
+    """
     if provider_name == "mock":
         return MockLlmProvider()
 
     if provider_name == "ollama":
-        return OllamaProvider()
+        return OllamaProvider(base_url=ollama_base_url)
 
     raise AnswerServiceError(
         f"Unsupported LLM provider: {provider_name}",
@@ -126,28 +138,55 @@ def build_answer_response(
     )
 
 
+def no_evidence_reason(
+    *,
+    gate_summary: GateSummary | None,
+    retrieval_response: RetrieveResponse,
+) -> str:
+    """Return why an answer has no evidence, for the case that it has none.
+
+    - below_relevance_floor: the search returned results and the relevance gate
+      kept none of them.
+    - below_min_score: the gate kept at least one result and min_score then
+      removed all of them.
+    - empty_retrieval: the search returned nothing, or there is no gate summary
+      to tell the cases apart.
+    """
+    if gate_summary is None:
+        return EMPTY_RETRIEVAL_REASON
+    if gate_summary.nothing_usable:
+        return BELOW_RELEVANCE_FLOOR_REASON
+    if gate_summary.usable > 0 and retrieval_response.total_results == 0:
+        return BELOW_MIN_SCORE_REASON
+    return EMPTY_RETRIEVAL_REASON
+
+
 def answer_from_retrieval_response(
     *,
     request: AnswerRequest,
     retrieval_response: RetrieveResponse,
     provider: LlmProvider | None = None,
     gate_summary: GateSummary | None = None,
+    ollama_base_url: str = OLLAMA_DEFAULT_BASE_URL,
 ) -> AnswerResponse:
     """Generate an answer from an already-built retrieval response.
 
-    When the relevance gate dropped every retrieved result, the outcome is
-    insufficient evidence with the reason below_relevance_floor, and the
-    provider is not called.
+    When there is no evidence left, the outcome is insufficient evidence, the
+    provider is not called, and the reason says why nothing was left; see
+    no_evidence_reason.
     """
-    active_provider = provider or build_answer_provider(request.llm_provider)
-    below_floor = gate_summary is not None and gate_summary.nothing_usable
+    active_provider = provider or build_answer_provider(
+        request.llm_provider,
+        ollama_base_url=ollama_base_url,
+    )
 
     try:
         answer_result = generate_grounded_answer(
             retrieval_response=retrieval_response,
             provider=active_provider,
-            insufficient_evidence_reason=(
-                BELOW_RELEVANCE_FLOOR_REASON if below_floor else EMPTY_RETRIEVAL_REASON
+            insufficient_evidence_reason=no_evidence_reason(
+                gate_summary=gate_summary,
+                retrieval_response=retrieval_response,
             ),
         )
     except GroundedAnswerServiceError as exc:
@@ -171,6 +210,7 @@ def answer_with_local_index(
     command_runner: SearchCommandRunner = run_search_command,
     provider: LlmProvider | None = None,
     relevance_gate: RelevanceGate = DEFAULT_RELEVANCE_GATE,
+    ollama_base_url: str = OLLAMA_DEFAULT_BASE_URL,
 ) -> AnswerResponse:
     """Retrieve local evidence, keep what clears the relevance gate, then answer.
 
@@ -199,4 +239,5 @@ def answer_with_local_index(
         retrieval_response=retrieval_response,
         provider=provider,
         gate_summary=gate_summary,
+        ollama_base_url=ollama_base_url,
     )

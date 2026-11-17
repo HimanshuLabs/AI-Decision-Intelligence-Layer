@@ -153,6 +153,28 @@ def read_index_state(index_path: Path) -> IndexState:
     )
 
 
+INDEX_STATUSES: Final[tuple[str, ...]] = (INDEX_STATUS_OK, INDEX_STATUS_EMPTY, INDEX_STATUS_ERROR)
+
+
+def is_valid_index_state(state: object) -> bool:
+    """Return whether a reader returned a verdict the service can report.
+
+    The status and the reason must each be one of the fixed values, and the
+    document count a non-negative integer. Anything else is not reported as it
+    is: the cache turns it into the state "error".
+    """
+    if not isinstance(state, IndexState):
+        return False
+    count = state.document_count
+    return (
+        state.status in INDEX_STATUSES
+        and state.reason in INDEX_REASON_MESSAGES
+        and isinstance(count, int)
+        and not isinstance(count, bool)
+        and count >= 0
+    )
+
+
 class IndexStateCache:
     """Hold the last verdict on the index and renew it when the index changes.
 
@@ -197,7 +219,7 @@ class IndexStateCache:
             except Exception as exc:
                 # Every error, on purpose: no caller may fail on the index.
                 state = failed_index_state(REASON_INDEX_UNREADABLE, exc)
-            if not isinstance(state, IndexState) or state.reason not in INDEX_REASON_MESSAGES:
+            if not is_valid_index_state(state):
                 state = IndexState(
                     status=INDEX_STATUS_ERROR,
                     reason=REASON_INDEX_UNREADABLE,

@@ -24,9 +24,16 @@ from project5_ai.api.answer_audit import (
     withheld_reason_codes,
 )
 from project5_ai.api.answer_service import AnswerServiceError, answer_with_local_index
-from project5_ai.api.dependencies import ApiRequestContext, get_request_context
+from project5_ai.api.dependencies import (
+    REQUEST_ID_HEADER,
+    TRACE_ID_HEADER,
+    ApiRequestContext,
+    get_request_context,
+)
 from project5_ai.api.errors import (
     log_request_failure,
+    log_request_too_large,
+    request_too_large_response,
     request_validation_response,
     service_unavailable,
 )
@@ -49,12 +56,21 @@ from project5_ai.api.metrics import (
     observe_invalid_request,
     observe_llm_provider_call,
     observe_llm_provider_failure,
+    observe_request_too_large,
     observe_retrieval_response,
     offered_result_count,
     provider_was_called,
     set_index_gauges,
 )
 from project5_ai.api.relevance import DEFAULT_RELEVANCE_GATE, RelevanceGate
+from project5_ai.api.request_limits import (
+    MAX_REQUEST_BODY_BYTES,
+    MAX_VALIDATION_ERROR_ITEMS,
+    Message,
+    RequestBodyLimitMiddleware,
+    Scope,
+    Send,
+)
 from project5_ai.api.retrieve_service import retrieve_documents_with_local_index
 from project5_ai.api.schemas import (
     AnswerRequest,
@@ -72,6 +88,8 @@ from project5_ai.api.search_service import (
     DocumentSearchServiceError,
     search_documents_with_local_index,
 )
+from project5_ai.api.service_settings import ServiceSettings, read_service_settings
+from project5_ai.llm.ollama_provider import OLLAMA_DEFAULT_BASE_URL
 from project5_ai.logging_config import (
     configure_service_logging,
     get_logger,
@@ -84,6 +102,7 @@ API_VERSION = "0.1.0"
 ANSWER_AUDIT_LOGGER = get_logger("project5_ai.api.answer_audit")
 SERVICE_LOGGER = get_logger("project5_ai.api.service")
 SERVICE_STARTED_EVENT = "service.started"
+SERVICE_SETTINGS_EVENT = "service.settings"
 DEFAULT_INDEX_NAME = "project5_local"
 DEFAULT_INDEX_BACKEND = "local_numpy"
 DEFAULT_INDEX_PATH = Path("data/generated/vector_index")
@@ -329,8 +348,13 @@ def build_local_retrieve_handler(index_path: Path) -> RetrieveHandler:
 def build_local_answer_handler(
     index_path: Path,
     relevance_gate: RelevanceGate = DEFAULT_RELEVANCE_GATE,
+    ollama_base_url: str = OLLAMA_DEFAULT_BASE_URL,
 ) -> AnswerHandler:
-    """Build the default local answer handler."""
+    """Build the default local answer handler.
+
+    The gate and the Ollama address are server settings. The handler takes
+    neither from the request.
+    """
 
     def handler(
         request: AnswerRequest,
@@ -341,6 +365,7 @@ def build_local_answer_handler(
             context=context,
             index_path=index_path,
             relevance_gate=relevance_gate,
+            ollama_base_url=ollama_base_url,
         )
 
     return handler
@@ -460,6 +485,12 @@ async def service_lifespan(app: FastAPI) -> AsyncIterator[None]:
             "log_level": service_log_level(),
         },
     )
+    settings_fields = getattr(app.state, "service_settings_fields", None)
+    if isinstance(settings_fields, dict):
+        SERVICE_LOGGER.info(
+            "service settings",
+            extra={"event": SERVICE_SETTINGS_EVENT, **settings_fields},
+        )
     try:
         yield
     finally:
@@ -473,19 +504,28 @@ def create_app(
     answer_handler: AnswerHandler | None = None,
     api_metrics: ApiMetrics | None = None,
     relevance_gate: RelevanceGate | None = None,
+    service_settings: ServiceSettings | None = None,
 ) -> FastAPI:
     """Create the Project 5 retrieval API application.
 
-    relevance_gate replaces the default gate of the local /answer handler. It is
-    a server setting; no request can change it.
+    service_settings are the operator settings. When they are not given they
+    are read from the process environment, here and only here; a value that is
+    present but wrong raises ServiceSettingsError, so the process does not
+    start. relevance_gate, when given, replaces the gate of those settings.
+    Both are server settings; no request can change them.
     """
+    active_settings = service_settings or read_service_settings()
+    active_gate = relevance_gate or RelevanceGate(
+        min_query_term_coverage=active_settings.min_query_term_coverage,
+    )
     active_document_search_handler = (
         document_search_handler or build_local_document_search_handler(index_path)
     )
     active_retrieve_handler = retrieve_handler or build_local_retrieve_handler(index_path)
     active_answer_handler = answer_handler or build_local_answer_handler(
         index_path,
-        relevance_gate or DEFAULT_RELEVANCE_GATE,
+        active_gate,
+        active_settings.ollama_base_url,
     )
     active_api_metrics = api_metrics or create_api_metrics()
 
@@ -519,6 +559,43 @@ def create_app(
         """
         observe_invalid_request(metrics=active_api_metrics, path=request.url.path)
         return request_validation_response(request, exc)
+
+    # What the start-up log line says about the settings. The address is given
+    # as host and port, which cannot hold a credential.
+    app.state.service_settings_fields = {
+        "ollama_host": active_settings.ollama_host,
+        "ollama_port": active_settings.ollama_port,
+        "min_query_term_coverage": active_gate.min_query_term_coverage,
+        "max_request_body_bytes": MAX_REQUEST_BODY_BYTES,
+        "max_validation_error_items": MAX_VALIDATION_ERROR_ITEMS,
+    }
+
+    async def reject_body(scope: Scope, declared_bytes: int | None, send: Send) -> None:
+        """Refuse a body over the limit: count it, log one line, answer 413."""
+        path = str(scope.get("path", ""))
+        headers = {
+            name.decode("latin-1").lower(): value.decode("latin-1")
+            for name, value in scope.get("headers", ())
+        }
+        observe_request_too_large(metrics=active_api_metrics, path=path)
+        log_request_too_large(
+            path=path,
+            request_id=headers.get(REQUEST_ID_HEADER.lower()) or "-",
+            trace_id=headers.get(TRACE_ID_HEADER.lower()) or "-",
+            declared_bytes=declared_bytes,
+            limit_bytes=MAX_REQUEST_BODY_BYTES,
+        )
+
+        async def no_more_body() -> Message:
+            return {"type": "http.disconnect"}
+
+        await request_too_large_response()(scope, no_more_body, send)
+
+    app.add_middleware(
+        RequestBodyLimitMiddleware,
+        max_bytes=MAX_REQUEST_BODY_BYTES,
+        reject=reject_body,
+    )
 
     app.mount(
         "/console/assets",

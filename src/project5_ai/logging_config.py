@@ -18,6 +18,18 @@ LOG_LEVEL_ENVIRONMENT_VARIABLE: Final[str] = "PROJECT5_LOG_LEVEL"
 DEFAULT_SERVICE_LOG_LEVEL: Final[str] = "INFO"
 SERVICE_LOG_LEVELS: Final[tuple[str, ...]] = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 _SERVICE_HANDLER_MARK: Final[str] = "project5_service_handler"
+# A bound request ID comes from a request header. It is cut here, where it is
+# bound, so the request_id of every log line has a bounded length. The limit
+# and the mark are the ones the failure log uses for IDs.
+BOUND_REQUEST_ID_LIMIT: Final[int] = 80
+BOUND_REQUEST_ID_TRUNCATION_MARK: Final[str] = "...[truncated]"
+
+
+def bounded_request_id(request_id: str) -> str:
+    """Return a request ID cut to the limit, with a visible mark when it was longer."""
+    if len(request_id) <= BOUND_REQUEST_ID_LIMIT:
+        return request_id
+    return request_id[:BOUND_REQUEST_ID_LIMIT] + BOUND_REQUEST_ID_TRUNCATION_MARK
 
 _REQUEST_ID: ContextVar[str | None] = ContextVar("project5_request_id", default=None)
 
@@ -82,7 +94,7 @@ def set_request_id(request_id: str | None) -> None:
     """Set the request ID for the current execution context."""
 
     cleaned_request_id = request_id.strip() if request_id else None
-    _REQUEST_ID.set(cleaned_request_id or None)
+    _REQUEST_ID.set(bounded_request_id(cleaned_request_id) if cleaned_request_id else None)
 
 
 def get_request_id() -> str | None:
@@ -93,9 +105,12 @@ def get_request_id() -> str | None:
 
 @contextmanager
 def request_context(request_id: str) -> Iterator[None]:
-    """Temporarily bind a request ID for logs emitted inside the context."""
+    """Temporarily bind a request ID for logs emitted inside the context.
 
-    token = _REQUEST_ID.set(request_id)
+    The bound value is cut to BOUND_REQUEST_ID_LIMIT characters.
+    """
+
+    token = _REQUEST_ID.set(bounded_request_id(request_id))
     try:
         yield
     finally:

@@ -204,9 +204,23 @@ config/prompts.yaml, not the whole config directory.
 
 ### Ollama provider
 
-The compose file does not start Ollama. The validated container path uses the
-mock provider. If the ollama provider is used later, Ollama must run outside this
-compose file and be configured explicitly.
+The compose file does not start Ollama.
+
+The API container of this compose file cannot reach Ollama. Ollama listens on
+the loopback address of the host only, and `PROJECT5_OLLAMA_BASE_URL` accepts
+loopback hosts only; inside the container a loopback address is the container
+itself. Under compose, use the mock provider. It is the validated container
+path.
+
+To use the ollama provider, run the API in one of these two ways:
+
+- on the host, bound to `127.0.0.1`;
+- on the host network, bound to `127.0.0.1`.
+
+Either way the API reaches Ollama at the default address. This compose file
+does neither. Never bind the API beyond `127.0.0.1` to make this work, and never
+make Ollama listen on another address or forward its port to a container
+network.
 
 ## Validation
 
