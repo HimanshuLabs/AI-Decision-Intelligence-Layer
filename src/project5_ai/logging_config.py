@@ -4,13 +4,20 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import TextIO
+from typing import Final, TextIO
 
 from project5_ai.config.settings import Settings, get_settings
+
+SERVICE_LOGGER_NAME: Final[str] = "project5_ai"
+LOG_LEVEL_ENVIRONMENT_VARIABLE: Final[str] = "PROJECT5_LOG_LEVEL"
+DEFAULT_SERVICE_LOG_LEVEL: Final[str] = "INFO"
+SERVICE_LOG_LEVELS: Final[tuple[str, ...]] = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
+_SERVICE_HANDLER_MARK: Final[str] = "project5_service_handler"
 
 _REQUEST_ID: ContextVar[str | None] = ContextVar("project5_request_id", default=None)
 
@@ -28,10 +35,16 @@ _STANDARD_LOG_RECORD_FIELDS = frozenset(
 
 
 class RequestIdFilter(logging.Filter):
-    """Attach the active request ID to each log record."""
+    """Attach a request ID to each log record.
+
+    The ID bound to the running request wins. Outside a bound request, an ID
+    the record already carries is kept, so a line written for a request by a
+    route that binds no ID still names that request.
+    """
 
     def filter(self, record: logging.LogRecord) -> bool:
-        record.request_id = get_request_id() or "-"
+        own = getattr(record, "request_id", None)
+        record.request_id = get_request_id() or (own if isinstance(own, str) and own else "-")
         return True
 
 
@@ -112,3 +125,50 @@ def get_logger(name: str = "project5_ai") -> logging.Logger:
     """Return a project logger."""
 
     return logging.getLogger(name)
+
+
+def service_log_level() -> str:
+    """Return the log level of the running service.
+
+    It is read from PROJECT5_LOG_LEVEL only. A missing or unknown value gives
+    INFO. No settings file and no .env file is read for it.
+    """
+    value = os.environ.get(LOG_LEVEL_ENVIRONMENT_VARIABLE, DEFAULT_SERVICE_LOG_LEVEL)
+    level = value.strip().upper()
+    return level if level in SERVICE_LOG_LEVELS else DEFAULT_SERVICE_LOG_LEVEL
+
+
+def remove_service_logging() -> None:
+    """Remove the handler configure_service_logging attached, if there is one."""
+    logger = logging.getLogger(SERVICE_LOGGER_NAME)
+    for handler in list(logger.handlers):
+        if getattr(handler, _SERVICE_HANDLER_MARK, False):
+            logger.removeHandler(handler)
+    logger.setLevel(logging.NOTSET)
+
+
+def configure_service_logging(stream: TextIO | None = None) -> logging.Handler:
+    """Write every project5_ai log record as one JSON line.
+
+    One handler is attached to the project5_ai logger; the root logger and the
+    loggers of the web server are left alone. Calling it again replaces the
+    handler, so there is never more than one. The stream defaults to standard
+    output, which is what a container log collects.
+
+    Without this, the process has no handler for these loggers: records below
+    WARNING are dropped, and the others are printed as a bare message with
+    none of their fields.
+    """
+    remove_service_logging()
+    level = service_log_level()
+
+    handler = logging.StreamHandler(stream or sys.stdout)
+    handler.setLevel(level)
+    handler.setFormatter(JsonFormatter())
+    handler.addFilter(RequestIdFilter())
+    setattr(handler, _SERVICE_HANDLER_MARK, True)
+
+    logger = logging.getLogger(SERVICE_LOGGER_NAME)
+    logger.addHandler(handler)
+    logger.setLevel(level)
+    return handler

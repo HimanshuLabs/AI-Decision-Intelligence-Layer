@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
@@ -66,6 +67,16 @@ LOG_QUERY_LIMIT = 120
 LOG_DETAIL_LIMIT = 400
 LOG_ID_LIMIT = 80
 LOG_TRUNCATION_MARK = "...[truncated]"
+# Events where the service could not serve the request. They are logged as
+# errors. Every other failure line is a warning.
+SERVICE_FAILURE_EVENTS = frozenset({"search_failed", "answer_failed"})
+
+
+def capped_text(value: str, limit: int) -> str:
+    """Return the text, cut to the limit with a visible mark when it was longer."""
+    if len(value) <= limit:
+        return value
+    return value[:limit] + LOG_TRUNCATION_MARK
 
 
 def escape_for_log(value: str, *, limit: int) -> str:
@@ -93,8 +104,15 @@ def log_request_failure(
 
     This is the only place the detail goes. It is never sent to the client and
     never written to an audit record.
+
+    The record also carries each value as a field of its own, cut to the same
+    limits, so the JSON service log can be filtered without parsing the line.
+    A request the service could not serve is an ERROR; an answer it chose to
+    withhold is a WARNING.
     """
-    FAILURE_LOGGER.warning(
+    level = logging.ERROR if event in SERVICE_FAILURE_EVENTS else logging.WARNING
+    FAILURE_LOGGER.log(
+        level,
         "%s request_id=%s trace_id=%s reason=%s query=\"%s\" detail=\"%s\"",
         event,
         escape_for_log(context.request_id, limit=LOG_ID_LIMIT),
@@ -102,6 +120,15 @@ def log_request_failure(
         reason,
         escape_for_log(query, limit=LOG_QUERY_LIMIT),
         escape_for_log(detail, limit=LOG_DETAIL_LIMIT),
+        extra={
+            "event": event,
+            "request_id": capped_text(context.request_id, LOG_ID_LIMIT),
+            "trace_id": capped_text(context.trace_id, LOG_ID_LIMIT),
+            "reason": reason,
+            "query": capped_text(query, LOG_QUERY_LIMIT),
+            "query_length": len(query),
+            "detail": capped_text(detail, LOG_DETAIL_LIMIT),
+        },
     )
 
 
@@ -169,15 +196,31 @@ def log_request_validation_failure(
     request: Request,
     items: Sequence[Mapping[str, Any]],
 ) -> None:
-    """Write one line for a refused request. It names fields, never their values."""
-    shown = "; ".join(_error_label(item) for item in items[:LOG_VALIDATION_ERROR_LIMIT])
+    """Write one line for a refused request. It names fields, never their values.
+
+    The record also carries the same facts as fields of its own, cut to the
+    same limits, for the JSON service log.
+    """
+    labels = [_error_label(item) for item in items[:LOG_VALIDATION_ERROR_LIMIT]]
+    shown = "; ".join(labels)
+    request_id = request.headers.get(REQUEST_ID_HEADER) or "-"
+    trace_id = request.headers.get(TRACE_ID_HEADER) or "-"
     FAILURE_LOGGER.warning(
         "request_invalid request_id=%s trace_id=%s reason=%s path=\"%s\" detail=\"%s\"",
-        escape_for_log(request.headers.get(REQUEST_ID_HEADER) or "-", limit=LOG_ID_LIMIT),
-        escape_for_log(request.headers.get(TRACE_ID_HEADER) or "-", limit=LOG_ID_LIMIT),
+        escape_for_log(request_id, limit=LOG_ID_LIMIT),
+        escape_for_log(trace_id, limit=LOG_ID_LIMIT),
         INVALID_REQUEST_REASON,
         escape_for_log(request.url.path, limit=LOG_ID_LIMIT),
         escape_for_log(f"errors={len(items)} {shown}", limit=LOG_DETAIL_LIMIT),
+        extra={
+            "event": "request_invalid",
+            "request_id": capped_text(request_id, LOG_ID_LIMIT),
+            "trace_id": capped_text(trace_id, LOG_ID_LIMIT),
+            "reason": INVALID_REQUEST_REASON,
+            "path": capped_text(request.url.path, LOG_ID_LIMIT),
+            "error_count": len(items),
+            "errors": [capped_text(label, LOG_ID_LIMIT) for label in labels],
+        },
     )
 
 

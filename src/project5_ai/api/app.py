@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
@@ -56,10 +57,18 @@ from project5_ai.indexing.index_snapshot import (
     resolve_index_snapshot,
     snapshot_requires_verification,
 )
-from project5_ai.logging_config import get_logger, request_context
+from project5_ai.logging_config import (
+    configure_service_logging,
+    get_logger,
+    remove_service_logging,
+    request_context,
+    service_log_level,
+)
 
 API_VERSION = "0.1.0"
 ANSWER_AUDIT_LOGGER = get_logger("project5_ai.api.answer_audit")
+SERVICE_LOGGER = get_logger("project5_ai.api.service")
+SERVICE_STARTED_EVENT = "service.started"
 DEFAULT_INDEX_NAME = "project5_local"
 DEFAULT_INDEX_BACKEND = "local_numpy"
 DEFAULT_INDEX_PATH = Path("data/generated/vector_index")
@@ -340,6 +349,29 @@ def build_local_answer_handler(
     return handler
 
 
+@asynccontextmanager
+async def service_lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Turn the service log on while the server runs.
+
+    The web server runs this once at start and once at stop. Until it has run,
+    the process has no handler for the project5_ai loggers, so audit records of
+    completed answers are dropped and warnings lose their fields.
+    """
+    configure_service_logging()
+    SERVICE_LOGGER.info(
+        "service started",
+        extra={
+            "event": SERVICE_STARTED_EVENT,
+            "version": API_VERSION,
+            "log_level": service_log_level(),
+        },
+    )
+    try:
+        yield
+    finally:
+        remove_service_logging()
+
+
 def create_app(
     index_path: Path = DEFAULT_INDEX_PATH,
     document_search_handler: DocumentSearchHandler | None = None,
@@ -370,6 +402,7 @@ def create_app(
             "Intelligence Layer."
         ),
         version=API_VERSION,
+        lifespan=service_lifespan,
     )
 
     @app.exception_handler(RequestValidationError)
