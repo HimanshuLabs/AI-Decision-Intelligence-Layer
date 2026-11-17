@@ -224,7 +224,7 @@ def write_index_files(
                 "embedding_model_version": manifest_fields["embedding_model_version"],
                 "embedding_provider": manifest_fields["embedding_provider"],
                 "input_sha256": input_sha256,
-                "source_input": str(input_path),
+                "source_input": input_path.name,
                 "vector_count": snapshot.vector_count,
                 "vector_dtype": str(vectors.dtype),
             },

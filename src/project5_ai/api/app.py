@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 import time
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
@@ -29,12 +30,12 @@ from project5_ai.api.errors import (
     request_validation_response,
     service_unavailable,
 )
+from project5_ai.api.index_state import IndexState, IndexStateCache, read_index_state
 from project5_ai.api.metrics import (
     PROVIDER_CALL_COMPLETED,
     PROVIDER_CALL_FAILED,
     PROVIDER_GENERATION_FAILED_REASON,
     ApiMetrics,
-    IndexGaugeRefresher,
     answer_refusal_reason,
     create_api_metrics,
     is_provider_failure,
@@ -51,6 +52,7 @@ from project5_ai.api.metrics import (
     observe_retrieval_response,
     offered_result_count,
     provider_was_called,
+    set_index_gauges,
 )
 from project5_ai.api.relevance import DEFAULT_RELEVANCE_GATE, RelevanceGate
 from project5_ai.api.retrieve_service import retrieve_documents_with_local_index
@@ -62,16 +64,13 @@ from project5_ai.api.schemas import (
     HealthResponse,
     IndexStatusResponse,
     IndexSummaryResponse,
+    ReadinessResponse,
     RetrieveRequest,
     RetrieveResponse,
 )
 from project5_ai.api.search_service import (
     DocumentSearchServiceError,
     search_documents_with_local_index,
-)
-from project5_ai.indexing.index_snapshot import (
-    resolve_index_snapshot,
-    snapshot_requires_verification,
 )
 from project5_ai.logging_config import (
     configure_service_logging,
@@ -88,6 +87,11 @@ SERVICE_STARTED_EVENT = "service.started"
 DEFAULT_INDEX_NAME = "project5_local"
 DEFAULT_INDEX_BACKEND = "local_numpy"
 DEFAULT_INDEX_PATH = Path("data/generated/vector_index")
+ENVIRONMENT_VARIABLE = "PROJECT5_ENVIRONMENT"
+DEFAULT_ENVIRONMENT = "local"
+ENVIRONMENT_MAX_LENGTH = 40
+READY_STATUS = "ready"
+NOT_READY_STATUS = "not_ready"
 CONSOLE_STATIC_DIRECTORY = Path(__file__).resolve().parent / "static"
 CONSOLE_PAGE_PATH = CONSOLE_STATIC_DIRECTORY / "console.html"
 
@@ -105,106 +109,31 @@ AnswerHandler = Callable[
 ]
 
 
-def _read_first_jsonl_record(path: Path) -> dict[str, Any] | None:
-    """Read the first non-empty JSONL record from a file."""
-    if not path.exists():
+def service_environment() -> str:
+    """Return the environment name the process was started with.
+
+    It is PROJECT5_ENVIRONMENT. A missing, empty or overlong value gives
+    "local", the default of the project settings. No .env file is read.
+    """
+    value = os.environ.get(ENVIRONMENT_VARIABLE, "").strip()
+    if not value or len(value) > ENVIRONMENT_MAX_LENGTH:
+        return DEFAULT_ENVIRONMENT
+    return value
+
+
+def listening_port(request: Request) -> int | None:
+    """Return the port of the socket that received the request, when it is known."""
+    server = request.scope.get("server")
+    if not isinstance(server, (tuple, list)) or len(server) != 2:
         return None
-
-    with path.open("r", encoding="utf-8") as file:
-        for line in file:
-            normalized = line.strip()
-            if normalized:
-                payload = json.loads(normalized)
-                if isinstance(payload, dict):
-                    return payload
-
-    return None
+    port = server[1]
+    if isinstance(port, bool) or not isinstance(port, int) or not 0 < port < 65536:
+        return None
+    return port
 
 
-def _count_jsonl_records(path: Path) -> int:
-    """Count non-empty JSONL records."""
-    if not path.exists():
-        return 0
-
-    with path.open("r", encoding="utf-8") as file:
-        return sum(1 for line in file if line.strip())
-
-
-def build_index_status(
-    *,
-    index_path: Path = DEFAULT_INDEX_PATH,
-    index_name: str = DEFAULT_INDEX_NAME,
-    backend: str = DEFAULT_INDEX_BACKEND,
-) -> IndexStatusResponse:
-    """Build local vector index status from index artifacts."""
-    documents_path = index_path / "documents.jsonl"
-
-    if snapshot_requires_verification(index_path):
-        try:
-            resolved = resolve_index_snapshot(index_path)
-        except (OSError, ValueError):
-            return IndexStatusResponse(
-                status="error",
-                index_name=index_name,
-                backend=backend,
-                document_count=0,
-            )
-        if resolved is not None:
-            documents_path = resolved.documents_path
-
-    document_count = _count_jsonl_records(documents_path)
-    first_record = _read_first_jsonl_record(documents_path) or {}
-
-    metadata = first_record.get("metadata", {})
-    if not isinstance(metadata, dict):
-        metadata = {}
-
-    embedding_model = metadata.get("embedding_model") or first_record.get("embedding_model")
-    embedding_model_version = metadata.get("embedding_model_version") or first_record.get(
-        "embedding_model_version"
-    )
-
-    return IndexStatusResponse(
-        status="ok" if document_count > 0 else "empty",
-        index_name=index_name,
-        backend=backend,
-        document_count=document_count,
-        embedding_model=embedding_model if isinstance(embedding_model, str) else None,
-        embedding_model_version=(
-            embedding_model_version if isinstance(embedding_model_version, str) else None
-        ),
-        last_updated_at=_manifest_updated_at(index_path),
-    )
-
-
-
-def _read_json_object(path: Path) -> dict[str, Any]:
-    """Return a JSON object from a local artifact, or an empty object on failure."""
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-        return {}
-
-    return payload if isinstance(payload, dict) else {}
-
-
-def _read_effective_manifest(index_path: Path) -> dict[str, Any]:
-    """Return the manifest of the complete index on disk, or an empty object."""
-    if not snapshot_requires_verification(index_path):
-        return _read_json_object(index_path / "manifest.json")
-
-    try:
-        resolved = resolve_index_snapshot(index_path)
-    except (OSError, ValueError):
-        return {}
-
-    return resolved.manifest if resolved is not None else {}
-
-
-def _manifest_updated_at(index_path: Path) -> datetime | None:
+def _manifest_updated_at(manifest: Mapping[str, Any]) -> datetime | None:
     """Return when the index was last written, from its manifest."""
-    manifest = _read_effective_manifest(index_path)
-
     for key in ("updated_at", "created_at"):
         value = manifest.get(key)
         if not isinstance(value, str):
@@ -217,6 +146,52 @@ def _manifest_updated_at(index_path: Path) -> datetime | None:
             return parsed
 
     return None
+
+
+def index_status_from_state(
+    state: IndexState,
+    *,
+    index_name: str = DEFAULT_INDEX_NAME,
+    backend: str = DEFAULT_INDEX_BACKEND,
+) -> IndexStatusResponse:
+    """Build the index status response from one verdict on the index."""
+    return IndexStatusResponse(
+        status=state.status,
+        index_name=index_name,
+        backend=backend,
+        document_count=state.document_count,
+        embedding_model=state.embedding_model,
+        embedding_model_version=state.embedding_model_version,
+        last_updated_at=_manifest_updated_at(state.manifest),
+    )
+
+
+def build_index_status(
+    *,
+    index_path: Path = DEFAULT_INDEX_PATH,
+    index_name: str = DEFAULT_INDEX_NAME,
+    backend: str = DEFAULT_INDEX_BACKEND,
+) -> IndexStatusResponse:
+    """Read the index and build its status response.
+
+    The status is the verdict of read_index_state, which follows the search
+    path: an index the search script would refuse is never reported as ok.
+    """
+    return index_status_from_state(
+        read_index_state(index_path),
+        index_name=index_name,
+        backend=backend,
+    )
+
+
+def _read_json_object(path: Path) -> dict[str, Any]:
+    """Return a JSON object from a local artifact, or an empty object on failure."""
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return {}
+
+    return payload if isinstance(payload, dict) else {}
 
 
 def _optional_string(value: Any) -> str | None:
@@ -241,14 +216,20 @@ def build_index_summary(
     index_path: Path = DEFAULT_INDEX_PATH,
     index_name: str = DEFAULT_INDEX_NAME,
     backend: str = DEFAULT_INDEX_BACKEND,
+    state: IndexState | None = None,
 ) -> IndexSummaryResponse:
-    """Build a safe browser-facing index summary from local artifacts."""
-    index_status = build_index_status(
-        index_path=index_path,
+    """Build a safe browser-facing index summary from local artifacts.
+
+    state is the verdict on the index to report. When it is not given, the
+    index is read here.
+    """
+    active_state = state if state is not None else read_index_state(index_path)
+    index_status = index_status_from_state(
+        active_state,
         index_name=index_name,
         backend=backend,
     )
-    manifest = _read_effective_manifest(index_path)
+    manifest = active_state.manifest
     watermark_state = _read_json_object(
         index_path.parent / "state" / "watermarks.json"
     )
@@ -508,16 +489,13 @@ def create_app(
     )
     active_api_metrics = api_metrics or create_api_metrics()
 
-    def read_index_for_gauges() -> tuple[str, int]:
-        index = build_index_status(index_path=index_path)
-        return index.status, index.document_count
+    environment = service_environment()
 
-    index_gauges = IndexGaugeRefresher(
-        metrics=active_api_metrics,
+    # One verdict on the index for /ready, /index/status, /index/summary and
+    # the index gauges. read_index_state is looked up when it is called.
+    index_states = IndexStateCache(
         index_path=index_path,
-        index_name=DEFAULT_INDEX_NAME,
-        backend=DEFAULT_INDEX_BACKEND,
-        read_index=read_index_for_gauges,
+        read_state=lambda: read_index_state(index_path),
     )
 
     app = FastAPI(
@@ -554,30 +532,69 @@ def create_app(
         return FileResponse(CONSOLE_PAGE_PATH, media_type="text/html")
 
     @app.get("/health", response_model=HealthResponse)
-    def health() -> HealthResponse:
-        """Return API health status."""
-        return HealthResponse(version=API_VERSION)
+    def health(request: Request) -> HealthResponse:
+        """Return that the process is up. It reads no file and no index.
+
+        environment is PROJECT5_ENVIRONMENT as the process was started with it.
+        api_port is the port of the socket that received this request.
+        """
+        return HealthResponse(
+            version=API_VERSION,
+            environment=environment,
+            api_port=listening_port(request),
+        )
+
+    @app.get(
+        "/ready",
+        response_model=ReadinessResponse,
+        responses={503: {"model": ReadinessResponse}},
+    )
+    def ready() -> JSONResponse:
+        """Return 200 when the index can answer a search with documents, else 503.
+
+        The body carries a fixed reason code and a fixed sentence. The index is
+        read only when its files changed since the last look; this route is a
+        plain function, so that read runs in a worker thread.
+        """
+        state = index_states.get()
+        body = ReadinessResponse(
+            status=READY_STATUS if state.is_ready else NOT_READY_STATUS,
+            reason=state.reason,
+            message=state.message,
+        )
+        return JSONResponse(
+            status_code=200 if state.is_ready else 503,
+            content=body.model_dump(mode="json"),
+        )
 
     @app.get("/index/status", response_model=IndexStatusResponse)
     def index_status() -> IndexStatusResponse:
         """Return local vector index status."""
-        return build_index_status(index_path=index_path)
+        return index_status_from_state(index_states.get())
 
     @app.get("/index/summary", response_model=IndexSummaryResponse)
     def index_summary() -> IndexSummaryResponse:
         """Return safe local index metadata for the operator console."""
-        return build_index_summary(index_path=index_path)
+        return build_index_summary(index_path=index_path, state=index_states.get())
 
     @app.get("/metrics", response_class=Response)
     def metrics() -> Response:
         """Return Prometheus text exposition for API metrics.
 
-        The index gauges are brought up to date first. That reads the index
-        only when its files changed since the last scrape. This route is a
-        plain function on purpose: the web server runs it in a worker thread,
-        so reading the index never blocks the event loop.
+        The index gauges are set first, from the same verdict that /ready and
+        /index/status report. That reads the index only when its files changed
+        since the last look. This route is a plain function on purpose: the web
+        server runs it in a worker thread, so reading the index never blocks
+        the event loop.
         """
-        index_gauges.refresh()
+        state = index_states.get()
+        set_index_gauges(
+            metrics=active_api_metrics,
+            index_name=DEFAULT_INDEX_NAME,
+            backend=DEFAULT_INDEX_BACKEND,
+            status=state.status,
+            document_count=state.document_count,
+        )
         return Response(
             content=generate_latest(active_api_metrics.registry),
             media_type=CONTENT_TYPE_LATEST,

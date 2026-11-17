@@ -10,8 +10,7 @@ error text, or anything else a client or a source can choose.
 
 from __future__ import annotations
 
-import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -526,72 +525,28 @@ def index_files_signature(index_path: Path) -> IndexFilesSignature:
     return tuple(signature)
 
 
-class IndexGaugeRefresher:
-    """Keep the two index gauges equal to the index on disk.
+def set_index_gauges(
+    *,
+    metrics: ApiMetrics,
+    index_name: str,
+    backend: str,
+    status: str,
+    document_count: int,
+) -> None:
+    """Set both index gauges from one verdict on the index.
 
-    The index is written by another process, so the API cannot be told when it
-    changes. refresh() is called for every scrape. It compares the signature of
-    the index files with the one it saw last, and reads the index again only
-    when they differ. An unchanged index therefore costs six stat calls per
-    scrape and is never read.
-
-    The signature is taken before the index is read, and that earlier value is
-    the one kept. A write that lands while the index is being read therefore
-    leaves a signature that differs from the kept one, and the next scrape
-    reads the index once more.
-
-    read_index returns the status and the document count. Whatever it raises,
-    refresh() does not raise: the status is "error" and the count is 0, so the
-    scrape still answers with every other metric.
-
-    refresh() reads files. Call it from a worker thread, never from the event
-    loop.
+    The caller reads the verdict from the shared index state, which is also
+    what GET /ready and GET /index/status report.
     """
-
-    def __init__(
-        self,
-        *,
-        metrics: ApiMetrics,
-        index_path: Path,
-        index_name: str,
-        backend: str,
-        read_index: Callable[[], tuple[str, int]],
-    ) -> None:
-        self._metrics = metrics
-        self._index_path = index_path
-        self._index_name = index_name
-        self._backend = backend
-        self._read_index = read_index
-        self._lock = threading.Lock()
-        self._signature: IndexFilesSignature | None = None
-
-    def refresh(self) -> bool:
-        """Bring the gauges up to date. Return whether the index was read."""
-        signature = index_files_signature(self._index_path)
-
-        with self._lock:
-            if signature == self._signature:
-                return False
-
-            try:
-                status, document_count = self._read_index()
-            except Exception:
-                # Every error, on purpose: a scrape must never fail on the index.
-                status, document_count = ERROR_STATUS, 0
-            if status not in INDEX_STATUSES or not _is_count(document_count):
-                status, document_count = ERROR_STATUS, 0
-
-            set_index_document_count(
-                metrics=self._metrics,
-                index_name=self._index_name,
-                backend=self._backend,
-                document_count=document_count,
-            )
-            set_index_status(
-                metrics=self._metrics,
-                index_name=self._index_name,
-                backend=self._backend,
-                status=status,
-            )
-            self._signature = signature
-            return True
+    set_index_document_count(
+        metrics=metrics,
+        index_name=index_name,
+        backend=backend,
+        document_count=document_count,
+    )
+    set_index_status(
+        metrics=metrics,
+        index_name=index_name,
+        backend=backend,
+        status=status,
+    )

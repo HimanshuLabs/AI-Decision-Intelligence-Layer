@@ -119,6 +119,8 @@ def test_index_summary_returns_safe_manifest_and_watermark_metadata(
         },
     )
 
+    (index_path / "vectors.npy").write_bytes(b"vectors")
+
     summary = build_index_summary(index_path=index_path)
     payload = summary.model_dump()
 
@@ -147,7 +149,7 @@ def test_index_summary_returns_safe_manifest_and_watermark_metadata(
         assert forbidden_key not in payload
 
 
-def test_index_summary_tolerates_malformed_json_artifacts(tmp_path: Path) -> None:
+def test_index_summary_reports_an_error_for_an_unparseable_manifest(tmp_path: Path) -> None:
     index_path = tmp_path / "vector_index"
 
     write_jsonl(
@@ -169,9 +171,9 @@ def test_index_summary_tolerates_malformed_json_artifacts(tmp_path: Path) -> Non
 
     summary = build_index_summary(index_path=index_path)
 
-    assert summary.status == "ok"
-    assert summary.document_count == 1
-    assert summary.vector_count == 1
+    assert summary.status == "error"
+    assert summary.document_count == 0
+    assert summary.vector_count == 0
     assert summary.high_watermarks == {}
 
 
@@ -196,12 +198,14 @@ def test_index_summary_endpoint_excludes_browser_unsafe_fields(tmp_path: Path) -
             "collection_name": "project5_local",
             "dimension": 64,
             "index_version": "local-index-v001",
+            "files": {"documents": "documents.jsonl", "vectors": "vectors.npy"},
             "source_input": "/private/path/chunks.jsonl",
             "vector_count": 1,
             "vector_dtype": "float64",
         },
     )
 
+    (index_path / "vectors.npy").write_bytes(b"vectors")
     app = create_app(index_path=index_path)
     response = get(app, "/index/summary")
 

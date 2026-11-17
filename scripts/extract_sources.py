@@ -235,11 +235,11 @@ def write_records_jsonl(
 
 
 def write_summary_json(summary: dict[str, Any], output_path: Path) -> None:
-    """Write extraction summary JSON."""
+    """Write extraction summary JSON so that a reader never sees a partial file."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(
-        json.dumps(summary, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
+    atomic_write_bytes(
+        output_path,
+        (json.dumps(summary, indent=2, sort_keys=True) + "\n").encode("utf-8"),
     )
 
 

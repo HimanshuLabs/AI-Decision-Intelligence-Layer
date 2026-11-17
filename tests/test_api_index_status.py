@@ -36,6 +36,24 @@ def write_jsonl(path: Path, records: list[dict]) -> None:
     )
 
 
+def write_manifest_and_vectors(index_path: Path) -> None:
+    """Add what makes the documents file an index the search script accepts."""
+    (index_path / "vectors.npy").write_bytes(b"vectors")
+    (index_path / "manifest.json").write_text(
+        json.dumps({"files": {"documents": "documents.jsonl", "vectors": "vectors.npy"}}),
+        encoding="utf-8",
+    )
+
+
+def test_documents_without_a_manifest_are_not_an_index(tmp_path: Path) -> None:
+    index_path = tmp_path / "vector_index"
+    write_jsonl(index_path / "documents.jsonl", [{"document_id": "chunk_001"}])
+
+    status = build_index_status(index_path=index_path)
+
+    assert (status.status, status.document_count) == ("empty", 0)
+
+
 def test_build_index_status_reports_empty_when_index_is_missing(tmp_path: Path) -> None:
     index_path = tmp_path / "missing_index"
 
@@ -71,6 +89,7 @@ def test_build_index_status_counts_documents_and_embedding_metadata(tmp_path: Pa
             },
         ],
     )
+    write_manifest_and_vectors(index_path)
 
     status = build_index_status(index_path=index_path)
 
@@ -111,6 +130,7 @@ def test_index_status_endpoint_returns_local_index_status(tmp_path: Path) -> Non
             },
         ],
     )
+    write_manifest_and_vectors(index_path)
     app = create_app(index_path=index_path)
 
     response = get(app, "/index/status")

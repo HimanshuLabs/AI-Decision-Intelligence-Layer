@@ -20,6 +20,7 @@ Implemented locally:
 - FastAPI application shell.
 - `GET /console` local operator console.
 - `GET /health`.
+- `GET /ready`.
 - `GET /index/status`.
 - `GET /index/summary` safe browser-facing index summary.
 - `GET /metrics` Prometheus text exposition endpoint.
@@ -138,7 +139,12 @@ Example:
 Purpose:
 
 - Confirms the API process is up.
-- Confirms the service identity and local API port.
+- Confirms the service identity.
+- `environment` is `PROJECT5_ENVIRONMENT` as the process was started with it; a
+  missing value gives `local`. No `.env` file is read for it.
+- `api_port` is the port of the socket that received the request, or `null`
+  when the server does not say. It is not read from `PROJECT5_API_PORT`, which
+  no code reads.
 
 Example:
 
@@ -158,14 +164,53 @@ Expected shape:
 }
 ```
 
-This endpoint does not validate index freshness or retrieval readiness.
+This endpoint is a liveness check. It reads no file and says nothing about the
+index; use `GET /ready` for that.
+
+### `GET /ready`
+
+Purpose:
+
+- Says whether the API can answer a search with documents.
+- Answers 200 only for a complete index that holds at least one document, and
+  503 otherwise.
+
+The body has the same three fields in both cases. `reason` is a fixed code and
+`message` is the fixed sentence for it; neither carries a path or error text.
+
+| Index on disk | HTTP | `status` | `reason` |
+| --- | --- | --- | --- |
+| Complete, with documents | 200 | `ready` | `ok` |
+| Complete, no documents | 503 | `not_ready` | `index_empty` |
+| No manifest (no index, or documents without a manifest) | 503 | `not_ready` | `index_missing` |
+| Data files do not match the manifest | 503 | `not_ready` | `index_inconsistent` |
+| Manifest or a file it names cannot be read or parsed | 503 | `not_ready` | `index_unreadable` |
+
+Example:
+
+```bash
+curl -s http://127.0.0.1:8005/ready | python -m json.tool
+```
+
+`GET /ready`, `GET /index/status`, `GET /index/summary` and the two index gauges
+report one shared verdict. The index is read for it only when the modification
+time, size or inode of one of its files changed; otherwise a call costs six
+`stat` calls. The first call after a change hashes the documents and vectors
+files once and counts the lines of the documents file once. Each read that ends
+in `index_inconsistent` or `index_unreadable` writes one log line with the
+event `index.read_failed`, the reason and the class of the error.
+
+The verdict follows the search path: `resolve_index_snapshot`, which the search
+script uses, decides it. One difference remains: an index written without
+hashes and without its vectors file is reported as `index_unreadable`, although
+a keyword search on it still works.
 
 ### `GET /index/status`
 
 Purpose:
 
-- Reports whether the local vector index snapshot is present.
-- Counts records in `documents.jsonl`.
+- Reports whether the local vector index snapshot is present and complete.
+- Counts records in `documents.jsonl` of a complete index.
 - Shows embedding model metadata from the first available document record.
 
 Example:
@@ -188,7 +233,7 @@ Expected local shape after the current sample index exists:
 }
 ```
 
-If the index directory or `documents.jsonl` is missing, the endpoint returns `status="empty"` and `document_count=0`.
+If the index has no manifest or holds no documents, the endpoint returns `status="empty"` and `document_count=0`. If the data files do not match the manifest, or the manifest cannot be parsed, it returns `status="error"` and `document_count=0`. The status is always HTTP 200; `GET /ready` turns the same verdict into 200 or 503.
 
 This endpoint does not load vectors and does not perform search.
 

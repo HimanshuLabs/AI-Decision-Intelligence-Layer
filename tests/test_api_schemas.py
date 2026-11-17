@@ -18,7 +18,6 @@ from project5_ai.api.schemas import (
     DocumentSearchResponse,
     HealthResponse,
     IndexStatusResponse,
-    MetricsPlaceholderResponse,
     RetrievedDocument,
     RetrieveRequest,
     RetrieveResponse,
@@ -310,13 +309,14 @@ def test_answer_response_rejects_invalid_answer_payload(
         AnswerResponse(**payload)
 
 
-def test_health_response_uses_project5_api_port() -> None:
+def test_health_response_claims_no_port_it_was_not_given() -> None:
     response = HealthResponse(version="0.1.0")
 
     assert response.service == "project5-retrieval-api"
     assert response.status == "ok"
     assert response.environment == "local"
-    assert response.api_port == 8005
+    assert response.api_port is None
+    assert HealthResponse(version="0.1.0", api_port=8005).api_port == 8005
 
 
 def test_index_status_response_tracks_local_index_metadata() -> None:
@@ -332,13 +332,6 @@ def test_index_status_response_tracks_local_index_metadata() -> None:
     assert response.document_count == 2
     assert response.backend == "local_numpy"
     assert response.embedding_model_version == "local-v001"
-
-
-def test_metrics_placeholder_is_explicitly_not_implemented() -> None:
-    response = MetricsPlaceholderResponse()
-
-    assert response.status == "not_implemented"
-    assert "placeholder" in response.message.lower()
 
 
 def test_api_error_response_requires_traceable_identifiers() -> None:

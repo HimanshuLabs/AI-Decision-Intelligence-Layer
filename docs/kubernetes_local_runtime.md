@@ -25,7 +25,9 @@ The validated local runtime includes:
 
 The base manifests are intentionally index-free. Without a mounted index,
 `GET /index/status` reports an empty local index state instead of claiming that
-retrieval data exists.
+retrieval data exists. The readiness probe uses `/health` because the base
+manifests carry no index; `GET /ready` is the check that includes the index, and
+the probe should move to it once a deployment mounts one.
 
 ## Local-only vector-index overlay
 

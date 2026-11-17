@@ -289,7 +289,13 @@ class AnswerResponse(RetrieveResponse):
 
 
 class HealthResponse(BaseModel):
-    """Health response for the retrieval API."""
+    """Liveness response of the retrieval API.
+
+    It says the process is up and nothing about the index; see
+    ReadinessResponse. environment is what the process was started with.
+    api_port is the port of the socket that received the request, or null when
+    the server does not say.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -297,7 +303,27 @@ class HealthResponse(BaseModel):
     status: Literal["ok"] = "ok"
     version: str
     environment: str = "local"
-    api_port: int = 8005
+    api_port: int | None = Field(default=None, ge=1, le=65535)
+
+
+class ReadinessResponse(BaseModel):
+    """Whether the API can answer a search with documents.
+
+    reason is a fixed code and message is the fixed sentence for it. Neither
+    carries a path or the text of an error.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["ready", "not_ready"]
+    reason: Literal[
+        "ok",
+        "index_missing",
+        "index_empty",
+        "index_inconsistent",
+        "index_unreadable",
+    ]
+    message: str
 
 
 class IndexStatusResponse(BaseModel):
@@ -342,15 +368,6 @@ class IndexSummaryResponse(BaseModel):
     watermarks_updated_at: str | None = None
     high_watermark_count: int = Field(ge=0)
     high_watermarks: dict[str, str] = Field(default_factory=dict)
-
-
-class MetricsPlaceholderResponse(BaseModel):
-    """Placeholder response until Prometheus metrics are implemented."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    status: Literal["not_implemented"] = "not_implemented"
-    message: str = "Metrics endpoint placeholder. Prometheus integration is planned later."
 
 
 class ApiErrorResponse(BaseModel):

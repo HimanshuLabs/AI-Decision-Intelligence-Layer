@@ -390,7 +390,7 @@ def write_vector_index_snapshot(
             "embedding_model_version": embedding_model_version,
             "index_version": index_version,
             "input_sha256": chunks_sha256,
-            "source_input": str(chunks_path),
+            "source_input": chunks_path.name,
             "updated_at": current_utc_isoformat(),
             "upserted_count": upserted_count,
             "skipped_count": skipped_count,

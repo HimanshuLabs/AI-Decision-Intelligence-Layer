@@ -26,6 +26,7 @@ from project5_ai.api.answer_service import (
 )
 from project5_ai.api.app import create_app
 from project5_ai.api.dependencies import ApiRequestContext
+from project5_ai.api.index_state import IndexState, IndexStateCache
 from project5_ai.api.metrics import (
     ANSWER_FAILURE_REASONS,
     ANSWER_REFUSAL_REASONS,
@@ -38,7 +39,6 @@ from project5_ai.api.metrics import (
     PROVIDER_CALL_OUTCOMES,
     PROVIDER_FAILURE_REASONS,
     RETRIEVAL_LATENCY_BUCKETS_SECONDS,
-    IndexGaugeRefresher,
     answer_refusal_reason,
     create_api_metrics,
     index_files_signature,
@@ -885,6 +885,7 @@ def write_plain_index(index_path: Path, document_count: int) -> None:
     index_path.mkdir(parents=True, exist_ok=True)
     lines = [json.dumps({"document_id": f"doc_{number}"}) for number in range(document_count)]
     replace_file(index_path / "documents.jsonl", "".join(line + "\n" for line in lines).encode())
+    replace_file(index_path / "vectors.npy", b"vectors")
     replace_file(
         index_path / "manifest.json",
         json.dumps({"files": {"vectors": "vectors.npy", "documents": "documents.jsonl"}}).encode(),
@@ -951,33 +952,27 @@ def test_the_index_gauges_agree_with_the_index_status_endpoint(tmp_path: Path) -
     ]
 
 
+def ok_state(document_count: int) -> IndexState:
+    return IndexState(status="ok", reason="ok", document_count=document_count)
+
+
 def test_an_unchanged_index_is_not_read_again(tmp_path: Path) -> None:
     index_path = tmp_path / "index"
     write_plain_index(index_path, 2)
-    registry = CollectorRegistry()
-    reads: list[int] = []
+    cache = IndexStateCache(index_path=index_path, read_state=lambda: ok_state(2))
 
-    def read_index() -> tuple[str, int]:
-        reads.append(1)
-        return "ok", 2
+    def reads_after(calls: int) -> int:
+        for _call_number in range(calls):
+            cache.get()
+        return cache.read_count
 
-    refresher = IndexGaugeRefresher(
-        metrics=create_api_metrics(registry=registry),
-        index_path=index_path,
-        read_index=read_index,
-        **INDEX_LABELS,
-    )
-
-    first = [refresher.refresh() for _scrape in range(5)]
+    first = reads_after(5)
     (index_path / "documents.jsonl").write_text("{}\n{}\n{}\n")
-    second = [refresher.refresh() for _scrape in range(3)]
+    second = reads_after(3)
     (index_path / "manifest.json.next").write_text("{}")
-    third = [refresher.refresh() for _scrape in range(2)]
+    third = reads_after(2)
 
-    assert first == [True, False, False, False, False]
-    assert second == [True, False, False]
-    assert third == [True, False]
-    assert len(reads) == 3
+    assert (first, second, third) == (1, 2, 3)
     assert len(index_files_signature(index_path)) == len(INDEX_SIGNATURE_FILENAMES) == 6
     assert index_files_signature(tmp_path / "missing") == (None,) * 6
 
@@ -985,11 +980,14 @@ def test_an_unchanged_index_is_not_read_again(tmp_path: Path) -> None:
 def test_an_index_that_cannot_be_read_shows_as_an_error_with_no_documents(
     tmp_path: Path,
 ) -> None:
-    registry = CollectorRegistry()
-    metrics = create_api_metrics(registry=registry)
-    answers: list[Any] = [OSError("unreadable"), ("nonsense", 4), ("ok", -1), ("ok", 4)]
+    answers: list[Any] = [
+        OSError("unreadable"),
+        ("nonsense", 4),
+        IndexState(status="ok", reason="a reason nobody defined", document_count=4),
+        ok_state(4),
+    ]
 
-    def read_index() -> tuple[str, int]:
+    def read_state() -> Any:
         answer = answers.pop(0)
         if isinstance(answer, Exception):
             raise answer
@@ -997,58 +995,47 @@ def test_an_index_that_cannot_be_read_shows_as_an_error_with_no_documents(
 
     seen = []
     for _answer in list(answers):
-        refresher = IndexGaugeRefresher(
-            metrics=metrics,
-            index_path=tmp_path / "index",
-            read_index=read_index,
-            **INDEX_LABELS,
-        )
-        assert refresher.refresh() is True
-        seen.append(index_gauges(registry))
+        state = IndexStateCache(index_path=tmp_path / "index", read_state=read_state).get()
+        seen.append((state.status, state.reason, state.document_count, state.error_class))
 
-    error = (0.0, {"ok": 0.0, "empty": 0.0, "error": 1.0})
-    assert seen == [error, error, error, (4.0, {"ok": 1.0, "empty": 0.0, "error": 0.0})]
+    assert seen == [
+        ("error", "index_unreadable", 0, "OSError"),
+        ("error", "index_unreadable", 0, "InvalidIndexState"),
+        ("error", "index_unreadable", 0, "InvalidIndexState"),
+        ("ok", "ok", 4, None),
+    ]
 
 
 def test_a_write_that_lands_during_the_read_causes_one_more_read(tmp_path: Path) -> None:
     index_path = tmp_path / "index"
     write_plain_index(index_path, 2)
-    registry = CollectorRegistry()
     counts = [2, 3]
     reads: list[int] = []
 
-    def read_index() -> tuple[str, int]:
+    def read_state() -> IndexState:
         count = counts[len(reads)]
         reads.append(count)
         if len(reads) == 1:
             write_plain_index(index_path, 3)
-        return "ok", count
+        return ok_state(count)
 
-    refresher = IndexGaugeRefresher(
-        metrics=create_api_metrics(registry=registry),
-        index_path=index_path,
-        read_index=read_index,
-        **INDEX_LABELS,
-    )
+    cache = IndexStateCache(index_path=index_path, read_state=read_state)
 
-    first = refresher.refresh()
-    after_first = index_gauges(registry)[0]
-    later = [refresher.refresh() for _scrape in range(3)]
+    seen = [cache.get().document_count for _call_number in range(4)]
 
-    assert (first, after_first) == (True, 2.0)
-    assert later == [True, False, False]
+    assert seen == [2, 3, 3, 3]
     assert reads == [2, 3]
-    assert index_gauges(registry)[0] == 3.0
+    assert cache.read_count == 2
 
 
 def test_metrics_still_answers_when_reading_the_index_raises(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def broken(*, index_path: Path) -> Any:
+    def broken(index_path: Path) -> Any:
         raise RuntimeError("zzbroken index reader")
 
-    monkeypatch.setattr(app_module, "build_index_status", broken)
+    monkeypatch.setattr(app_module, "read_index_state", broken)
     app, registry = build_app(found(search_record()), index_path=tmp_path / "index")
 
     post(app, "/answer", {"query": QUERY})
@@ -1070,14 +1057,14 @@ def test_the_index_is_read_in_a_worker_thread_and_not_on_the_event_loop(
 ) -> None:
     index_path = tmp_path / "index"
     write_plain_index(index_path, 2)
-    real_build_index_status = app_module.build_index_status
+    real_read_index_state = app_module.read_index_state
     reader_threads: list[int] = []
 
-    def recording(*, index_path: Path) -> Any:
+    def recording(index_path: Path) -> Any:
         reader_threads.append(threading.get_ident())
-        return real_build_index_status(index_path=index_path)
+        return real_read_index_state(index_path)
 
-    monkeypatch.setattr(app_module, "build_index_status", recording)
+    monkeypatch.setattr(app_module, "read_index_state", recording)
     app, registry = build_app(found(), index_path=index_path)
     route = next(item for item in app.routes if getattr(item, "path", None) == "/metrics")
 

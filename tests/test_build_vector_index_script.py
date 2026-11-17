@@ -150,7 +150,7 @@ def test_build_vector_index_script_writes_vectors_documents_and_manifest(
     assert manifest["embedding_provider"] == "deterministic"
     assert manifest["files"]["vectors"] == "vectors.npy"
     assert manifest["files"]["documents"] == "documents.jsonl"
-    assert manifest["source_input"].endswith("embeddings.jsonl")
+    assert manifest["source_input"] == "embeddings.jsonl"
     assert manifest["input_sha256"]
 
 
