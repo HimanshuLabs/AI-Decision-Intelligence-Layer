@@ -17,6 +17,59 @@ numbers, status words, and names. Each cited record must also be matched by at
 least one claim from its own text or record id; the project name, entity name
 and domain tag do not count.
 
+Status words
+------------
+A status word in the answer must be the value of a status field of the cited
+record ("Status", or a label that ends with " status"). Two things follow from
+the fields of the records.
+
+A status word is not a status claim where the sentence names another field of
+the cited record and that field holds the word. The sentence must hold the
+label word for word. There are two cases.
+
+The word is in the value of the named field, as when a sentence says what the
+notes hold and names the field "Notes". The word is then only checked for
+presence in that field.
+
+The word is in the label of the named field and the value is true or false,
+as in "Approved for production: false". The sentence must then agree with the
+value: a false value needs a negation that belongs to the field, a true value
+allows no negation anywhere in the sentence. A sentence that disagrees with
+the field of any record it cites is rejected with unsupported_polarity, so two
+cited records with different values are always rejected. A field whose value
+is neither true nor false cannot be judged this way; the word stays a status
+claim.
+
+The negations are the English negators not, no, never, neither, nor, none,
+nobody, nothing, nowhere and cannot, and an auxiliary verb contracted with
+n't, written with either apostrophe or with none. The two values are judged
+differently, so that a doubt always ends in a rejection.
+
+A false value: a negation belongs to the field only when it is one of the
+three words directly before the label, as in "is not approved", "has not yet
+been approved" and "is no longer approved", and no comma, semicolon or colon
+stands between it and the label. Every place the sentence names the label
+needs such a negation, so a sentence that names the label twice, once with a
+negation and once without, is rejected.
+
+A true value: the sentence that names the label must hold no negation at all,
+before or after the label, near it or far from it.
+
+The check does not understand the sentence. On a false field it wrongly
+accepts a negation of another verb inside the three words, and a double
+negation, which counts as one. It wrongly rejects, on a true field, any
+sentence with an unrelated negation; on a false field, a negation further
+than three words before the label or after it, a negation behind a clause
+mark, and the value quoted as a word. A label that is paraphrased is not a
+named field at all, so the word stays a status claim.
+
+A sentence that cites several records does not let one record vouch for
+another. When a status word is the value of a status field of one cited
+record, every other cited record that has a status field with the same label
+must hold that word there too, or its own value must be in the text the
+citation covers. "v1 and v2 are archived [1][2]" is rejected when [2] is
+retired; "v1 is archived and v2 is retired [1][2]" is accepted.
+
 The insufficient-evidence sentence
 ----------------------------------
 An answer that starts with the insufficient-evidence sentence is a decline,
@@ -69,6 +122,30 @@ STATUS_WORDS = frozenset(
         "applied",
     }
 )
+
+# The negators of English grammar that deny a clause on their own. Words that
+# only weaken a statement (hardly, seldom, few) and negative prefixes (un-,
+# non-) are not in the list.
+NEGATION_WORDS = frozenset(
+    {"not", "no", "never", "neither", "nor", "none", "nobody", "nothing", "nowhere", "cannot"}
+)
+# The auxiliary verbs that take the contraction n't, in the form they have
+# before it: isn't, ain't, won't, shan't, can't and so on.
+_CONTRACTING_VERB_STEMS = (
+    "is", "are", "was", "were", "ai", "do", "does", "did", "has", "have", "had", "wo", "would",
+    "sha", "should", "ca", "could", "may", "might", "must", "need", "dare", "ought",
+)  # fmt: skip
+NEGATIVE_CONTRACTIONS = frozenset(stem + "nt" for stem in _CONTRACTING_VERB_STEMS)
+# How many words directly before a field label are searched for a negation.
+# English puts the negator before the participle with at most two words
+# between them, an adverb and an auxiliary: "has not yet been approved".
+NEGATION_WINDOW_WORDS = 3
+# The marks that end a clause inside a sentence. A negation with one of them
+# between it and the label may belong to another clause.
+CLAUSE_MARKS = frozenset(",;:")
+FIELD_VALUE_TRUE = "true"
+FIELD_VALUE_FALSE = "false"
+KIND_POLARITY = "polarity"
 
 _MONTH_NUMBERS = {
     "january": 1,
@@ -257,6 +334,15 @@ class _Claim:
     key: str = ""
     instant: _Instant | None = None
     number: _Number | None = None
+    sentence: tuple[str, ...] = ()
+    marks: tuple[bool, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class _NamedField:
+    label: tuple[str, ...]
+    value: str
+    value_words: frozenset[str]
 
 
 @dataclass(frozen=True, slots=True)
@@ -268,6 +354,8 @@ class _EvidenceIndex:
     generic_words: frozenset[str]
     generic_numbers: frozenset[Decimal]
     status_values: frozenset[str]
+    status_fields: tuple[tuple[str, str], ...]
+    other_fields: tuple[_NamedField, ...]
     is_structured: bool
 
 
@@ -438,11 +526,22 @@ def _word_kind(word: str, *, at_start: bool) -> str | None:
     return None
 
 
-def _sentence_claims(scan: _Scan) -> list[_Claim]:
+def _clause_marks(scan: _Scan, text: str) -> tuple[bool, ...]:
+    """Return, for each word of a sentence, whether a clause mark stands just before it."""
+    marks: list[bool] = []
+    previous_end = 0
+    for position, word in scan.words:
+        marks.append(any(character in CLAUSE_MARKS for character in text[previous_end:position]))
+        previous_end = position + len(word)
+    return tuple(marks)
+
+
+def _sentence_claims(scan: _Scan, text: str = "") -> list[_Claim]:
     """Return the checkable claims of one sentence, in reading order.
 
     The first word of the sentence, and the first word after a citation label,
-    is a sentence start and is never treated as a name.
+    is a sentence start and is never treated as a name. The text is the
+    sentence the scan was made from; it is read for clause marks only.
     """
     items: list[tuple[int, str, Any]] = [
         *((position, "label", None) for position, _ in scan.labels),
@@ -453,6 +552,8 @@ def _sentence_claims(scan: _Scan) -> list[_Claim]:
     ]
     items.sort(key=lambda item: item[0])
 
+    sentence = tuple(word.casefold() for _, word in scan.words)
+    marks = _clause_marks(scan, text)
     claims: list[_Claim] = []
     at_start = True
     for _, kind, value in items:
@@ -462,7 +563,11 @@ def _sentence_claims(scan: _Scan) -> list[_Claim]:
 
         if kind == "word":
             word_kind = _word_kind(value, at_start=at_start)
-            if word_kind is not None:
+            if word_kind == KIND_STATUS:
+                claims.append(
+                    _Claim(word_kind, key=value.casefold(), sentence=sentence, marks=marks)
+                )
+            elif word_kind is not None:
                 claims.append(_Claim(word_kind, key=value.casefold()))
         elif kind == KIND_UUID:
             claims.append(_Claim(KIND_UUID, key=value))
@@ -501,8 +606,12 @@ def _labelled_fields(text: str) -> list[tuple[str, str]]:
     return fields
 
 
-def _status_field_values(fields: Sequence[tuple[str, str]]) -> frozenset[str]:
-    """Return the values of the status fields of a record.
+def _is_status_label(label: str) -> bool:
+    return label == "status" or label.endswith(" status")
+
+
+def _status_fields(fields: Sequence[tuple[str, str]]) -> tuple[tuple[str, str], ...]:
+    """Return (label, value) of the status fields of a record.
 
     A status field has the label "status" or a label that ends with " status",
     such as "Drift status". Only the first sentence with each label counts, so
@@ -511,9 +620,114 @@ def _status_field_values(fields: Sequence[tuple[str, str]]) -> frozenset[str]:
     """
     first_values: dict[str, str] = {}
     for label, value in fields:
-        if label == "status" or label.endswith(" status"):
+        if _is_status_label(label):
             first_values.setdefault(label, value)
-    return frozenset(first_values.values())
+    return tuple(first_values.items())
+
+
+def _other_fields(fields: Sequence[tuple[str, str]]) -> tuple[_NamedField, ...]:
+    """Return the fields of a record that a sentence can name.
+
+    Status fields and lineage fields are left out. Only the first sentence
+    with each label counts, as for status fields.
+    """
+    first_values: dict[str, str] = {}
+    for label, value in fields:
+        if not _is_status_label(label) and label not in LINEAGE_FIELD_LABELS:
+            first_values.setdefault(label, value)
+    return tuple(
+        _NamedField(tuple(label.split()), value, frozenset(_folded_words(_scan(value))))
+        for label, value in first_values.items()
+    )
+
+
+def _is_negation_at(words: Sequence[str], position: int) -> bool:
+    """Return whether the word at a position is an English negator or the end of n't.
+
+    The words of a sentence are cut at an apostrophe, so "isn't" is the two
+    words "isn" and "t" and the negation is found at the "t".
+    """
+    word = words[position]
+    if word in NEGATION_WORDS or word in NEGATIVE_CONTRACTIONS:
+        return True
+    return word == "t" and position > 0 and words[position - 1] + "t" in NEGATIVE_CONTRACTIONS
+
+
+def _has_negation(words: Sequence[str]) -> bool:
+    """Return whether a sentence holds a negation anywhere."""
+    return any(_is_negation_at(words, position) for position in range(len(words)))
+
+
+def _negation_before(claim: _Claim, start: int) -> bool | None:
+    """Return whether a negation belongs to the label that starts at a word position.
+
+    None: a negation is in the words before the label, but a clause mark
+    stands between it and the label, so it may belong to another clause.
+    """
+    words, marks = claim.sentence, claim.marks
+    found = False
+    for position in range(max(0, start - NEGATION_WINDOW_WORDS), start):
+        if not _is_negation_at(words, position):
+            continue
+        if any(marks[position + 1 : start + 1]):
+            return None
+        found = True
+    return found
+
+
+def _label_negations(claim: _Claim, label: Sequence[str]) -> set[bool | None]:
+    """Return the verdict of _negation_before for each place the sentence holds a label."""
+    words, size = claim.sentence, len(label)
+    return {
+        _negation_before(claim, start)
+        for start in range(len(words) - size + 1)
+        if tuple(words[start : start + size]) == tuple(label)
+    }
+
+
+def _named_field_verdict(claim: _Claim, index: _EvidenceIndex) -> bool | None:
+    """Judge a status word by a field of the record that its sentence names.
+
+    True: the sentence names a field that holds the word, and agrees with it
+    where the field is true or false. False: the sentence names a true or
+    false field whose label holds the word, and disagrees with its value. A
+    false value needs a negation that belongs to the label at every place the
+    sentence names it; a true value allows no negation in the sentence.
+    None: the sentence names no such field, so the word is a status claim.
+    """
+    verdict: bool | None = None
+    for field in index.other_fields:
+        negations = _label_negations(claim, field.label)
+        if not negations:
+            continue
+        if claim.key in field.label:
+            if field.value not in {FIELD_VALUE_TRUE, FIELD_VALUE_FALSE}:
+                continue
+            if field.value == FIELD_VALUE_FALSE:
+                agrees = negations == {True}
+            else:
+                agrees = not _has_negation(claim.sentence)
+            if not agrees:
+                return False
+            verdict = True
+        elif claim.key in field.value_words:
+            verdict = True
+    return verdict
+
+
+def _has_another_status(
+    claim: _Claim,
+    index: _EvidenceIndex,
+    status_labels: frozenset[str],
+    covered_words: frozenset[str],
+) -> bool:
+    """Return whether a record has, in one of the given status fields, a status the text omits."""
+    return any(
+        label in status_labels
+        and value != claim.key
+        and not _folded_words(_scan(value)) <= covered_words
+        for label, value in index.status_fields
+    )
 
 
 def _build_evidence_index(evidence: RetrievedEvidenceForPrompt) -> _EvidenceIndex:
@@ -540,7 +754,9 @@ def _build_evidence_index(evidence: RetrievedEvidenceForPrompt) -> _EvidenceInde
         ),
         generic_words=frozenset(_folded_words(generic_scan) | {"project"}),
         generic_numbers=frozenset(Decimal(digits) for digits in project_digits),
-        status_values=_status_field_values(fields),
+        status_values=frozenset(value for _, value in _status_fields(fields)),
+        status_fields=_status_fields(fields),
+        other_fields=_other_fields(fields),
         is_structured=any(label not in LINEAGE_FIELD_LABELS for label, _ in fields),
     )
 
@@ -604,7 +820,8 @@ def _claim_is_supported(claim: _Claim, index: _EvidenceIndex) -> bool:
     if claim.kind == KIND_NUMBER:
         return claim.number is not None and _number_is_supported(claim.number, index.numbers)
     if claim.kind == KIND_STATUS and index.is_structured:
-        return claim.key in index.status_values
+        verdict = _named_field_verdict(claim, index)
+        return claim.key in index.status_values if verdict is None else verdict
     return claim.key in index.words
 
 
@@ -684,10 +901,12 @@ def validate_generated_answer(
 
     for line in split_lines_into_sentences(answer_text):
         pending: list[_Claim] = []
+        covered_words: set[str] = set()
 
         for sentence in line:
             scan = _scan(sentence)
-            pending.extend(_sentence_claims(scan))
+            pending.extend(_sentence_claims(scan, sentence))
+            covered_words |= _folded_words(scan)
             labels = _unique_in_order([label for _, label in scan.labels])
             if not labels:
                 continue
@@ -701,12 +920,32 @@ def validate_generated_answer(
                 has_specific_support.setdefault(label, False)
 
             for claim in pending if known else ():
+                if claim.kind == KIND_STATUS and any(
+                    _named_field_verdict(claim, indexes[label]) is False for label in known
+                ):
+                    reasons.append(f"unsupported_{KIND_POLARITY}:" + ",".join(known))
+                    continue
                 supporting = [
                     label for label in known if _claim_is_supported(claim, indexes[label])
                 ]
                 if not supporting:
                     reasons.append(f"unsupported_{claim.kind}:" + ",".join(known))
                     continue
+                if claim.kind == KIND_STATUS and len(known) > 1:
+                    status_labels = frozenset(
+                        field_label
+                        for label in supporting
+                        for field_label, value in indexes[label].status_fields
+                        if value == claim.key
+                    )
+                    if any(
+                        _has_another_status(
+                            claim, indexes[label], status_labels, frozenset(covered_words)
+                        )
+                        for label in known
+                    ):
+                        reasons.append(f"unsupported_{claim.kind}:" + ",".join(known))
+                        continue
                 if claim.key:
                     matched.append(claim.key)
                 for label in supporting:
@@ -714,6 +953,7 @@ def validate_generated_answer(
                         has_specific_support[label] = True
 
             pending = []
+            covered_words = set()
 
         if pending:
             has_uncited_claim = True

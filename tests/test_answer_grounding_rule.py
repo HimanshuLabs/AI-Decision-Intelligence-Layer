@@ -564,3 +564,331 @@ def test_pinned_word_lists() -> None:
         "critical", "applied",
     }
     assert EXEMPT_NAME_WORDS == months | weekdays | {"utc", "gmt", "id", "mock", "highest"}
+
+
+def build_record(label: str, record_id: str, fields: str) -> RetrievedEvidenceForPrompt:
+    entity = "build_runs" if record_id.startswith("run_") else "build_registry"
+    return RetrievedEvidenceForPrompt(
+        document_id=f"chunk_ragdoc_project9_{entity}_{record_id}_0000",
+        text=f"Project 9 record {record_id} from {entity}. Domain tag: builds. {fields}",
+        citation=label,
+        score=0.5,
+        metadata={
+            "source_project": "project9",
+            "source_entity": entity,
+            "source_record_id": record_id,
+            "domain_tag": "builds",
+        },
+    )
+
+
+BUILD_1 = build_record(
+    "[1]",
+    "build_1",
+    "Status: archived. Ready for staging: false. "
+    "Notes: Kept as the last candidate before the freeze. Notes: Now critical.",
+)
+BUILD_2 = build_record(
+    "[2]",
+    "build_2",
+    "Status: retired. Ready for staging: true. Notes: Replaced after one week.",
+)
+RUN_3 = build_record("[3]", "run_3", "Build build_1. Drift status: normal. Duration ms: 12.")
+BUILD_4 = build_record("[4]", "build_4", "Status: rolled_back. Ready for staging: false.")
+BUILD_5 = build_record("[5]", "build_5", "Status: archived. Ready for staging: false.")
+BUILD_6 = build_record(
+    "[1]",
+    "build_6",
+    "Status: retired. Payload: moved to staging. Notes: Short. Status: staging.",
+)
+BUILDS = (BUILD_1, BUILD_2, RUN_3, BUILD_4, BUILD_5)
+
+
+def reasons_for(
+    answer: str, evidence: tuple[RetrievedEvidenceForPrompt, ...] = BUILDS
+) -> tuple[str, ...]:
+    return validate_generated_answer(answer=answer, evidence=evidence).unsupported_reasons
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        # The sentence names the field "Ready for staging"; the word is part of its label.
+        "Build build_1 is not ready for staging [1].",
+        "For build_2 the field ready for staging is true [2].",
+        # The sentence names the field "Notes" and the value of that field holds the word.
+        "The notes say build_1 was kept as the last candidate before the freeze [1].",
+        # The status field itself still supports its own value.
+        "Build build_1 is archived and not ready for staging [1].",
+    ],
+)
+def test_status_word_inside_a_named_field_of_the_cited_record_is_accepted(answer: str) -> None:
+    assert reasons_for(answer) == ()
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        # No field is named: the word is a status claim and the status is "archived".
+        "Build build_1 is in staging [1].",
+        "Build build_1 is a candidate [1].",
+        # The named field does not hold the word.
+        "The notes say build_1 is in staging [1].",
+        "The notes say build_2 was a candidate [2].",
+        # The label must be in the sentence word for word.
+        "Build build_1 is not staging ready [1].",
+        "Build build_1 is ready, so it is in staging [1].",
+        # Only the first sentence with a label is the field.
+        "The notes say build_1 is critical [1].",
+        # The field is named in another sentence, not in the one that holds the word.
+        "These are the notes. Build build_1 is a candidate [1].",
+    ],
+)
+def test_status_word_outside_a_named_field_is_still_a_status_claim(answer: str) -> None:
+    cited = answer[-4:-1]
+
+    assert reasons_for(answer) == (f"unsupported_status:{cited}",)
+
+
+def test_status_and_lineage_fields_cannot_be_named_to_pass_a_status_word() -> None:
+    by_status = reasons_for("The status of build_6 is staging [1].", (BUILD_6,))
+    by_payload = reasons_for("The payload says build_6 moved to staging [1].", (BUILD_6,))
+
+    assert by_status == ("unsupported_status:[1]",)
+    assert by_payload == ("unsupported_status:[1]",)
+    assert reasons_for("Build build_6 is retired [1].", (BUILD_6,)) == ()
+
+
+def test_named_field_of_one_record_does_not_cover_another_cited_record() -> None:
+    # build_1 has the candidate note; build_2 does not, and is cited alone.
+    assert reasons_for("The notes say build_2 was the last candidate [2].") == (
+        "unsupported_status:[2]",
+    )
+
+
+@pytest.mark.parametrize(
+    ("answer", "reasons"),
+    [
+        # One record is archived, the other retired: neither vouches for the other.
+        ("The builds build_1 and build_2 are archived [1][2].", ["unsupported_status:[1],[2]"]),
+        ("The builds build_1 and build_2 are archived. [1] [2]", ["unsupported_status:[1],[2]"]),
+        ("The builds build_2 and build_1 are retired [2][1].", ["unsupported_status:[2],[1]"]),
+        ("Build build_1 [1] is archived, as is build_2 [2].", ["unsupported_status:[1],[2]"]),
+        ("The builds build_1 and build_4 are archived [1][4].", ["unsupported_status:[1],[4]"]),
+        (
+            "The builds build_1, build_5 and build_2 are archived [1][5][2].",
+            ["unsupported_status:[1],[5],[2]"],
+        ),
+        # Each record holds the word, or its own status is in the covered text.
+        ("The builds build_1 and build_5 are archived [1][5].", []),
+        ("Build build_1 is archived and build_2 is retired [1][2].", []),
+        ("Build build_1 is archived. Build build_2 is retired [1][2].", []),
+        ("Build build_1 is archived and build_4 was rolled_back [1][4].", []),
+        ("Build build_1 is archived [1]. Build build_2 is retired [2].", []),
+        # The other record has no status field with the same label.
+        ("Build build_1 is archived and was checked by run_3 [1][3].", []),
+        ("Drift was normal in run_3 for build_1, which is archived [3][1].", []),
+        # A word inside a named field is not a status claim, so nothing is compared.
+        ("Neither build_1 nor build_4 is ready for staging [1][4].", []),
+    ],
+)
+def test_status_word_with_several_cited_records(answer: str, reasons: list[str]) -> None:
+    assert list(reasons_for(answer)) == reasons
+
+
+def test_single_cited_record_is_judged_as_before() -> None:
+    assert reasons_for("Build build_2 is retired [2].") == ()
+    assert reasons_for("Build build_2 is archived [2].") == ("unsupported_status:[2]",)
+
+
+BUILD_7 = build_record(
+    "[1]",
+    "build_7",
+    "Status: retired. Staging window: nightly. Retired at: 2026-01-02T03:04:05+00:00.",
+)
+BUILD_8 = build_record(
+    "[1]", "build_8", "Status: staging. Ready for staging: true. Tag: no_change."
+)
+BUILD_9 = build_record(
+    "[2]", "build_9", "Status: archived. Retired at: 2026-01-02T03:04:05+00:00."
+)
+CURLY_APOSTROPHE = chr(0x2019)
+
+
+@pytest.mark.parametrize(
+    ("answer", "reasons"),
+    [
+        # False in the record: the sentence needs a negation.
+        ("Build build_1 is not ready for staging [1].", []),
+        ("Build build_1 is ready for staging [1].", ["unsupported_polarity:[1]"]),
+        # True in the record: the sentence must hold no negation.
+        ("Build build_2 is ready for staging [2].", []),
+        ("Build build_2 is not ready for staging [2].", ["unsupported_polarity:[2]"]),
+        # Two cited records whose values differ are rejected either way.
+        ("The builds build_1 and build_2 are ready for staging [1][2].", [
+            "unsupported_polarity:[1],[2]"
+        ]),
+        ("The builds build_1 and build_2 are not ready for staging [1][2].", [
+            "unsupported_polarity:[1],[2]"
+        ]),
+        # Two cited records with the same value are judged together.
+        ("Neither build_1 nor build_4 is ready for staging [1][4].", []),
+        ("The builds build_1 and build_4 are ready for staging [1][4].", [
+            "unsupported_polarity:[1],[4]"
+        ]),
+        # A contraction is a negation, with either apostrophe or with none.
+        ("Build build_1 isn't ready for staging [1].", []),
+        (f"Build build_1 isn{CURLY_APOSTROPHE}t ready for staging [1].", []),
+        ("Build build_1 isnt ready for staging [1].", []),
+        ("Build build_2 isn't ready for staging [2].", ["unsupported_polarity:[2]"]),
+        ("Build build_2 won't be ready for staging [2].", ["unsupported_polarity:[2]"]),
+        # The other negators.
+        ("Build build_1 was never ready for staging [1].", []),
+        ("Build build_1 is no longer ready for staging [1].", []),
+        ("Build build_1 cannot be called ready for staging [1].", []),
+        # False in the record: a negation counts only in the three words before the label.
+        ("There is no sign that build_1 is ready for staging [1].", [
+            "unsupported_polarity:[1]"
+        ]),
+        ("Build build_1 is not at this time ready for staging [1].", [
+            "unsupported_polarity:[1]"
+        ]),
+        ("Build build_1 is not, at this time, ready for staging [1].", [
+            "unsupported_polarity:[1]"
+        ]),
+        ("Build build_1 was not rebuilt and is ready for staging [1].", [
+            "unsupported_polarity:[1]"
+        ]),
+        # False in the record: a clause mark between the negation and the label.
+        ("Build build_1, which was not rebuilt, is ready for staging [1].", [
+            "unsupported_polarity:[1]"
+        ]),
+        ("Build build_1 is not, however, ready for staging [1].", [
+            "unsupported_polarity:[1]"
+        ]),
+        ("Build build_1 is not; ready for staging [1].", ["unsupported_polarity:[1]"]),
+        ("Build build_1 is not: ready for staging [1].", ["unsupported_polarity:[1]"]),
+        ("Build build_1 is neither tested nor ready for staging [1].", []),
+        # True in the record: any negation in the sentence is a disagreement, before
+        # or after the label, inside or outside the three words, with a mark or without.
+        ("Build build_2 is not, at this time, ready for staging [2].", [
+            "unsupported_polarity:[2]"
+        ]),
+        ("Build build_2 is not at this time ready for staging [2].", [
+            "unsupported_polarity:[2]"
+        ]),
+        ("Build build_2 is not, however, ready for staging [2].", [
+            "unsupported_polarity:[2]"
+        ]),
+        ("Build build_2 was not rebuilt and is ready for staging [2].", [
+            "unsupported_polarity:[2]"
+        ]),
+        ("Build build_2 was not rebuilt and ready for staging [2].", [
+            "unsupported_polarity:[2]"
+        ]),
+        ("Build build_2 is ready for staging and was not rebuilt [2].", [
+            "unsupported_polarity:[2]"
+        ]),
+        ("Build build_2, which was not rebuilt, is ready for staging [2].", [
+            "unsupported_polarity:[2]"
+        ]),
+        ("Build build_2 is neither tested nor ready for staging [2].", [
+            "unsupported_polarity:[2]"
+        ]),
+        ("There is no doubt that build_2 is ready for staging [2].", [
+            "unsupported_polarity:[2]"
+        ]),
+        ("It was not rebuilt. Build build_2 is ready for staging [2].", []),
+        # The label named twice, once with a negation and once without, is rejected.
+        ("Build build_1 is not ready for staging; ready for staging it was [1].", [
+            "unsupported_polarity:[1]"
+        ]),
+        # The negation must be in the sentence that names the field.
+        ("It was not rebuilt. Build build_1 is ready for staging [1].", [
+            "unsupported_polarity:[1]"
+        ]),
+    ],
+)
+def test_sentence_must_agree_with_the_true_or_false_field_it_names(
+    answer: str, reasons: list[str]
+) -> None:
+    assert list(reasons_for(answer)) == reasons
+
+
+def test_matching_status_value_does_not_excuse_a_disagreement_with_the_named_field() -> None:
+    assert reasons_for("Build build_8 is ready for staging [1].", (BUILD_8,)) == ()
+    assert reasons_for("Build build_8 is in staging [1].", (BUILD_8,)) == ()
+    assert reasons_for("Build build_8 is not ready for staging [1].", (BUILD_8,)) == (
+        "unsupported_polarity:[1]",
+    )
+
+
+def test_negation_is_a_whole_word_or_a_contraction_not_a_part_of_an_identifier() -> None:
+    answer = "Build build_8 with the tag no_change is ready for staging [1]."
+
+    assert reasons_for(answer, (BUILD_8,)) == ()
+
+
+def test_named_field_that_is_neither_true_nor_false_leaves_the_word_a_status_claim() -> None:
+    window = reasons_for("The staging window of build_7 is nightly [1].", (BUILD_7,))
+    own_status = reasons_for("Build build_7 was retired at 2026-01-02T03:04:05Z [1].", (BUILD_7,))
+    other_status = reasons_for(
+        "Build build_9 was retired at 2026-01-02T03:04:05Z [2].", (BUILD_9,)
+    )
+
+    assert window == ("unsupported_status:[1]",)
+    assert own_status == ()
+    assert other_status == ("unsupported_status:[2]",)
+
+
+BUILD_10 = build_record("[1]", "build_10", "Status: retired. Cleared for staging: false.")
+BUILD_11 = build_record("[1]", "build_11", "Status: retired. Cleared for staging: true.")
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "is not cleared for staging",
+        "has not yet been cleared for staging",
+        "is no longer cleared for staging",
+        "isn't cleared for staging",
+    ],
+)
+def test_negation_in_the_three_words_before_the_label_belongs_to_the_field(phrase: str) -> None:
+    on_false = reasons_for(f"Build build_10 {phrase} [1].", (BUILD_10,))
+    on_true = reasons_for(f"Build build_11 {phrase} [1].", (BUILD_11,))
+
+    assert on_false == ()
+    assert on_true == ("unsupported_polarity:[1]",)
+
+
+def test_known_strictness_and_limit_of_the_agreement_check() -> None:
+    # Wrongly accepted, on a false field only: the negation belongs to another verb but
+    # is inside the three words before the label and no clause mark stands between.
+    assert reasons_for("Build build_1 was not rebuilt and ready for staging [1].") == ()
+    # Wrongly accepted, on a false field only: a double negation counts as one negation.
+    assert reasons_for("It is not so that build_1 is not ready for staging [1].") == ()
+    # Wrongly withheld, on a true field: any unrelated negation in the sentence.
+    assert reasons_for("Build build_2 is ready for staging and was not rebuilt [2].") == (
+        "unsupported_polarity:[2]",
+    )
+    # Wrongly withheld, on a false field: a negation outside the three words.
+    assert reasons_for("Build build_1 is not at this time ready for staging [1].") == (
+        "unsupported_polarity:[1]",
+    )
+    # Wrongly withheld, on a false field: a clause mark between the negation and the label.
+    assert reasons_for("Build build_1 is not, however, ready for staging [1].") == (
+        "unsupported_polarity:[1]",
+    )
+    # Wrongly withheld, on a false field: a negation after the label is not seen.
+    assert reasons_for("Ready for staging is what build_1 is not [1].") == (
+        "unsupported_polarity:[1]",
+    )
+    # Wrongly withheld: a paraphrased label is not a named field, so the word is a status claim.
+    assert reasons_for("Build build_1 is not ready to enter staging [1].") == (
+        "unsupported_status:[1]",
+    )
+    # Wrongly withheld: the value quoted as a word is not a negation.
+    assert reasons_for("For build_1 the field ready for staging is false [1].") == (
+        "unsupported_polarity:[1]",
+    )
