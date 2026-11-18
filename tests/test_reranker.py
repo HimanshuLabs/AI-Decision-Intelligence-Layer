@@ -16,6 +16,7 @@ from project5_ai.retrieval.reranker import (
     RerankWeights,
     keyword_overlap_score,
     metadata_freshness_score,
+    relative_similarity,
     rerank_candidates,
     route_match_score,
     source_priority_score,
@@ -70,7 +71,7 @@ def test_keyword_overlap_score_returns_query_coverage_and_matches() -> None:
     assert matched == ("anomaly", "campaign", "change", "revenue")
 
 
-def test_heuristic_reranker_promotes_route_fresh_keyword_match() -> None:
+def test_heuristic_reranker_promotes_route_and_keyword_match() -> None:
     anomaly_candidate = build_candidate(
         document_id="project4_anomaly_001",
         text=(
@@ -109,7 +110,8 @@ def test_heuristic_reranker_promotes_route_fresh_keyword_match() -> None:
     assert results[0].rerank_score > results[1].rerank_score
     assert results[0].explanation.keyword_overlap_score > 0.0
     assert results[0].explanation.route_match_score == 1.0
-    assert results[0].explanation.source_priority_score == 1.0
+    assert results[0].explanation.source_priority_score == 0.0
+    assert results[0].explanation.freshness_score == 0.0
     assert "anomaly" in results[0].explanation.matched_keywords
 
 
@@ -152,34 +154,122 @@ def test_heuristic_reranker_returns_top_k_with_explanation_payloads() -> None:
     assert payload["explanation"]["matched_keywords"] == ["latency", "metric", "p95"]
 
 
-def test_source_priority_breaks_otherwise_equal_candidates() -> None:
-    project1_candidate = build_candidate(
-        document_id="project1_same",
-        text="same evidence text revenue anomaly",
-        score=0.80,
-        source_project="project1",
-        domain_tag="events",
-        event_timestamp=NOW,
-    )
-    project4_candidate = build_candidate(
-        document_id="project4_same",
-        text="same evidence text revenue anomaly",
-        score=0.80,
-        source_project="project4",
-        domain_tag="anomalies",
-        event_timestamp=NOW,
-    )
+def equal_candidates_from_two_sources() -> list[RerankCandidate]:
+    return [
+        build_candidate(
+            document_id="project1_same",
+            text="same evidence text revenue anomaly",
+            score=0.80,
+            source_project="project1",
+            domain_tag="events",
+            event_timestamp=NOW,
+        ),
+        build_candidate(
+            document_id="project4_same",
+            text="same evidence text revenue anomaly",
+            score=0.80,
+            source_project="project4",
+            domain_tag="anomalies",
+            event_timestamp=NOW - timedelta(days=29),
+        ),
+    ]
 
+
+def test_the_source_and_the_age_of_a_record_do_not_decide_between_equal_candidates() -> None:
     results = rerank_candidates(
         query="revenue anomaly",
-        candidates=[project1_candidate, project4_candidate],
+        candidates=equal_candidates_from_two_sources(),
         route=None,
         now=NOW,
+    )
+    a_year_later = rerank_candidates(
+        query="revenue anomaly",
+        candidates=equal_candidates_from_two_sources(),
+        route=None,
+        now=NOW + timedelta(days=365),
+    )
+
+    assert RerankWeights() == RerankWeights(
+        similarity=0.55,
+        keyword_overlap=0.20,
+        freshness=0.0,
+        route_match=0.10,
+        source_priority=0.0,
+    )
+    assert results[0].rerank_score == results[1].rerank_score
+    assert [result.candidate.document_id for result in results] == [
+        "project1_same",
+        "project4_same",
+    ]
+    assert [result.explanation.source_priority_score for result in results] == [0.0, 0.0]
+    assert [result.explanation.freshness_score for result in results] == [0.0, 0.0]
+    assert [result.to_dict() for result in results] == [
+        result.to_dict() for result in a_year_later
+    ]
+
+
+def test_source_priority_still_works_for_a_configuration_that_gives_it_a_weight() -> None:
+    results = rerank_candidates(
+        query="revenue anomaly",
+        candidates=equal_candidates_from_two_sources(),
+        route=None,
+        now=NOW,
+        config=RerankingConfig(weights=RerankWeights(source_priority=0.05)),
     )
 
     assert results[0].candidate.document_id == "project4_same"
     assert results[0].explanation.source_priority_score == 1.0
     assert results[1].explanation.source_priority_score == 0.7
+
+
+@pytest.mark.parametrize(
+    ("scores", "expected"),
+    (
+        ((0.0328, 0.0164, 0.0161), (1.0, 0.5, 0.490854)),
+        ((0.60, 0.30, -0.20), (1.0, 0.5, 0.0)),
+        ((22.5, 4.5, 0.9), (1.0, 0.2, 0.04)),
+        ((0.0, -0.4), (0.0, 0.0)),
+    ),
+)
+def test_the_retrieval_score_counts_as_a_share_of_the_best_one_on_every_scale(
+    scores: tuple[float, ...],
+    expected: tuple[float, ...],
+) -> None:
+    best = max(scores)
+
+    assert tuple(round(relative_similarity(score, best), 6) for score in scores) == expected
+
+
+def test_candidates_that_differ_only_in_retrieval_rank_keep_their_retrieval_order() -> None:
+    fused_scores = (0.032787, 0.016393, 0.016129, 0.015873, 0.015625)
+    candidates = [
+        build_candidate(
+            document_id=f"record_{position}",
+            text="same evidence text revenue anomaly",
+            score=score,
+            source_project="project4" if position % 2 else "project1",
+            domain_tag="any",
+            event_timestamp=NOW - timedelta(days=position),
+        )
+        for position, score in enumerate(fused_scores, start=1)
+    ]
+
+    results = rerank_candidates(
+        query="revenue anomaly",
+        candidates=list(reversed(candidates)),
+        route=None,
+        now=NOW,
+    )
+
+    assert [result.candidate.document_id for result in results] == [
+        "record_1",
+        "record_2",
+        "record_3",
+        "record_4",
+        "record_5",
+    ]
+    assert results[0].explanation.similarity_score == 1.0
+    assert results[1].explanation.similarity_score == pytest.approx(0.5, abs=1e-4)
 
 
 def test_metadata_freshness_score_uses_event_timestamp_window() -> None:

@@ -48,7 +48,6 @@ METRIC_TERMS = frozenset(
 SQL_TERMS = frozenset(
     {
         "sql",
-        "query",
         "table",
         "warehouse",
         "mart",
@@ -137,7 +136,6 @@ def classify_query(query: str) -> QueryRouteDecision:
             trace=tuple(trace),
             filters={
                 "source_project": "project4",
-                "domain_tag": "anomaly_detection",
             },
         )
 
@@ -149,9 +147,6 @@ def classify_query(query: str) -> QueryRouteDecision:
             confidence=0.9,
             reason=f"Matched metric routing terms: {', '.join(metric_matches)}.",
             trace=tuple(trace),
-            filters={
-                "domain_tag": "operations_metrics",
-            },
         )
 
     if sql_matches:

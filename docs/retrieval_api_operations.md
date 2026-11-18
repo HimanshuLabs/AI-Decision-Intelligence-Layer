@@ -434,7 +434,7 @@ curl -s -X POST http://127.0.0.1:8005/retrieve \
     "mode": "hybrid",
     "rerank": true,
     "debug": true,
-    "min_score": 0.5,
+    "min_score": 0.9,
     "filters": {
       "source_project": "project1"
     }
@@ -453,6 +453,50 @@ Expected behavior with the current local sample index:
 - `debug_trace.details.post_min_score_result_count=0`.
 
 This is insufficient-evidence behavior. It is not an exception.
+
+#### What `score` and `min_score` mean
+
+`min_score` is compared with the `score` of each result, and `score` depends on
+whether the reranker is on.
+
+With `rerank` true, which is the default, `score` is the rerank score, from 0
+to 1. It is a weighted sum of three parts, each from 0 to 1:
+
+| Part | Weight | What it is |
+| --- | --- | --- |
+| Relative retrieval score | 0.55 of 0.85 | the retrieval score of the result divided by the best retrieval score among the candidates of this search |
+| Keyword overlap | 0.20 of 0.85 | the share of the question's words the result contains |
+| Route match | 0.10 of 0.85 | whether the result fits the route the question's words select |
+
+Read that score with three things in mind:
+
+- It is relative to the other results of the same search. It is not an absolute
+  measure of relevance: a search for something the index does not hold still
+  has a best result, and that result still scores high.
+- The best result of a search always scores at least 0.647 (0.55 of 0.85), in
+  every mode, because its relative retrieval score is 1. So a `min_score` below
+  0.647 never removes the best result, whatever the question.
+- Whether a record may be used for an answer is decided by the relevance gate
+  of `POST /answer`, not by `min_score`. `min_score` only trims a result list.
+
+With `rerank` false, `score` is the raw score of the mode. The three modes have
+three different scales. The ranges below were measured over the top five
+results of the labelled on-topic questions on the 1,722-document index:
+
+| Mode | Raw score | Measured range |
+| --- | --- | --- |
+| `hybrid` | a fused rank score, at most about 0.033 by construction | 0.015 to 0.033 |
+| `vector` | a cosine similarity, from -1 to 1 by construction | 0.09 to 0.63 |
+| `keyword` | a keyword score with no upper bound | 0.0005 to 22.6 |
+
+So with `rerank` false a `min_score` of 0.1 removes every hybrid result, and a
+`min_score` of 1 removes every vector result while keeping many keyword ones.
+
+The rerank score does not use the clock or a fixed order of sources: the same
+search over the same index gives the same scores on any day.
+
+With the reranker on, a search fetches twice `top_k` candidates, reranks them
+and returns the first `top_k`.
 
 ### `POST /answer`
 

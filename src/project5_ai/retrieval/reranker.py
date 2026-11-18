@@ -3,6 +3,24 @@
 The reranker is intentionally local and heuristic-first. Cross-encoder or LLM
 reranking can be added later behind a provider boundary, but tests must not
 require paid APIs or cloud services.
+
+What the rerank score is. With the reranker on, the score of a result is the
+rerank score, from 0 to 1. It is relative to the other results of the same
+search and is not an absolute measure of relevance: a search for something the
+index does not hold still has a best result. The best result of a search always
+scores at least 0.647 (0.55 of 0.85), because its retrieval score relative to
+the best one is 1; so a min_score below 0.647 never removes it, whatever the
+question. Whether a record may be used for an answer is decided by the
+relevance gate of POST /answer, not by min_score.
+
+With the reranker off, the score is the raw score of the search mode, and the
+three modes have three different scales. Measured over the top five results of
+the labelled on-topic questions on the 1,722-document index: a fused rank score
+in hybrid mode, 0.015 to 0.033; a cosine similarity in vector mode, 0.09 to
+0.63; a keyword score with no upper bound in keyword mode, 0.0005 to 22.6.
+
+With the default weights the score uses neither the clock nor a fixed order of
+sources.
 """
 
 from __future__ import annotations
@@ -171,13 +189,20 @@ class RerankCandidate:
 
 @dataclass(frozen=True, slots=True)
 class RerankWeights:
-    """Weights used by the heuristic reranking formula."""
+    """Weights used by the heuristic reranking formula.
+
+    Freshness and source priority have no weight by default. Freshness is the
+    age of a record measured against the clock, so the same search would rank
+    differently on another day. Source priority is a fixed order of sources,
+    which says nothing about a question. Both can still be given a weight by
+    whoever builds a configuration by hand.
+    """
 
     similarity: float = 0.55
     keyword_overlap: float = 0.20
-    freshness: float = 0.10
+    freshness: float = 0.0
     route_match: float = 0.10
-    source_priority: float = 0.05
+    source_priority: float = 0.0
 
     def __post_init__(self) -> None:
         weights = (
@@ -368,8 +393,31 @@ def source_priority_score(
     return config.source_priorities.get(source_project, config.default_source_priority)
 
 
+def relative_similarity(score: float, best_score: float) -> float:
+    """Return a retrieval score as a share of the best score in the same list, 0 to 1.
+
+    The three search modes score on different scales: a fused rank score is at
+    most about 0.03, a cosine similarity is between -1 and 1, and a keyword
+    score has no upper bound. Divided by the best score of its own list, each
+    of them says the same thing: how close this candidate is to the best one.
+    A list whose best score is not positive carries no such information, and
+    every candidate gets 0.
+    """
+    if best_score <= 0.0:
+        return 0.0
+    return _clamp_probability(score / best_score)
+
+
 class HeuristicReranker:
-    """Deterministic local reranker for retrieval candidates."""
+    """Deterministic local reranker for retrieval candidates.
+
+    The rerank score of a candidate is a weighted sum of three parts, each from
+    0 to 1: its retrieval score relative to the best candidate, the share of
+    the question's words it contains, and whether it fits the route of the
+    question. The route comes from the words of the question. With the default
+    weights the score does not depend on the clock or on which source a record
+    comes from.
+    """
 
     def __init__(self, config: RerankingConfig | None = None) -> None:
         self.config = config or RerankingConfig()
@@ -389,25 +437,42 @@ class HeuristicReranker:
         if top_k is not None and top_k <= 0:
             raise RerankValidationError("top_k must be positive.")
 
-        effective_now = now or datetime.now(UTC)
-        _require_timezone_aware(effective_now, "now")
-
         weights = self.config.weights.normalized()
+
+        # The clock is read only when freshness has a weight, which by default
+        # it has not. A time that the caller gives is still checked.
+        if now is not None:
+            _require_timezone_aware(now, "now")
+        effective_now = now
+        if weights.freshness > 0.0 and effective_now is None:
+            effective_now = datetime.now(UTC)
+
         scored_results: list[RerankedResult] = []
+        best_score = max((candidate.score for candidate in candidates), default=0.0)
 
         for candidate in candidates:
-            similarity = _clamp_probability(candidate.score)
+            similarity = relative_similarity(candidate.score, best_score)
             keyword_score, matched_keywords = keyword_overlap_score(
                 query_text,
                 candidate.text,
             )
-            freshness = metadata_freshness_score(
-                candidate.metadata,
-                now=effective_now,
-                freshness_window_days=self.config.freshness_window_days,
+            # A part with no weight is not computed. For freshness that also
+            # keeps the clock out of the result.
+            freshness = (
+                metadata_freshness_score(
+                    candidate.metadata,
+                    now=effective_now,
+                    freshness_window_days=self.config.freshness_window_days,
+                )
+                if weights.freshness > 0.0
+                else 0.0
             )
             route_score = route_match_score(route, candidate)
-            priority = source_priority_score(candidate.metadata, config=self.config)
+            priority = (
+                source_priority_score(candidate.metadata, config=self.config)
+                if weights.source_priority > 0.0
+                else 0.0
+            )
 
             rerank_score = (
                 (weights.similarity * similarity)

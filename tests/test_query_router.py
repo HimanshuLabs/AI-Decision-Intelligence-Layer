@@ -193,7 +193,6 @@ def test_classify_query_routes_anomaly_queries_to_anomaly_search() -> None:
     assert decision.confidence == 0.95
     assert decision.filters == {
         "source_project": "project4",
-        "domain_tag": "anomaly_detection",
     }
     assert decision.trace[0].rule_name == "anomaly_keyword_rule"
     assert decision.trace[0].matched is True
@@ -206,7 +205,7 @@ def test_classify_query_routes_metric_queries_to_metric_summary() -> None:
     assert decision.selected_tool == "metric_summary"
     assert decision.status is RouteStatus.ROUTED
     assert decision.confidence == 0.9
-    assert decision.filters == {"domain_tag": "operations_metrics"}
+    assert decision.filters == {}
 
 
 def test_classify_query_routes_structured_analytics_to_sql_query() -> None:
@@ -298,6 +297,32 @@ def test_anomaly_tool_preserves_project4_filters_from_router() -> None:
 
     assert payload["filters"] == {
         "source_project": "project4",
-        "domain_tag": "anomaly_detection",
     }
 
+
+
+def test_the_router_names_only_what_the_index_has() -> None:
+    from project5_ai.sources.project4_views import PROJECT4_VIEWS
+
+    index_projects = {"project1", "project4"}
+    index_tags = {view.domain_tag for view in PROJECT4_VIEWS} | {"streaming_events"}
+    questions = (
+        "show anomalies detected by ML pipeline",
+        "summarize retrieval latency metrics p95",
+        "show total revenue by campaign",
+        "find customer behavior patterns",
+    )
+
+    for question in questions:
+        filters = classify_query(question).filters
+        assert set(filters) <= {"source_project"}, question
+        assert set(filters.values()) <= index_projects, question
+    assert "anomaly_detection" not in index_tags
+    assert "operations_metrics" not in index_tags
+
+
+def test_the_word_query_alone_does_not_make_a_question_an_sql_question() -> None:
+    decision = classify_query("explain this query result")
+
+    assert decision.route is AllowedRoute.VECTOR_SEARCH
+    assert classify_query("write an sql query for revenue").route is AllowedRoute.SQL_QUERY

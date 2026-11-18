@@ -456,13 +456,32 @@ def infer_rerank_route(query: str) -> str:
     return classify_query(query).route.value
 
 
+# With the reranker on, each search fetches this many times top_k candidates,
+# reranks them all and returns the first top_k. A reranker that is given only
+# top_k candidates can reorder them and nothing else: it cannot bring in a
+# record that fits the question better. Two is the smallest whole factor that
+# gives it a choice.
+#
+# The factor is a choice: no outside source gives it. It was checked on the
+# tuning questions and is tested on the holdout questions. It is a constant of
+# the search and not a setting; nothing reads it from the environment or from
+# a request.
+RERANK_CANDIDATE_FACTOR = 2
+
+
+def candidate_pool_size(*, top_k: int, rerank: bool) -> int:
+    """Return how many candidates a search fetches before it returns top_k results."""
+    return top_k * RERANK_CANDIDATE_FACTOR if rerank else top_k
+
+
 def maybe_rerank_payloads(
     *,
     query: str,
     payloads: list[dict[str, Any]],
     enabled: bool,
+    top_k: int | None = None,
 ) -> list[dict[str, Any]]:
-    """Optionally apply heuristic reranking to printable search payloads."""
+    """Optionally rerank printable search payloads and keep the first top_k of them."""
     if not enabled:
         return payloads
 
@@ -510,7 +529,7 @@ def maybe_rerank_payloads(
     )
 
     reranked_payloads: list[dict[str, Any]] = []
-    for result in reranked_results:
+    for result in reranked_results[: top_k or len(reranked_results)]:
         payload = dict(payload_by_document_id[result.candidate.document_id])
         payload["original_score"] = score_for_output(result.original_score)
         payload["rerank_score"] = score_for_output(result.rerank_score)
@@ -587,6 +606,7 @@ def run() -> int:
             if isinstance(document.get("text"), str)
         )
         query_terms = statistics.question_terms(args.query)
+        candidate_count = candidate_pool_size(top_k=args.top_k, rerank=args.rerank)
         filter_mapping = parse_filter_mapping(args.filter)
         vector_filter = build_search_filter(
             args=args,
@@ -610,7 +630,7 @@ def run() -> int:
             vector_results = store.search(
                 VectorSearchRequest(
                     query_vector=query_vector,
-                    top_k=args.top_k,
+                    top_k=candidate_count,
                     filters=vector_filter,
                 )
             )
@@ -620,7 +640,7 @@ def run() -> int:
                 vector_filter=vector_filter,
             )
             keyword_results = keyword_index.search(
-                KeywordSearchRequest(query=args.query, top_k=args.top_k)
+                KeywordSearchRequest(query=args.query, top_k=candidate_count)
             )
 
             vector_candidates = []
@@ -651,7 +671,7 @@ def run() -> int:
             hybrid_results = fuse_hybrid_results(
                 vector_candidates=vector_candidates,
                 keyword_candidates=keyword_candidates,
-                config=HybridFusionConfig(top_k=args.top_k),
+                config=HybridFusionConfig(top_k=candidate_count),
             )
 
             payloads = [
@@ -677,6 +697,7 @@ def run() -> int:
                 query=args.query,
                 payloads=payloads,
                 enabled=args.rerank,
+                top_k=args.top_k,
             )
 
             emit_results(
@@ -709,7 +730,7 @@ def run() -> int:
                 vector_filter=vector_filter,
             )
             keyword_results = keyword_index.search(
-                KeywordSearchRequest(query=args.query, top_k=args.top_k)
+                KeywordSearchRequest(query=args.query, top_k=candidate_count)
             )
 
             payloads = [
@@ -728,6 +749,7 @@ def run() -> int:
                 query=args.query,
                 payloads=payloads,
                 enabled=args.rerank,
+                top_k=args.top_k,
             )
 
             emit_results(
@@ -763,7 +785,7 @@ def run() -> int:
 
         request = VectorSearchRequest(
             query_vector=query_vector,
-            top_k=args.top_k,
+            top_k=candidate_count,
             filters=vector_filter,
         )
         results = store.search(request)
@@ -782,6 +804,7 @@ def run() -> int:
             query=args.query,
             payloads=payloads,
             enabled=args.rerank,
+            top_k=args.top_k,
         )
 
         emit_results(
