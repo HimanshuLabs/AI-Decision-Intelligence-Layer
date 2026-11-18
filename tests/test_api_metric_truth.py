@@ -977,8 +977,8 @@ def test_an_unchanged_index_is_not_read_again(tmp_path: Path) -> None:
     third = reads_after(2)
 
     assert (first, second, third) == (1, 2, 3)
-    assert len(index_files_signature(index_path)) == len(INDEX_SIGNATURE_FILENAMES) == 6
-    assert index_files_signature(tmp_path / "missing") == (None,) * 6
+    assert len(index_files_signature(index_path)) == len(INDEX_SIGNATURE_FILENAMES) == 8
+    assert index_files_signature(tmp_path / "missing") == (None,) * 8
 
 
 def test_an_index_that_cannot_be_read_shows_as_an_error_with_no_documents(

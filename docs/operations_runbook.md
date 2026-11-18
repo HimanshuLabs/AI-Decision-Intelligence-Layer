@@ -56,6 +56,7 @@ The command writes or updates:
 
 data/generated/vector_index/vectors.npy
 data/generated/vector_index/documents.jsonl
+data/generated/vector_index/term_statistics.json
 data/generated/vector_index/manifest.json
 data/generated/state/watermarks.json
 
@@ -166,6 +167,7 @@ Current files:
 
 vectors.npy
 documents.jsonl
+term_statistics.json
 manifest.json
 
 The manifest includes:
@@ -184,15 +186,17 @@ deleted count
 updated timestamp
 Failure handling
 
-Index writes are atomic. The command stages complete new copies of vectors.npy, documents.jsonl, and manifest.json beside the live files, and then renames them into place. The manifest records the SHA-256 of both data files. If the command stops at any point, readers still see the complete previous index or the complete new one. Run the command again: it finishes or removes the interrupted write by itself, and it indexes again any record whose state does not match the index.
+Index writes are atomic. The command stages complete new copies of vectors.npy, documents.jsonl, term_statistics.json, and manifest.json beside the live files, and then renames them into place. The manifest records the SHA-256 of every data file. If the command stops at any point, readers still see the complete previous index or the complete new one. Run the command again: it finishes or removes the interrupted write by itself, and it indexes again any record whose state does not match the index.
 
 Readers (search, the API, the status check, and alert evaluation) verify the data files against the manifest and refuse an index that does not match. They never write, so the index directory can be mounted read-only.
+
+term_statistics.json holds the document count and the document frequency of every term, counted by the command from the documents it writes. The search uses it for query_term_coverage. An index written before this file existed has none and stays valid: the search, GET /ready, GET /index/status, GET /index/summary and the index gauges treat it exactly as before, and the search counts the terms itself on every search. Measured on the development machine on 2026-11-18 with a 1,722-document index, that count took about 200 ms of a search of about 560 ms, and a search that read the stored file took about 355 ms; the cost of the count grows with the number of documents. The file appears the next time the command writes the index. If the manifest names the file and the file is missing or does not match its hash, the index is inconsistent, as with the other data files.
 
 Only one writer can run at a time. A second one stops at once with "another index writer is running" and changes nothing. The lock file is a sibling of the index directory, named .vector_index.writer.lock.
 
 If the watermark state exists but the index files are missing, the command rebuilds the index from its input.
 
-If vectors.npy, documents.jsonl, and manifest.json become inconsistent, rebuild only generated index/state artifacts:
+If vectors.npy, documents.jsonl, term_statistics.json, and manifest.json become inconsistent, rebuild only generated index/state artifacts:
 
 rm -rf data/generated/vector_index data/generated/state
 

@@ -32,7 +32,10 @@ from project5_ai.indexing.index_snapshot import (  # noqa: E402
     LoadedIndexSnapshot,
     load_index_snapshot,
 )
-from project5_ai.retrieval.coverage import CorpusTermStatistics  # noqa: E402
+from project5_ai.retrieval.coverage import (  # noqa: E402
+    TERM_RULE_VERSION,
+    CorpusTermStatistics,
+)
 from project5_ai.retrieval.filters import RetrievalMetadataFilters  # noqa: E402
 from project5_ai.retrieval.hybrid import (  # noqa: E402
     HybridFusionConfig,
@@ -553,6 +556,27 @@ def quoted_query(query: str) -> str:
     return json.dumps(query)
 
 
+def term_statistics_for_snapshot(snapshot: LoadedIndexSnapshot) -> CorpusTermStatistics:
+    """Return the term statistics of a snapshot without counting when they are stored.
+
+    The stored statistics are used only from a snapshot that was verified by
+    hash and only when they were counted under the term rule of this code.
+    Otherwise the documents are counted here, as before the statistics were
+    stored. Both give the same document count and document frequencies.
+    """
+    stored = snapshot.term_statistics
+    if snapshot.verified and stored is not None and stored.term_rule == TERM_RULE_VERSION:
+        return CorpusTermStatistics(
+            document_count=stored.document_count,
+            document_frequency=stored.document_frequency,
+        )
+    return CorpusTermStatistics.from_texts(
+        document["text"]
+        for document in snapshot.documents
+        if isinstance(document.get("text"), str)
+    )
+
+
 def emit_results(
     *,
     args: argparse.Namespace,
@@ -600,11 +624,7 @@ def run() -> int:
         if snapshot is None:
             raise FileNotFoundError(f"missing vector index file: {index_dir / MANIFEST_FILENAME}")
         manifest = snapshot.manifest
-        statistics = CorpusTermStatistics.from_texts(
-            document["text"]
-            for document in snapshot.documents
-            if isinstance(document.get("text"), str)
-        )
+        statistics = term_statistics_for_snapshot(snapshot)
         query_terms = statistics.question_terms(args.query)
         candidate_count = candidate_pool_size(top_k=args.top_k, rerank=args.rerank)
         filter_mapping = parse_filter_mapping(args.filter)

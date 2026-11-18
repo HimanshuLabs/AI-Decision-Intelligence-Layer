@@ -213,6 +213,7 @@ It uses the existing local vector index snapshot files:
 
     data/generated/vector_index/vectors.npy
     data/generated/vector_index/documents.jsonl
+    data/generated/vector_index/term_statistics.json (written by the index build; absent in an older index)
     data/generated/vector_index/manifest.json
 
 The keyword index is built from the readable chunk text already preserved in `documents.jsonl`. The vector path uses the existing deterministic query embedding and local NumPy vector store.

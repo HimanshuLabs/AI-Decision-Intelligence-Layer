@@ -21,6 +21,7 @@ from project5_ai.indexing.index_snapshot import (
     DOCUMENTS_FILENAME,
     MANIFEST_FILENAME,
     STAGED_SUFFIX,
+    TERM_STATISTICS_FILENAME,
     VECTORS_FILENAME,
 )
 
@@ -110,7 +111,12 @@ INDEX_STATUSES = ("ok", "empty", "error")
 INDEX_SIGNATURE_FILENAMES = tuple(
     name + suffix
     for suffix in ("", STAGED_SUFFIX)
-    for name in (MANIFEST_FILENAME, DOCUMENTS_FILENAME, VECTORS_FILENAME)
+    for name in (
+        MANIFEST_FILENAME,
+        DOCUMENTS_FILENAME,
+        VECTORS_FILENAME,
+        TERM_STATISTICS_FILENAME,
+    )
 )
 
 
@@ -510,10 +516,11 @@ IndexFilesSignature = tuple[tuple[int, int, int] | None, ...]
 def index_files_signature(index_path: Path) -> IndexFilesSignature:
     """Return what identifies the index files on disk without reading them.
 
-    For the manifest, the documents file and the vectors file, live and staged,
-    this is the modification time, the size and the inode, or None when the
-    file is missing. It costs six stat calls. A writer replaces a file by
-    renaming a new one over it, so every write changes the signature.
+    For the manifest, the documents file, the vectors file and the term
+    statistics file, live and staged, this is the modification time, the size
+    and the inode, or None when the file is missing. It costs eight stat calls.
+    A writer replaces a file by renaming a new one over it, so every write
+    changes the signature.
     """
     signature: list[tuple[int, int, int] | None] = []
     for filename in INDEX_SIGNATURE_FILENAMES:

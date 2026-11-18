@@ -97,8 +97,12 @@ Current local index files:
 ```text
 data/generated/vector_index/vectors.npy
 data/generated/vector_index/documents.jsonl
+data/generated/vector_index/term_statistics.json
 data/generated/vector_index/manifest.json
 ```
+
+`term_statistics.json` is written by the index build. An index built before it
+existed has no such file and is served unchanged.
 
 ## Endpoints
 
@@ -178,6 +182,11 @@ When the rule below fires, terms found in no document are left out of that
 share, so `1.0` does not mean that every word of the question is in the record.
 It can mean that every word of the question that the index knows is in the
 record.
+
+The document frequencies behind the weights are counted by the index build and
+stored in `term_statistics.json`, which is verified with the rest of the index.
+For an index that has no such file the search counts them from the documents on
+every search. Both give the same values.
 
 The rule, as `POST /answer` applies it: a record is usable when it contains at
 least 40% of the question's weighted content terms. Terms that occur in no

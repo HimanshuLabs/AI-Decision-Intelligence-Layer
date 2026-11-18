@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import subprocess
@@ -11,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from project5_ai.retrieval.coverage import (
+    TERM_RULE_VERSION,
     CorpusTermStatistics,
     content_terms,
     fold_plural,
@@ -248,3 +250,22 @@ def test_an_unrelated_question_has_no_coverage_in_any_result(real_index: Path) -
     assert result.returncode == 0, result.stderr
     assert document["results"] != []
     assert all(item[SEARCH_RESULT_COVERAGE_KEY] == 0.0 for item in document["results"])
+
+
+def test_the_term_rule_name_changes_whenever_the_terms_of_a_text_change() -> None:
+    # The index build stores document frequencies under TERM_RULE_VERSION and a
+    # search trusts them only under the same name. When this digest changes,
+    # text_terms gives other terms for the same text: give the rule a new name
+    # and pin the new digest with it.
+    texts = [
+        "Status: Active. isolation_forest:v004 made 3 Predictions.",
+        "Drift statuses, schemas and classes; a bus, an analysis, canvas boxes.",
+        "feature_schema_v003 events_sample user_001 00181a39-fb72-4781-a1b9-140ff4509013",
+        "Caf" + chr(0xE9) + " NA" + chr(0xCF) + "VE stra" + chr(0xDF) + "e 12.5% it's",
+        "Promoted at 2026-11-16T04:18:54Z by run_7.",
+    ]
+    terms = [sorted(text_terms(text)) for text in texts]
+    digest = hashlib.sha256(json.dumps(terms).encode("utf-8")).hexdigest()
+
+    assert TERM_RULE_VERSION == "terms_v1"
+    assert digest == "e60c26a4090fe2522aab6a869d0eee57a5818603a0b7f5f001af69f07b31873c"

@@ -47,6 +47,12 @@ says "feature_schema_v003".
 
 The search script computes the coverage, because it holds the corpus. It does
 not change ranking and it does not use or change the keyword tokenizer.
+
+The document frequencies are counted once, by the index build, and stored with
+the index; see TERM_RULE_VERSION. A search reads them and counts nothing. It
+counts them itself, from the text of every document, only for an index that
+stores none or stores them under another term rule. Both ways give the same
+numbers, so the coverage values are the same.
 """
 
 from __future__ import annotations
@@ -59,6 +65,14 @@ from dataclasses import dataclass
 from typing import Final
 
 from project5_ai.retrieval.stopwords import QUERY_STOPWORDS
+
+# The name of the rule that turns a text into terms: _TERM_PATTERN, the plural
+# folding and _folded_term, as text_terms applies them. The index build stores
+# it beside the document frequencies it counts, and a search uses stored
+# frequencies only when the name is this one. Change the name whenever
+# text_terms can give different terms for the same text; an index built before
+# the change is then counted afresh on every search until it is rebuilt.
+TERM_RULE_VERSION: Final[str] = "terms_v1"
 
 # A term is a run of letters, digits and underscores. Colons join terms into
 # one identifier (isolation_forest:v004). Every other character separates.

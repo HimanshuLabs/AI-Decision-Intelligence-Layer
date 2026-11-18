@@ -110,6 +110,7 @@ Git.
 ```text
 data/generated/vector_index/vectors.npy
 data/generated/vector_index/documents.jsonl
+data/generated/vector_index/term_statistics.json
 data/generated/vector_index/manifest.json
 ```
 
@@ -167,8 +168,19 @@ input contains, and never more than `--max-delete-fraction` of them. A run with
 a different `--dimension` than the existing index is refused before any write.
 
 Index files are staged and then renamed into place, and the manifest records the
-SHA-256 of `vectors.npy` and `documents.jsonl`. Readers verify those hashes and
-refuse an index that does not match. Only one writer can run at a time.
+SHA-256 of `vectors.npy`, `documents.jsonl` and `term_statistics.json`. Readers
+verify those hashes and refuse an index that does not match. Only one writer can
+run at a time.
+
+`term_statistics.json` holds how many documents of the snapshot have a text and
+in how many of them each term occurs. The writer counts them from the documents
+it writes, on every write, so they always equal a fresh count over the documents
+that remain after an upsert or a delete. The search reads them to compute
+`query_term_coverage` instead of counting every document on every search. The
+file is deterministic: the same documents give the same bytes. An index written
+before this file existed has none and its manifest names none. Such an index is
+complete: the search counts the terms itself, as it did before, and gives the
+same values. It gains the file the next time the index is written.
 
 ## Local execution
 

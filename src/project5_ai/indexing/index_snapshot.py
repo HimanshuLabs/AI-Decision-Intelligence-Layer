@@ -1,12 +1,22 @@
 """Atomic, verifiable snapshots of the local vector index.
 
-Layout. The index directory holds vectors.npy, documents.jsonl, and
-manifest.json. That layout is unchanged.
+Layout. The index directory holds vectors.npy, documents.jsonl,
+term_statistics.json and manifest.json. An index written before the term
+statistics were stored has no term_statistics.json and its manifest names
+none; it is read as before.
 
 Write protocol. A writer stages complete new copies beside the live files
-(vectors.npy.next, documents.jsonl.next) and then stages manifest.json.next,
-which records the SHA-256 of both data files. Creating manifest.json.next is the
-commit point. The writer then renames the three staged files over the live ones.
+(vectors.npy.next, documents.jsonl.next, term_statistics.json.next) and then
+stages manifest.json.next, which records the SHA-256 of every data file.
+Creating manifest.json.next is the commit point. The writer then renames the
+staged files over the live ones, the manifest last.
+
+Term statistics. term_statistics.json holds, for the documents of the same
+snapshot, how many of them have a text and in how many of them each term
+occurs. The writer counts them from the documents it writes, so they always
+equal a fresh count. They are verified by hash like the other data files: a
+manifest that names them and a file that does not match make the index
+inconsistent. A reader uses them only from a verified snapshot.
 
 Read rule. A reader accepts manifest.json when the live data files match its
 hashes. Otherwise it accepts manifest.json.next when each data file matches that
@@ -46,6 +56,12 @@ DOCUMENTS_FILENAME = "documents.jsonl"
 STAGED_SUFFIX = ".next"
 MANIFEST_VERSION = 2
 DATA_FILES = (("vectors", VECTORS_FILENAME), ("documents", DOCUMENTS_FILENAME))
+TERM_STATISTICS_KEY = "term_statistics"
+TERM_STATISTICS_FILENAME = "term_statistics.json"
+TERM_STATISTICS_FORMAT_VERSION = 1
+# Data files a manifest may name. A manifest written before they existed does
+# not name them, and the index is complete without them.
+OPTIONAL_DATA_FILES = ((TERM_STATISTICS_KEY, TERM_STATISTICS_FILENAME),)
 
 
 class IndexSnapshotError(ValueError):
@@ -54,6 +70,15 @@ class IndexSnapshotError(ValueError):
 
 class IndexWriterBusyError(RuntimeError):
     """Another process is writing the same index."""
+
+
+@dataclass(frozen=True, slots=True)
+class StoredTermStatistics:
+    """The term statistics of one snapshot, as the index build counted them."""
+
+    term_rule: str
+    document_count: int
+    document_frequency: dict[str, int]
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +91,7 @@ class ResolvedIndexSnapshot:
     documents_path: Path
     verified: bool
     staged: bool
+    term_statistics_path: Path | None = None
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -76,6 +102,7 @@ class LoadedIndexSnapshot:
     vectors: np.ndarray | None
     documents: list[dict[str, Any]]
     verified: bool
+    term_statistics: StoredTermStatistics | None = None
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -111,6 +138,81 @@ def manifest_has_hashes(manifest: Mapping[str, Any]) -> bool:
     )
 
 
+def manifest_data_files(manifest: Mapping[str, Any]) -> tuple[tuple[str, str], ...]:
+    """Return the data files a manifest with hashes records: the two required ones
+    and each optional one it names."""
+    hashes = manifest.get("files_sha256")
+    named = hashes if isinstance(hashes, dict) else {}
+    return DATA_FILES + tuple(entry for entry in OPTIONAL_DATA_FILES if entry[0] in named)
+
+
+def term_statistics_bytes(
+    *, term_rule: str, document_count: int, document_frequency: Mapping[str, int]
+) -> bytes:
+    """Return the content of the term statistics file. The same counts give the same bytes."""
+    payload = {
+        "format_version": TERM_STATISTICS_FORMAT_VERSION,
+        "term_rule": term_rule,
+        "document_count": document_count,
+        "document_frequency": {
+            term: document_frequency[term] for term in sorted(document_frequency)
+        },
+    }
+    return (json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+
+
+def parse_term_statistics(data: bytes) -> StoredTermStatistics:
+    """Parse the content of the term statistics file. Raises ValueError when it is malformed."""
+    payload = json.loads(data.decode("utf-8"))
+    if not isinstance(payload, dict):
+        raise ValueError("term statistics must be an object.")
+    if payload.get("format_version") != TERM_STATISTICS_FORMAT_VERSION:
+        raise ValueError("term statistics have an unknown format_version.")
+    term_rule = payload.get("term_rule")
+    count = payload.get("document_count")
+    frequency = payload.get("document_frequency")
+    if not isinstance(term_rule, str) or not term_rule:
+        raise ValueError("term statistics must record term_rule.")
+    if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+        raise ValueError("term statistics document_count must be a non-negative integer.")
+    if not isinstance(frequency, dict) or not all(
+        isinstance(value, int) and not isinstance(value, bool) and 0 < value <= count
+        for value in frequency.values()
+    ):
+        raise ValueError(
+            "term statistics document_frequency must map each term to a count "
+            "between 1 and document_count."
+        )
+    return StoredTermStatistics(
+        term_rule=term_rule, document_count=count, document_frequency=frequency
+    )
+
+
+def read_term_statistics(index_dir: Path, data: bytes) -> StoredTermStatistics:
+    """Parse term statistics whose bytes match the manifest.
+
+    Raises IndexSnapshotError when they cannot be parsed: the manifest vouches
+    for a file no reader can use, so the index is inconsistent. The search and
+    the status path both read the statistics through this function.
+    """
+    try:
+        return parse_term_statistics(data)
+    except ValueError as exc:
+        raise IndexSnapshotError(
+            f"vector index at {index_dir} is inconsistent: its term statistics "
+            f"match the manifest but cannot be read ({exc}). Refusing to read it. "
+            "Rebuild it by removing the index and state directories and running "
+            "the full pipeline."
+        ) from exc
+
+
+def check_term_statistics(index_dir: Path, resolved: ResolvedIndexSnapshot) -> None:
+    """Raise IndexSnapshotError when a resolved snapshot names term statistics
+    that cannot be parsed. A snapshot that names none passes."""
+    if resolved.term_statistics_path is not None:
+        read_term_statistics(index_dir, resolved.term_statistics_path.read_bytes())
+
+
 def _read_staged_manifest(index_dir: Path) -> dict[str, Any] | None:
     try:
         manifest = read_manifest(index_dir / (MANIFEST_FILENAME + STAGED_SUFFIX))
@@ -141,8 +243,10 @@ def _matching_paths(
     """Return the data files whose content matches the manifest hashes."""
     paths: dict[str, Path] = {}
 
-    for key, filename in DATA_FILES:
+    for key, filename in manifest_data_files(manifest):
         expected = manifest["files_sha256"][key]
+        if not isinstance(expected, str):
+            return None
         candidates = [index_dir / filename]
         if allow_staged:
             candidates.append(index_dir / (filename + STAGED_SUFFIX))
@@ -215,6 +319,7 @@ def resolve_index_snapshot(
                 documents_path=paths["documents"],
                 verified=True,
                 staged=False,
+                term_statistics_path=paths.get(TERM_STATISTICS_KEY),
             )
     elif manifest is not None and staged_manifest is None:
         paths = _legacy_paths(index_dir, manifest, require_vectors=require_vectors)
@@ -237,6 +342,7 @@ def resolve_index_snapshot(
                 documents_path=paths["documents"],
                 verified=True,
                 staged=True,
+                term_statistics_path=paths.get(TERM_STATISTICS_KEY),
             )
 
     raise IndexSnapshotError(
@@ -290,6 +396,11 @@ def load_index_snapshot(
         try:
             documents_bytes = resolved.documents_path.read_bytes()
             vectors_bytes = resolved.vectors_path.read_bytes() if need_vectors else None
+            statistics_bytes = (
+                resolved.term_statistics_path.read_bytes()
+                if resolved.term_statistics_path is not None
+                else None
+            )
         except FileNotFoundError:
             if not resolved.verified or last_attempt:
                 raise
@@ -298,8 +409,14 @@ def load_index_snapshot(
 
         if resolved.verified:
             hashes = resolved.manifest["files_sha256"]
-            unchanged = sha256_bytes(documents_bytes) == hashes["documents"] and (
-                vectors_bytes is not None and sha256_bytes(vectors_bytes) == hashes["vectors"]
+            unchanged = (
+                sha256_bytes(documents_bytes) == hashes["documents"]
+                and vectors_bytes is not None
+                and sha256_bytes(vectors_bytes) == hashes["vectors"]
+                and (
+                    statistics_bytes is None
+                    or sha256_bytes(statistics_bytes) == hashes[TERM_STATISTICS_KEY]
+                )
             )
             if not unchanged:
                 if last_attempt:
@@ -315,11 +432,18 @@ def load_index_snapshot(
 
             vectors = np.load(io.BytesIO(vectors_bytes), allow_pickle=False)
 
+        term_statistics = (
+            read_term_statistics(index_dir, statistics_bytes)
+            if statistics_bytes is not None
+            else None
+        )
+
         return LoadedIndexSnapshot(
             manifest=resolved.manifest,
             vectors=vectors,
             documents=parse_documents(documents_bytes),
             verified=resolved.verified,
+            term_statistics=term_statistics,
         )
 
     return None
@@ -343,7 +467,12 @@ def discard_staged_files(index_dir: Path) -> int:
 
 def promote_staged_snapshot(index_dir: Path) -> None:
     """Rename the staged files over the live ones, manifest last."""
-    for filename in (VECTORS_FILENAME, DOCUMENTS_FILENAME, MANIFEST_FILENAME):
+    for filename in (
+        VECTORS_FILENAME,
+        DOCUMENTS_FILENAME,
+        TERM_STATISTICS_FILENAME,
+        MANIFEST_FILENAME,
+    ):
         staged_path = index_dir / (filename + STAGED_SUFFIX)
         if not staged_path.exists():
             continue
@@ -384,8 +513,13 @@ def write_index_snapshot(
 
     The manifest must record embedding_model and embedding_model_version. It
     gains manifest_version, files, files_sha256, and files_bytes. Returns it.
+
+    The term statistics are counted here, from the documents that are written,
+    with the same selection of texts a search without stored statistics uses.
     """
     import numpy as np
+
+    from project5_ai.retrieval.coverage import TERM_RULE_VERSION, CorpusTermStatistics
 
     for required_field in ("embedding_model", "embedding_model_version"):
         value = manifest.get(required_field)
@@ -397,18 +531,32 @@ def write_index_snapshot(
 
     vectors_buffer = io.BytesIO()
     np.save(vectors_buffer, vectors, allow_pickle=False)
+    documents_payload = "".join(document_lines).encode("utf-8")
+    counted = CorpusTermStatistics.from_texts(
+        document["text"]
+        for document in parse_documents(documents_payload)
+        if isinstance(document.get("text"), str)
+    )
     payloads = {
         "vectors": vectors_buffer.getvalue(),
-        "documents": "".join(document_lines).encode("utf-8"),
+        "documents": documents_payload,
+        TERM_STATISTICS_KEY: term_statistics_bytes(
+            term_rule=TERM_RULE_VERSION,
+            document_count=counted.document_count,
+            document_frequency=counted.document_frequency,
+        ),
     }
+    written_files = DATA_FILES + OPTIONAL_DATA_FILES
 
     full_manifest = dict(manifest)
     full_manifest["manifest_version"] = MANIFEST_VERSION
-    full_manifest["files"] = {key: filename for key, filename in DATA_FILES}
-    full_manifest["files_sha256"] = {key: sha256_bytes(payloads[key]) for key, _name in DATA_FILES}
-    full_manifest["files_bytes"] = {key: len(payloads[key]) for key, _name in DATA_FILES}
+    full_manifest["files"] = {key: filename for key, filename in written_files}
+    full_manifest["files_sha256"] = {
+        key: sha256_bytes(payloads[key]) for key, _name in written_files
+    }
+    full_manifest["files_bytes"] = {key: len(payloads[key]) for key, _name in written_files}
 
-    for key, filename in DATA_FILES:
+    for key, filename in written_files:
         atomic_write_bytes(
             index_dir / (filename + STAGED_SUFFIX),
             payloads[key],

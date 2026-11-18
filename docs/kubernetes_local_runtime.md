@@ -39,11 +39,16 @@ data/generated/vector_index/
   manifest.json
   documents.jsonl
   vectors.npy
+  term_statistics.json   (when the manifest names it)
 
 The transient ConfigMap is named project5-vector-index-local and is mounted
 read-only at:
 
 /app/data/generated/vector_index
+
+The ConfigMap must hold every file the manifest names. An index whose manifest
+names `term_statistics.json` and that is mounted without it is refused as
+inconsistent, like an index without its vectors file.
 
 This overlay is not part of k8s/base, is not committed, and must not be treated
 as a production artifact-distribution design.

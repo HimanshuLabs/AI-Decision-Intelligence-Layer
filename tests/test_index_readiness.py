@@ -29,7 +29,7 @@ from project5_ai.api.index_state import (
     read_index_state,
 )
 from project5_ai.api.metrics import create_api_metrics
-from project5_ai.indexing.index_snapshot import write_index_snapshot
+from project5_ai.indexing.index_snapshot import resolve_index_snapshot, write_index_snapshot
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SERVICE_LOGGER_NAME = "project5_ai.api.service"
@@ -127,6 +127,20 @@ def emptied(index_path: Path) -> Path:
     return index_path
 
 
+def unreadable_statistics(index_path: Path) -> Path:
+    """Store term statistics no reader can parse, and make the manifest match them."""
+    data = b'{"format_version":1}\n'
+    manifest_path = index_path / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["files_sha256"]["term_statistics"] = hashlib.sha256(data).hexdigest()
+    manifest["files_bytes"]["term_statistics"] = len(data)
+    (index_path / "term_statistics.json").write_bytes(data)
+    manifest_path.write_text(
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    return index_path
+
+
 def unchanged(index_path: Path) -> Path:
     return index_path
 
@@ -172,6 +186,7 @@ CASES = (
     (unchanged, 200, "ok", "ok", None),
     (emptied, 503, "index_empty", "empty", None),
     (torn, 503, "index_inconsistent", "error", "index_inconsistent"),
+    (unreadable_statistics, 503, "index_inconsistent", "error", "index_inconsistent"),
     (removed, 503, "index_missing", "empty", "index_unavailable"),
     (without_manifest, 503, "index_missing", "empty", "index_unavailable"),
     (unparseable, 503, "index_unreadable", "error", "search_failed"),
@@ -220,6 +235,74 @@ def test_ready_index_status_and_the_gauges_agree_with_the_search_path(
     else:
         assert search.status_code == 503
         assert failures == [search_failure]
+
+
+def test_statistics_that_match_their_hash_but_cannot_be_parsed_get_the_verdict_of_the_search(
+    real_index: Path,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger=SERVICE_LOGGER_NAME)
+    index_path = unreadable_statistics(copy_of(real_index, tmp_path))
+    app, registry = app_for(index_path)
+    resolved = resolve_index_snapshot(index_path)
+
+    answers = []
+    for _round in range(3):
+        ready = call(app, "GET", "/ready")
+        index_status = call(app, "GET", "/index/status").json()
+        summary = call(app, "GET", "/index/summary").json()
+        call(app, "GET", "/metrics")
+        answers.append(
+            (
+                ready.status_code,
+                ready.json()["reason"],
+                index_status["status"],
+                index_status["document_count"],
+                summary["status"],
+                gauges(registry),
+            )
+        )
+    search = subprocess.run(
+        [
+            sys.executable,
+            "scripts/search_vector_index.py",
+            "--index-dir",
+            str(index_path),
+            "--query",
+            QUERY["query"],
+            "--mode",
+            "hybrid",
+        ],
+        cwd=REPO_ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    records = [record for record in caplog.records if record.name == SERVICE_LOGGER_NAME]
+    state = read_index_state(index_path)
+
+    # The files match the manifest: only parsing the statistics shows the fault.
+    assert resolved is not None and resolved.verified
+    assert resolved.term_statistics_path == index_path / "term_statistics.json"
+    assert answers == [(503, "index_inconsistent", "error", 0, "error", ("error", 0.0))] * 3
+    assert (search.returncode, search.stdout) == (4, "")
+    assert "is inconsistent" in search.stderr
+    assert (state.status, state.reason, state.document_count) == (
+        "error",
+        "index_inconsistent",
+        0,
+    )
+    assert len(records) == 1
+    assert records[0].event == INDEX_READ_FAILED_EVENT
+    assert (records[0].reason, records[0].error_class) == (
+        "index_inconsistent",
+        "IndexSnapshotError",
+    )
+    text = json.dumps(records[0].__dict__, default=str)
+    assert str(tmp_path) not in text
+    assert "Refusing" not in text
+    assert "format_version" not in text
 
 
 def test_a_not_ready_answer_carries_no_path_and_no_error_text(

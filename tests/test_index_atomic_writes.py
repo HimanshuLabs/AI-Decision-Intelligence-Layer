@@ -25,16 +25,30 @@ from project5_ai.api.app import build_index_status, build_index_summary
 from project5_ai.api.schemas import DocumentSearchRequest
 from project5_ai.api.search_service import build_search_command, run_search_command
 from project5_ai.indexing.index_snapshot import (
+    IndexSnapshotError,
+    LoadedIndexSnapshot,
+    StoredTermStatistics,
+    check_term_statistics,
     index_writer_lock,
     load_index_snapshot,
+    parse_term_statistics,
+    recover_index_snapshot,
+    resolve_index_snapshot,
+    sha256_bytes,
     sha256_file,
+    term_statistics_bytes,
 )
 from project5_ai.indexing.indexer import reconcile_state_with_index
 from project5_ai.indexing.watermarks import FileWatermarkStore
+from project5_ai.retrieval.coverage import (
+    TERM_RULE_VERSION,
+    CorpusTermStatistics,
+    text_terms,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EVENTS_KEY = "project1.local_file.events_sample"
-LIVE_FILES = ["documents.jsonl", "manifest.json", "vectors.npy"]
+LIVE_FILES = ["documents.jsonl", "manifest.json", "term_statistics.json", "vectors.npy"]
 
 WRITE_POINTS = (
     "stage:vectors.npy:before",
@@ -43,6 +57,9 @@ WRITE_POINTS = (
     "stage:documents.jsonl:before",
     "stage:documents.jsonl:written",
     "stage:documents.jsonl:done",
+    "stage:term_statistics.json:before",
+    "stage:term_statistics.json:written",
+    "stage:term_statistics.json:done",
     "stage:manifest.json:before",
     "stage:manifest.json:written",
     "stage:manifest.json:done",
@@ -50,6 +67,8 @@ WRITE_POINTS = (
     "promote:vectors.npy:done",
     "promote:documents.jsonl:before",
     "promote:documents.jsonl:done",
+    "promote:term_statistics.json:before",
+    "promote:term_statistics.json:done",
     "promote:manifest.json:before",
     "promote:manifest.json:done",
     "state:watermarks.json:before",
@@ -442,8 +461,12 @@ def test_manifest_records_hashes_that_match_the_files(workspace: Workspace) -> N
     workspace.must_index(OLD_INPUT)
     manifest = workspace.manifest()
 
-    assert manifest["files"] == {"documents": "documents.jsonl", "vectors": "vectors.npy"}
-    for key, filename in (("vectors", "vectors.npy"), ("documents", "documents.jsonl")):
+    assert manifest["files"] == {
+        "documents": "documents.jsonl",
+        "term_statistics": "term_statistics.json",
+        "vectors": "vectors.npy",
+    }
+    for key, filename in manifest["files"].items():
         path = workspace.index_dir / filename
         assert manifest["files_sha256"][key] == sha256_file(path)
         assert manifest["files_bytes"][key] == path.stat().st_size
@@ -581,3 +604,411 @@ def test_atomic_write_keeps_the_old_file_until_the_rename(
     atomic_files.atomic_write_bytes(target, b"new")
 
     assert target.read_bytes() == b"new"
+
+
+# Term statistics stored with the index.
+
+DELTA = build_chunk("evt_004", "delta")
+ECHO = build_chunk("evt_005", "echoes")
+STATISTICS_FILE = "term_statistics.json"
+
+
+def fresh_count(snapshot: LoadedIndexSnapshot) -> CorpusTermStatistics:
+    return CorpusTermStatistics.from_texts(
+        document["text"] for document in snapshot.documents if isinstance(document["text"], str)
+    )
+
+
+def load_search_script() -> ModuleType:
+    spec = importlib.util.spec_from_file_location(
+        "search_vector_index_for_statistics_tests",
+        REPO_ROOT / "scripts" / "search_vector_index.py",
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def rewrite_statistics(workspace: Workspace, data: bytes, *, record_hash: bool) -> None:
+    """Replace the statistics file, and with record_hash make the manifest match it."""
+    (workspace.index_dir / STATISTICS_FILE).write_bytes(data)
+    if record_hash:
+        manifest = workspace.manifest()
+        manifest["files_sha256"]["term_statistics"] = sha256_bytes(data)
+        manifest["files_bytes"]["term_statistics"] = len(data)
+        (workspace.index_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+
+def remove_statistics(workspace: Workspace) -> None:
+    """Make the index one that was written before the statistics were stored."""
+    (workspace.index_dir / STATISTICS_FILE).unlink()
+    manifest = workspace.manifest()
+    for field in ("files", "files_sha256", "files_bytes"):
+        del manifest[field]["term_statistics"]
+    (workspace.index_dir / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+
+
+def test_stored_statistics_equal_a_fresh_count_after_upserts_and_deletes(
+    workspace: Workspace,
+) -> None:
+    delete = ("--delete-missing", "--max-delete-fraction", "1.0")
+    steps: list[tuple[list[dict[str, Any]], tuple[str, ...], int]] = [
+        (OLD_INPUT, (), 2),
+        (NEW_INPUT, (), 3),
+        ([ALPHA, CHARLIE], delete, 2),
+        ([ALPHA, CHARLIE, DELTA, ECHO], (), 4),
+        ([build_chunk("evt_001", "alphabet", version="v2"), ECHO], delete, 2),
+        ([ECHO], delete, 1),
+    ]
+
+    for chunks, options, document_count in steps:
+        workspace.must_index(chunks, *options)
+        snapshot = load_index_snapshot(workspace.index_dir)
+        assert snapshot is not None and snapshot.verified
+        stored = snapshot.term_statistics
+        counted = fresh_count(snapshot)
+
+        assert stored is not None
+        assert stored.term_rule == TERM_RULE_VERSION
+        assert stored.document_count == counted.document_count == document_count
+        assert stored.document_frequency == dict(counted.document_frequency)
+        assert (workspace.index_dir / STATISTICS_FILE).read_bytes() == term_statistics_bytes(
+            term_rule=TERM_RULE_VERSION,
+            document_count=counted.document_count,
+            document_frequency=counted.document_frequency,
+        )
+
+    assert stored.document_frequency == {term: 1 for term in text_terms(ECHO["text"])}
+    assert "alpha" not in stored.document_frequency
+
+
+def test_the_same_documents_give_the_same_statistics_bytes(
+    workspace: Workspace, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    other = Workspace(root=tmp_path_factory.mktemp("other"))
+    workspace.must_index(NEW_INPUT)
+    other.must_index(OLD_INPUT)
+    other.must_index(NEW_INPUT)
+
+    first = (workspace.index_dir / STATISTICS_FILE).read_bytes()
+
+    assert first == (other.index_dir / STATISTICS_FILE).read_bytes()
+    assert first.endswith(b"\n") and b" " not in first
+    assert list(json.loads(first)["document_frequency"]) == sorted(
+        json.loads(first)["document_frequency"]
+    )
+    assert term_statistics_bytes(
+        term_rule="r", document_count=2, document_frequency={"b": 1, "a": 2}
+    ) == term_statistics_bytes(
+        term_rule="r", document_count=2, document_frequency={"a": 2, "b": 1}
+    )
+
+
+def test_the_build_writes_the_statistics_without_changing_documents_or_vectors(
+    workspace: Workspace, uninterrupted: dict[str, Any]
+) -> None:
+    workspace.must_index(OLD_INPUT)
+    workspace.must_index(NEW_INPUT)
+    manifest = workspace.manifest()
+
+    assert (workspace.index_dir / "documents.jsonl").read_bytes() == uninterrupted["documents"]
+    assert (workspace.index_dir / "vectors.npy").read_bytes() == uninterrupted["vectors"]
+    assert manifest["files_sha256"] == uninterrupted["files_sha256"]
+    assert sorted(manifest["files_sha256"]) == ["documents", "term_statistics", "vectors"]
+
+
+@pytest.mark.parametrize("mode", ("keyword", "vector", "hybrid"))
+def test_statistics_that_do_not_match_the_manifest_make_the_index_inconsistent(
+    mode: str, workspace: Workspace, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    workspace.must_index(OLD_INPUT)
+    torn_vectors = Workspace(root=tmp_path_factory.mktemp("torn"))
+    torn_vectors.must_index(OLD_INPUT)
+    torn_vectors.tear()
+    expected = torn_vectors.search("alpha", mode)
+
+    data = (workspace.index_dir / STATISTICS_FILE).read_bytes()
+    rewrite_statistics(workspace, data.replace(b'"alpha":1', b'"alpha":2'), record_hash=False)
+    result = workspace.search("alpha", mode)
+
+    assert result.returncode == expected.returncode == 4
+    assert result.stdout == ""
+    assert "is inconsistent" in result.stderr
+    assert "Refusing to read it" in result.stderr
+    assert result.stderr.replace(str(workspace.index_dir), "") == expected.stderr.replace(
+        str(torn_vectors.index_dir), ""
+    )
+
+
+def test_statistics_that_do_not_match_are_reported_like_a_torn_vectors_file(
+    workspace: Workspace,
+) -> None:
+    workspace.must_index(OLD_INPUT)
+    manifest_path = workspace.index_dir / "manifest.json"
+    (workspace.index_dir / STATISTICS_FILE).write_bytes(b"{}\n")
+
+    status = build_index_status(index_path=workspace.index_dir)
+    check = workspace.vector_index_status()
+
+    assert status.status == "error"
+    assert status.document_count == 0
+    assert build_index_summary(index_path=workspace.index_dir).status == "error"
+    assert check["status"] == "invalid"
+    assert "inconsistent vector index" in check["error"]
+    with pytest.raises(ValueError, match="is inconsistent"):
+        build_index_age_observation_snapshot(manifest_path)
+
+
+def test_a_missing_statistics_file_that_the_manifest_names_makes_the_index_inconsistent(
+    workspace: Workspace,
+) -> None:
+    workspace.must_index(OLD_INPUT)
+    (workspace.index_dir / STATISTICS_FILE).unlink()
+
+    assert workspace.search("alpha").returncode == 4
+    assert build_index_status(index_path=workspace.index_dir).status == "error"
+    with pytest.raises(IndexSnapshotError, match="is inconsistent"):
+        load_index_snapshot(workspace.index_dir, attempts=1)
+
+
+def test_statistics_that_match_their_hash_but_cannot_be_read_make_the_index_inconsistent(
+    workspace: Workspace,
+) -> None:
+    workspace.must_index(OLD_INPUT)
+    rewrite_statistics(workspace, b'{"format_version":1}\n', record_hash=True)
+
+    result = workspace.search("alpha")
+
+    assert result.returncode == 4
+    assert "is inconsistent" in result.stderr
+    with pytest.raises(IndexSnapshotError, match="term statistics"):
+        load_index_snapshot(workspace.index_dir, attempts=1)
+    resolved = resolve_index_snapshot(workspace.index_dir)
+    assert resolved is not None and resolved.verified
+    with pytest.raises(IndexSnapshotError, match="term statistics"):
+        check_term_statistics(workspace.index_dir, resolved)
+    status = build_index_status(index_path=workspace.index_dir)
+    assert (status.status, status.document_count) == ("error", 0)
+    assert build_index_summary(index_path=workspace.index_dir).status == "error"
+
+
+def test_the_statistics_check_passes_a_snapshot_that_is_readable_or_names_none(
+    workspace: Workspace,
+) -> None:
+    workspace.must_index(OLD_INPUT)
+    with_statistics = resolve_index_snapshot(workspace.index_dir)
+    assert with_statistics is not None
+    assert with_statistics.term_statistics_path is not None
+    check_term_statistics(workspace.index_dir, with_statistics)
+
+    remove_statistics(workspace)
+    without_statistics = resolve_index_snapshot(workspace.index_dir)
+    assert without_statistics is not None
+    assert without_statistics.term_statistics_path is None
+    check_term_statistics(workspace.index_dir, without_statistics)
+    assert build_index_status(index_path=workspace.index_dir).status == "ok"
+
+
+@pytest.mark.parametrize("crash_point", WRITE_POINTS)
+def test_no_staged_file_is_left_after_an_interrupted_write_and_the_next_one(
+    crash_point: str,
+    workspace: Workspace,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace.must_index(OLD_INPUT)
+    workspace.write_chunks(NEW_INPUT)
+    monkeypatch.setattr(sys, "argv", workspace.index_arguments())
+
+    def crash_at_the_chosen_point(step: str) -> None:
+        if step == crash_point:
+            raise SimulatedCrash(step)
+
+    monkeypatch.setattr(atomic_files, "_checkpoint_hook", crash_at_the_chosen_point)
+    with pytest.raises(SimulatedCrash):
+        INDEX_SCRIPT.run()
+    monkeypatch.setattr(atomic_files, "_checkpoint_hook", None)
+
+    position = WRITE_POINTS.index(crash_point)
+    staged = WRITE_POINTS.index("stage:term_statistics.json:done")
+    promoted = WRITE_POINTS.index("promote:term_statistics.json:done")
+    left_over = workspace.index_file_names()
+    assert (STATISTICS_FILE + ".next" in left_over) is (staged <= position < promoted)
+    assert (f".{STATISTICS_FILE}.next.tmp" in left_over) is (
+        crash_point == "stage:term_statistics.json:written"
+    )
+
+    assert INDEX_SCRIPT.run() == 0
+
+    names = workspace.index_file_names()
+    assert [name for name in names if name.endswith((".next", ".tmp"))] == []
+    assert names == LIVE_FILES
+
+
+def test_a_staged_statistics_file_left_alone_is_removed_by_the_recovery(
+    workspace: Workspace,
+) -> None:
+    workspace.must_index(OLD_INPUT)
+    before = workspace.snapshot()
+    (workspace.index_dir / (STATISTICS_FILE + ".next")).write_bytes(b"left over\n")
+    (workspace.index_dir / f".{STATISTICS_FILE}.next.tmp").write_bytes(b"left over\n")
+
+    with index_writer_lock(workspace.index_dir):
+        outcome = recover_index_snapshot(workspace.index_dir)
+
+    assert outcome == "discarded"
+    assert workspace.index_file_names() == LIVE_FILES
+    assert workspace.snapshot() == before
+
+
+@pytest.mark.parametrize("mode", ("keyword", "vector", "hybrid"))
+def test_an_index_written_without_statistics_is_read_and_searched_as_before(
+    mode: str, workspace: Workspace
+) -> None:
+    workspace.must_index(NEW_INPUT)
+    with_statistics = workspace.search("charlie records", mode)
+    remove_statistics(workspace)
+
+    snapshot = load_index_snapshot(workspace.index_dir)
+    without_statistics = workspace.search("charlie records", mode)
+
+    assert snapshot is not None and snapshot.verified
+    assert snapshot.term_statistics is None
+    assert without_statistics.returncode == 0, without_statistics.stderr
+    assert without_statistics.stdout == with_statistics.stdout
+    assert "query_term_coverage" in without_statistics.stdout
+    assert workspace.index_file_names() == ["documents.jsonl", "manifest.json", "vectors.npy"]
+    assert build_index_status(index_path=workspace.index_dir).status == "ok"
+    assert build_index_status(index_path=workspace.index_dir).document_count == 3
+    assert build_index_summary(index_path=workspace.index_dir).vector_count == 3
+    assert workspace.vector_index_status()["status"] == "ok"
+
+
+def test_an_index_written_without_statistics_gains_them_on_the_next_write(
+    workspace: Workspace,
+) -> None:
+    workspace.must_index(OLD_INPUT)
+    remove_statistics(workspace)
+
+    workspace.must_index(NEW_INPUT)
+    snapshot = load_index_snapshot(workspace.index_dir)
+
+    assert workspace.index_file_names() == LIVE_FILES
+    assert snapshot is not None and snapshot.term_statistics is not None
+    assert snapshot.term_statistics.document_count == 3
+
+
+def test_a_stray_statistics_file_that_the_manifest_does_not_name_is_ignored(
+    workspace: Workspace,
+) -> None:
+    workspace.must_index(OLD_INPUT)
+    expected = workspace.search("alpha").stdout
+    remove_statistics(workspace)
+    (workspace.index_dir / STATISTICS_FILE).write_bytes(b"not statistics")
+
+    snapshot = load_index_snapshot(workspace.index_dir)
+
+    assert snapshot is not None and snapshot.term_statistics is None
+    assert workspace.search("alpha").stdout == expected
+
+
+def test_an_index_without_hashes_does_not_use_a_statistics_file(workspace: Workspace) -> None:
+    workspace.must_index(OLD_INPUT)
+    expected = workspace.search("alpha").stdout
+    manifest = workspace.manifest()
+    del manifest["files_sha256"]
+    del manifest["files_bytes"]
+    (workspace.index_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    (workspace.index_dir / STATISTICS_FILE).write_bytes(b"not statistics")
+
+    snapshot = load_index_snapshot(workspace.index_dir)
+
+    assert snapshot is not None and not snapshot.verified
+    assert snapshot.term_statistics is None
+    assert workspace.search("alpha").stdout == expected
+
+
+def test_statistics_counted_under_another_term_rule_are_not_used(workspace: Workspace) -> None:
+    workspace.must_index(NEW_INPUT)
+    expected = workspace.search("charlie records").stdout
+    wrong = term_statistics_bytes(
+        term_rule="another_rule", document_count=3, document_frequency={"charlie": 3}
+    )
+    rewrite_statistics(workspace, wrong, record_hash=True)
+
+    result = workspace.search("charlie records")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == expected
+
+
+def test_the_search_counts_nothing_when_verified_statistics_are_stored() -> None:
+    search_script = load_search_script()
+    documents = [{"document_id": "a", "text": "alpha bravo"}, {"document_id": "b", "text": "alpha"}]
+    stored = StoredTermStatistics(
+        term_rule=TERM_RULE_VERSION, document_count=7, document_frequency={"zulu": 5}
+    )
+
+    def snapshot(*, verified: bool, statistics: StoredTermStatistics | None) -> Any:
+        return LoadedIndexSnapshot(
+            manifest={}, vectors=None, documents=documents, verified=verified,
+            term_statistics=statistics,
+        )  # fmt: skip
+
+    used = search_script.term_statistics_for_snapshot(snapshot(verified=True, statistics=stored))
+    unverified = search_script.term_statistics_for_snapshot(
+        snapshot(verified=False, statistics=stored)
+    )
+    absent = search_script.term_statistics_for_snapshot(snapshot(verified=True, statistics=None))
+
+    assert (used.document_count, dict(used.document_frequency)) == (7, {"zulu": 5})
+    for counted in (unverified, absent):
+        assert counted.document_count == 2
+        assert dict(counted.document_frequency) == {"alpha": 2, "bravo": 1}
+
+
+def statistics_payload(**changes: Any) -> dict[str, Any]:
+    payload = {
+        "format_version": 1,
+        "term_rule": "r",
+        "document_count": 1,
+        "document_frequency": {"a": 1},
+    }
+    return payload | changes
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        [],
+        {},
+        statistics_payload(format_version=2),
+        statistics_payload(term_rule=""),
+        statistics_payload(document_count=-1),
+        statistics_payload(document_count=True),
+        statistics_payload(document_count=1.0),
+        statistics_payload(document_frequency=[]),
+        statistics_payload(document_frequency={"a": 0}),
+        statistics_payload(document_frequency={"a": 2}),
+        statistics_payload(document_frequency={"a": "1"}),
+        statistics_payload(document_frequency={"a": True}),
+    ],
+)
+def test_malformed_statistics_are_refused(payload: Any) -> None:
+    assert parse_term_statistics(json.dumps(statistics_payload()).encode("utf-8"))
+    with pytest.raises(ValueError):
+        parse_term_statistics(json.dumps(payload).encode("utf-8"))
+
+
+def test_statistics_round_trip_exactly() -> None:
+    frequency = {"alpha": 3, "isolation_forest:v004": 1, "caf" + chr(0xE9): 2, "v003": 3}
+    data = term_statistics_bytes(term_rule="r", document_count=3, document_frequency=frequency)
+
+    parsed = parse_term_statistics(data)
+
+    assert parsed == StoredTermStatistics(
+        term_rule="r", document_count=3, document_frequency=frequency
+    )
+    assert data.isascii()

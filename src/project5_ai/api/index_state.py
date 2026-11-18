@@ -9,8 +9,9 @@ raises. read_index_state calls the same function and maps its outcomes:
 
 - no manifest at all: status "empty", reason "index_missing". The search
   script reports a missing index.
-- the files do not match the manifest: status "error", reason
-  "index_inconsistent". The search script reports an inconsistent index.
+- the files do not match the manifest, or the term statistics match it but
+  cannot be parsed: status "error", reason "index_inconsistent". The search
+  script reports an inconsistent index.
 - the manifest or a file it names cannot be read or parsed: status "error",
   reason "index_unreadable". The search script fails.
 - a complete index with no documents: status "empty", reason "index_empty".
@@ -18,7 +19,12 @@ raises. read_index_state calls the same function and maps its outcomes:
 
 The cache reads the index only when the signature of its files changed; see
 index_files_signature. Reading means hashing the documents and vectors files
-once and counting the lines of the documents file once.
+once, hashing and parsing the term statistics file when the manifest names
+one, and counting the lines of the documents file once. The statistics are
+parsed by the function the search parses them with, check_term_statistics
+calling read_term_statistics, so a file the search refuses is refused here.
+An index whose manifest names no term statistics is complete without them and
+gets the same verdict as before.
 """
 
 from __future__ import annotations
@@ -31,7 +37,11 @@ from pathlib import Path
 from typing import Any, Final
 
 from project5_ai.api.metrics import IndexFilesSignature, index_files_signature
-from project5_ai.indexing.index_snapshot import IndexSnapshotError, resolve_index_snapshot
+from project5_ai.indexing.index_snapshot import (
+    IndexSnapshotError,
+    check_term_statistics,
+    resolve_index_snapshot,
+)
 from project5_ai.logging_config import get_logger
 
 INDEX_STATUS_OK: Final[str] = "ok"
@@ -121,6 +131,8 @@ def read_index_state(index_path: Path) -> IndexState:
     """
     try:
         resolved = resolve_index_snapshot(index_path)
+        if resolved is not None:
+            check_term_statistics(index_path, resolved)
     except IndexSnapshotError as exc:
         return failed_index_state(REASON_INDEX_INCONSISTENT, exc)
     except (OSError, ValueError) as exc:
