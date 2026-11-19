@@ -162,4 +162,6 @@ def test_extraction_result_to_dict_preserves_status() -> None:
         "is_successful": True,
         "is_usable_for_indexing": True,
         "error_type": None,
+        "slice_limit": None,
+        "truncated": False,
     }

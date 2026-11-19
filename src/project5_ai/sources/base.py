@@ -166,14 +166,47 @@ class ExtractedSourceRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class BatchRunRead:
+    """The batch run a source read was taken from.
+
+    batch_run_id is None when the source held no batch run; such a read has
+    no records. selection_row_count is how many records the selection of that
+    run matched before the slice limit.
+    """
+
+    batch_run_id: str | None
+    selection_row_count: int
+
+    def __post_init__(self) -> None:
+        run_id = self.batch_run_id
+        if run_id is not None and (not isinstance(run_id, str) or not run_id.strip()):
+            raise ValueError("batch_run_id must be a non-empty string or None.")
+        count = self.selection_row_count
+        if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+            raise ValueError("selection_row_count must be a non-negative integer.")
+        if run_id is None and count != 0:
+            raise ValueError("a read with no batch run selects no records.")
+
+
+@dataclass(frozen=True, slots=True)
 class ExtractionResult:
-    """Result from running one source extraction adapter."""
+    """Result from running one source extraction adapter.
+
+    slice_limit is the most records a bounded read of the source takes, or
+    None when the source is read in full. truncated is True when the source
+    held more records than were read. batch_run is set only for a source read
+    from one batch run: it names the run and how many records its selection
+    matched.
+    """
 
     source_id: str
     status: ExtractionStatus
     message: str
     records: tuple[ExtractedSourceRecord, ...] = ()
     error_type: str | None = None
+    truncated: bool = False
+    slice_limit: int | None = None
+    batch_run: BatchRunRead | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -183,6 +216,26 @@ class ExtractionResult:
         )
         object.__setattr__(self, "message", _require_non_empty(self.message, "message"))
         object.__setattr__(self, "records", tuple(self.records))
+
+        if not isinstance(self.truncated, bool):
+            raise ValueError("truncated must be true or false.")
+        limit = self.slice_limit
+        if limit is not None and (
+            isinstance(limit, bool) or not isinstance(limit, int) or limit < 1
+        ):
+            raise ValueError("slice_limit must be a positive integer or None.")
+        if self.truncated and limit is None:
+            raise ValueError("a truncated read must record its slice_limit.")
+        if limit is not None and len(self.records) > limit:
+            raise ValueError("a read must not hold more records than its slice_limit.")
+        run = self.batch_run
+        if run is not None:
+            if not isinstance(run, BatchRunRead):
+                raise ValueError("batch_run must be a BatchRunRead or None.")
+            if run.selection_row_count < len(self.records):
+                raise ValueError("a read must not hold more records than its selection.")
+            if self.truncated != (run.selection_row_count > len(self.records)):
+                raise ValueError("truncated must say whether the selection held more records.")
 
         if self.error_type is not None:
             object.__setattr__(
@@ -220,6 +273,10 @@ def successful_extraction(
     source_id: str,
     records: list[ExtractedSourceRecord] | tuple[ExtractedSourceRecord, ...],
     message: str = "Extraction completed.",
+    *,
+    truncated: bool = False,
+    slice_limit: int | None = None,
+    batch_run: BatchRunRead | None = None,
 ) -> ExtractionResult:
     """Build a successful extraction result."""
     return ExtractionResult(
@@ -227,6 +284,9 @@ def successful_extraction(
         status=ExtractionStatus.SUCCESS,
         message=message,
         records=tuple(records),
+        truncated=truncated,
+        slice_limit=slice_limit,
+        batch_run=batch_run,
     )
 
 

@@ -164,10 +164,13 @@ sources:
       - "/metrics"
     pagination: "Keyset by integer user_id: after_user_id and limit (1 to 1000); the response holds items, count and next_after_user_id, which is null on the last page."
     snapshot_rule: "A walk is not a snapshot. Every row of one walk must carry the same features_computed_at, or the read fails and nothing is written."
+    # A read is a bounded slice: the first slice_limit users by ascending
+    # user_id. With these values one page holds the whole slice. When Project 1
+    # holds more users the read is reported as truncated; it is never refused
+    # for that. timeout_seconds and the response size are hard stops.
     read_limits:
-      page_limit: 100
-      max_pages: 60
-      max_rows: 5000
+      page_limit: 1000
+      slice_limit: 1000
       timeout_seconds: 5
       retries: 0
     field_count: 17

@@ -549,7 +549,12 @@ def test_pipeline_runner_passes_delete_missing_only_when_asked(
     delete_commands = runner.build_stage_commands(runner.parse_args())
 
     assert all("--delete-missing" not in command for command in default_commands.values())
-    assert delete_commands["index"][-1] == "--delete-missing"
+    assert delete_commands["index"][-3:] == [
+        "--delete-missing",
+        "--source-summary",
+        str(tmp_path / "data" / "generated" / "source_extract_summary.json"),
+    ]
+    assert default_commands["index"][-2] == "--source-summary"
     assert [
         name for name, command in delete_commands.items() if "--delete-missing" in command
     ] == ["index"]

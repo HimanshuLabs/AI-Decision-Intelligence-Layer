@@ -3,6 +3,12 @@
 This wrapper is local-first orchestration glue. It delegates to existing stage
 scripts, records operator-friendly status, and keeps all runtime artifacts under
 data/generated.
+
+The report carries source_reads: for every source the extract stage of this
+run read, the records read, the slice limit (null for a source read in full)
+and whether the read was truncated; for a source read from one batch run, the
+Project 4 predictions, also batch_run_id and selection_row_count. It is empty
+when the extract stage did not run in this invocation.
 """
 
 from __future__ import annotations
@@ -230,6 +236,8 @@ def build_stage_commands(args: argparse.Namespace) -> dict[str, list[str]]:
             "--dimension",
             str(args.dimension),
             *(["--delete-missing"] if args.delete_missing else []),
+            "--source-summary",
+            str(paths["source_summary"]),
         ],
         "evaluate": [
             python,
@@ -325,6 +333,39 @@ def run_stage(
     )
 
 
+RUN_READ_FIELDS = ("batch_run_id", "selection_row_count")
+
+
+def read_source_reads(summary_path: Path) -> dict[str, dict[str, Any]]:
+    """Return, per source of an extraction summary, what its read took.
+
+    A summary that cannot be read gives an empty object: the report then says
+    nothing about the reads instead of guessing.
+    """
+    try:
+        payload = json.loads(summary_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    results = payload.get("results") if isinstance(payload, dict) else None
+    if not isinstance(results, list):
+        return {}
+
+    reads: dict[str, dict[str, Any]] = {}
+    for item in results:
+        if not isinstance(item, dict) or item.get("status") != "success":
+            continue
+        source_id = item.get("source_id")
+        if not isinstance(source_id, str) or not isinstance(item.get("truncated"), bool):
+            continue
+        reads[source_id] = {
+            "records_read": item.get("record_count"),
+            "slice_limit": item.get("slice_limit"),
+            "truncated": item["truncated"],
+            **{name: item.get(name) for name in RUN_READ_FIELDS if name in item},
+        }
+    return reads
+
+
 def run_pipeline(args: argparse.Namespace) -> dict[str, Any]:
     """Run selected local pipeline stages and return summary payload."""
     repo_root = args.repo_root.expanduser().resolve()
@@ -350,7 +391,15 @@ def run_pipeline(args: argparse.Namespace) -> dict[str, Any]:
     if args.dry_run:
         status = "planned"
 
+    extract_ran = any(
+        result.name == "extract" and result.status == "ok" for result in stage_results
+    )
+    source_reads = (
+        read_source_reads(artifact_paths(repo_root)["source_summary"]) if extract_ran else {}
+    )
+
     return {
+        "source_reads": source_reads,
         "status": status,
         "repo_root": str(repo_root),
         "mode": args.mode,

@@ -129,10 +129,10 @@ Project 1 validation requirements:
 ### Reading the feature API
 
 `--mode project1` on `scripts/extract_sources.py` and `scripts/run_local_pipeline.py`
-reads the user features through the Project 1 API on `127.0.0.1:8000` and nothing
-else. It sends `GET /health` once and then `GET /features` page by page. It opens
-no connection to the Project 1 database or broker and does not probe or read
-Project 2 or Project 4.
+reads the first 1,000 users, by ascending `user_id`, through the Project 1 API on
+`127.0.0.1:8000` and nothing else. It sends `GET /health` once and then one
+`GET /features` request with `limit=1000`. It opens no connection to the Project 1
+database or broker and does not probe or read Project 2 or Project 4.
 
 - The host is fixed to `127.0.0.1`; no proxy is used and a redirect is an error.
 - Every request has a 5 second timeout and nothing is retried.
@@ -140,8 +140,15 @@ Project 2 or Project 4.
   If Project 1 publishes during the walk, the read fails; run it again.
 - A row must hold exactly the 17 contract fields. A row with any other field,
   such as `user_name` or `membership_tier`, stops the read.
-- `user_id` must be an integer and strictly increasing.
-- More than 60 pages or 5,000 users is refused, never truncated.
+- `user_id` must be an integer and strictly increasing. Nothing assumes that
+  the ids are contiguous or that the first one is 1.
+- The read is a bounded slice, fixed in code: the first 1,000 users and nothing
+  after them. When Project 1 holds more users the read is not refused; it is
+  reported as truncated. That is decided from `next_after_user_id` of the page:
+  Project 1 sets it only when a later user exists. No extra request is sent and
+  no row after the slice is requested.
+- A response over 2,000,000 bytes or slower than the timeout still fails the
+  read. Those are hard stops; they never shorten a read.
 - If any part of the read fails, the extract stage exits non-zero and the
   previous extract file is left untouched.
 - One document is written per user. `recency_hours` and `features_computed_at`
@@ -247,9 +254,25 @@ Project 4 validation requirements:
 reads the three `integration` views through the read-only reader and nothing else.
 It does not probe or read Project 1 or Project 2.
 
-- `model_metadata` and `drift_validation_rollback`: every row.
-- `prediction_outputs`: only rows where `is_anomaly` is true.
-- A view with more than 5,000 selected rows is refused, never truncated.
+- `model_metadata`: every row. More than 5,000 rows is refused, never cut.
+- `prediction_outputs`: a bounded slice, fixed in code. Only rows where
+  `is_anomaly` is true, only from the latest batch run, and at most 2,000 of
+  them. A batch run is named by `batch_run_id`; the latest one is the run whose
+  rows have the greatest `recorded_at`. Online predictions are not indexed.
+  They have no `batch_run_id`, so they belong to no batch run and are not read.
+  The read records the run it took: `batch_run_id` and `selection_row_count`
+  (the anomalies of that run before the 2,000 limit) are written next to
+  `records_read`, `slice_limit` and `truncated` for this source. When Project 4
+  holds no batch run, the read gives no rows, is not truncated and records a
+  null `batch_run_id`. Inside each `entity_type` the anomalies are
+  ranked from the lowest `anomaly_score`, which is the most anomalous; the
+  slice takes rank 1 of every `entity_type`, then rank 2, and so on, so a small
+  `entity_type` is taken whole and the large ones share the rest equally.
+- `drift_validation_rollback`: a bounded slice, fixed in code: the newest 1,000
+  rows by `event_timestamp`.
+- The database orders and cuts both slices, so the reader never fetches more
+  rows than a slice holds. A slice that leaves rows behind is reported as
+  truncated; it is not refused.
 - If any part of the read fails, the extract stage exits non-zero and the
   previous extract file is left untouched.
 - Timestamps are written in UTC, decimals as fixed-point text, UUIDs as text.

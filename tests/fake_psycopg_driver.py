@@ -5,9 +5,16 @@ first on PYTHONPATH. It opens no socket. It answers exactly the statements the
 Project 4 reader issues, with rows shaped like the three integration views and
 the Python types a real driver returns.
 
+It runs no SQL. The selection rules of the two sliced views are written out
+here in Python (prediction_slice, drift_slice). A separate test runs the real
+statements in an SQL engine and proves that they choose the same rows.
+
 Environment variables choose the volume and the failure to simulate:
 FAKE_P4_DRIFT_ROWS, FAKE_P4_ANOMALY_ROWS, FAKE_P4_NORMAL_ROWS, FAKE_P4_MODEL_NOTE,
-FAKE_P4_FAIL (drift, connect, duplicate).
+FAKE_P4_ONLINE_ONLY (every prediction is online, so there is no batch run),
+FAKE_P4_RUN (the number of the batch run, 1 by default: a later run has another
+batch_run_id, new record ids for its predictions and a later recorded_at),
+FAKE_P4_FAIL (drift, connect, duplicate, foreign_run).
 """
 
 from __future__ import annotations
@@ -22,7 +29,9 @@ from uuid import UUID
 from project5_ai.sources.project4_reader import (
     CATALOG_STATEMENT,
     build_count_statement,
+    build_latest_run_record_statement,
     build_select_statement,
+    build_selection_count_statement,
 )
 from project5_ai.sources.project4_views import (
     DRIFT_VALIDATION_ROLLBACK_VIEW,
@@ -163,18 +172,23 @@ def prediction_rows() -> list[dict[str, Any]]:
     rows = []
     anomalies = _number("FAKE_P4_ANOMALY_ROWS", 1143)
     normals = _number("FAKE_P4_NORMAL_ROWS", 25)
+    online_only = os.environ.get("FAKE_P4_ONLINE_ONLY") == "1"
+    run = _number("FAKE_P4_RUN", 1)
     for number in range(anomalies + normals):
         is_anomaly = number < anomalies
+        in_batch = bool(number % 2) and not online_only
         moment = (BASE_TIME + timedelta(seconds=number)).astimezone(SESSION_ZONE)
+        record_number = 50_000 + number + (1_000_000 * (run - 1) if in_batch else 0)
+        recorded_at = moment + timedelta(hours=run - 1) if in_batch else moment
         rows.append(
             _ordered(
                 PREDICTION_OUTPUTS_VIEW,
                 {
-                    "source_record_id": str(UUID(int=50_000 + number)),
+                    "source_record_id": str(UUID(int=record_number)),
                     "event_timestamp": moment,
-                    "recorded_at": moment,
-                    "prediction_source": "batch" if number % 2 else "online",
-                    "batch_run_id": UUID(int=7) if number % 2 else None,
+                    "recorded_at": recorded_at,
+                    "prediction_source": "batch" if in_batch else "online",
+                    "batch_run_id": UUID(int=6 + run) if in_batch else None,
                     "model_name": "isolation_forest",
                     "model_version": "v004",
                     "feature_schema_version": "feature_schema_v003",
@@ -192,6 +206,49 @@ def prediction_rows() -> list[dict[str, Any]]:
             )
         )
     return rows
+
+
+def _returned_order(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return sorted(rows, key=lambda row: (row["event_timestamp"], row["source_record_id"]))
+
+
+def latest_run(rows: list[dict[str, Any]]) -> tuple[Any, Any] | None:
+    """Return (recorded_at, batch_run_id) of the batch run recorded last, or None."""
+    runs = [
+        (row["recorded_at"], row["batch_run_id"])
+        for row in rows
+        if row["batch_run_id"] is not None
+    ]
+    return max(runs) if runs else None
+
+
+def latest_run_anomalies(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return the anomalies of the batch run that was recorded last."""
+    run = latest_run(rows)
+    if run is None:
+        return []
+    return [row for row in rows if row["is_anomaly"] is True and row["batch_run_id"] == run[1]]
+
+
+def prediction_slice(rows: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
+    """Return the slice of the prediction read: rank 1 of every entity_type, then rank 2."""
+    ranked: list[tuple[int, str, dict[str, Any]]] = []
+    seen: dict[str, int] = {}
+    for row in sorted(
+        latest_run_anomalies(rows),
+        key=lambda row: (row["anomaly_score"], row["source_record_id"]),
+    ):
+        seen[row["entity_type"]] = seen.get(row["entity_type"], 0) + 1
+        ranked.append((seen[row["entity_type"]], row["entity_type"], row))
+    ranked.sort(key=lambda item: item[:2])
+    return _returned_order([row for _rank, _segment, row in ranked[:limit]])
+
+
+def drift_slice(rows: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
+    """Return the newest rows of the drift view, oldest first."""
+    newest = sorted(rows, key=lambda row: (row["event_type"], row["source_record_id"]))
+    newest.sort(key=lambda row: row["event_timestamp"], reverse=True)
+    return _returned_order(newest[:limit])
 
 
 ROW_BUILDERS = {
@@ -246,16 +303,31 @@ class Connection:
             if os.environ.get("FAKE_P4_FAIL") == "drift" and view is DRIFT_VALIDATION_ROLLBACK_VIEW:
                 columns[-1] = (columns[-1][0], "integer")
             return columns
+        if statement == build_latest_run_record_statement():
+            run = latest_run(prediction_rows())
+            if run is None:
+                return []
+            recorded_at, run_id = run
+            if os.environ.get("FAKE_P4_FAIL") == "foreign_run":
+                run_id = UUID(int=8)
+            return [(run_id, recorded_at)]
         for view in PROJECT4_VIEWS:
+            rows = ROW_BUILDERS[view.view_name]()
             if statement == build_count_statement(view):
-                return [(len(ROW_BUILDERS[view.view_name]()),)]
+                return [(len(rows),)]
+            if view is PREDICTION_OUTPUTS_VIEW and (
+                statement == build_selection_count_statement(view)
+            ):
+                return [(len(latest_run_anomalies(rows)),)]
             if statement == build_select_statement(view):
-                rows = ROW_BUILDERS[view.view_name]()
-                if "WHERE" in statement:
-                    rows = [row for row in rows if row["is_anomaly"] is True]
-                rows.sort(key=lambda row: (row["event_timestamp"], row["source_record_id"]))
                 (limit,) = parameters
-                return [tuple(row.values()) for row in rows[:limit]]
+                if view is PREDICTION_OUTPUTS_VIEW:
+                    rows = prediction_slice(rows, limit)
+                elif view is DRIFT_VALIDATION_ROLLBACK_VIEW:
+                    rows = drift_slice(rows, limit)
+                else:
+                    rows = _returned_order(rows)[:limit]
+                return [tuple(row.values()) for row in rows]
         raise AssertionError(f"unexpected statement: {statement}")
 
 

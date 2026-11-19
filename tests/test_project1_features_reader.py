@@ -97,7 +97,7 @@ def read(server: Any, **settings: Any) -> Any:
     return Project1FeaturesReader(
         port=server.port,
         settings=Project1ReadSettings(**settings),
-    ).read_all()
+    ).read_slice()
 
 
 def change_item(position: int, **changes: Any) -> Callable[[dict[str, Any], int], dict[str, Any]]:
@@ -233,14 +233,17 @@ def test_the_host_is_fixed_to_loopback_and_only_the_port_can_be_given() -> None:
 def test_default_limits_and_their_validation() -> None:
     settings = Project1ReadSettings()
 
-    assert (settings.page_limit, settings.max_pages, settings.max_rows) == (100, 60, 5_000)
+    assert (settings.page_limit, settings.slice_limit) == (1_000, 1_000)
+    assert reader_module.PROJECT1_SLICE_LIMIT == 1_000
     assert settings.timeout_seconds == 5.0
     assert settings.max_response_bytes == 2_000_000
+    assert not hasattr(settings, "max_rows")
+    assert not hasattr(settings, "max_pages")
     for bad in (
         {"page_limit": 0},
         {"page_limit": 1_001},
-        {"max_pages": 0},
-        {"max_rows": True},
+        {"slice_limit": 0},
+        {"slice_limit": True},
         {"timeout_seconds": 0},
         {"max_response_bytes": -1},
     ):
@@ -375,19 +378,92 @@ def test_a_closed_port_is_an_error() -> None:
         free_port = probe.getsockname()[1]
 
     with pytest.raises(Project1FeaturesReaderError, match="GET /health got no answer"):
-        Project1FeaturesReader(port=free_port).read_all()
+        Project1FeaturesReader(port=free_port).read_slice()
 
 
-def test_more_pages_than_the_limit_is_refused_not_cut(api: Any) -> None:
-    with pytest.raises(Project1FeaturesReaderError, match="more than 2 pages"):
-        read(api, page_limit=2, max_pages=2)
-
-    assert len([path for path in api.paths() if path.startswith("/features")]) == 2
+def feature_paths(server: Any) -> list[str]:
+    return [path for path in server.paths() if path.startswith("/features")]
 
 
-def test_more_rows_than_the_limit_is_refused_not_cut(api: Any) -> None:
-    with pytest.raises(Project1FeaturesReaderError, match="more than 4 rows"):
-        read(api, max_rows=4)
+def test_a_source_with_more_users_than_the_slice_gives_the_first_users_and_says_so() -> None:
+    with STAND_IN.running_stand_in(row_count=2_500) as server:
+        result = read(server)
+
+        user_ids = [row["user_id"] for row in result.rows]
+        assert user_ids == sorted(row["user_id"] for row in server.rows)[:1_000]
+        assert (result.row_count, result.slice_limit, result.truncated) == (1_000, 1_000, True)
+        assert result.page_count == 1
+        # One health request and one page: no request finds out what comes after.
+        assert server.requests == [
+            ("GET", "/health"),
+            ("GET", "/features?after_user_id=0&limit=1000"),
+        ]
+
+
+@pytest.mark.parametrize("user_count", (1_000, 999))
+def test_a_source_that_fits_the_slice_is_not_truncated(user_count: int) -> None:
+    with STAND_IN.running_stand_in(row_count=user_count) as server:
+        result = read(server)
+
+        assert (result.row_count, result.truncated) == (user_count, False)
+        assert result.slice_limit == 1_000
+        assert feature_paths(server) == ["/features?after_user_id=0&limit=1000"]
+
+
+def test_a_slice_over_several_pages_never_asks_for_a_row_after_it() -> None:
+    with STAND_IN.running_stand_in(row_count=7) as server:
+        result = read(server, page_limit=2, slice_limit=5)
+
+        assert [row["user_id"] for row in result.rows] == [17, 27, 37, 47, 57]
+        assert (result.page_count, result.truncated) == (3, True)
+        # The last request asks for the one row the slice still has room for.
+        assert feature_paths(server) == [
+            "/features?after_user_id=0&limit=2",
+            "/features?after_user_id=27&limit=2",
+            "/features?after_user_id=47&limit=1",
+        ]
+
+
+def test_a_slice_that_ends_with_the_source_is_not_truncated(api: Any) -> None:
+    result = read(api, page_limit=2, slice_limit=5)
+
+    assert (result.row_count, result.truncated) == (5, False)
+    assert feature_paths(api)[-1] == "/features?after_user_id=47&limit=1"
+
+
+def test_user_ids_need_not_be_contiguous_or_start_at_one(api: Any) -> None:
+    user_ids = [400_123, 400_130, 400_977, 912_345, 2_000_000_011]
+    api.rows = [STAND_IN.feature_row(user_id) for user_id in reversed(user_ids)]
+
+    result = read(api, slice_limit=4, page_limit=3)
+    records = build_project1_feature_records(result)
+
+    assert [row["user_id"] for row in result.rows] == user_ids[:4]
+    assert result.truncated is True
+    assert [record.source_record_id for record in records] == [
+        "400123",
+        "400130",
+        "400977",
+        "912345",
+    ]
+    assert feature_paths(api) == [
+        "/features?after_user_id=0&limit=3",
+        "/features?after_user_id=400977&limit=1",
+    ]
+
+
+def test_two_reads_of_the_same_users_give_the_same_slice_and_the_same_hashes() -> None:
+    with STAND_IN.running_stand_in(row_count=30) as server:
+        first = build_project1_feature_records(read(server, slice_limit=10))
+        second = build_project1_feature_records(read(server, slice_limit=10))
+
+    assert [record.source_record_id for record in first] == [
+        record.source_record_id for record in second
+    ]
+    assert [record.document_hash for record in first] == [
+        record.document_hash for record in second
+    ]
+    assert len(first) == 10
 
 
 def test_an_empty_table_is_an_error(api: Any) -> None:
@@ -589,8 +665,76 @@ def test_project1_mode_writes_one_record_per_user(
     assert summary["record_count"] == 5
     assert summary["results"][0]["message"] == (
         "Read 5 users in 1 pages from GET /features; "
-        "features_computed_at 2026-11-17T14:17:00.885962+00:00."
+        "features_computed_at 2026-11-17T14:17:00.885962+00:00; "
+        "slice limit 1000, truncated false."
     )
+    assert summary["results"][0]["record_count"] == 5
+    assert summary["results"][0]["slice_limit"] == 1_000
+    assert summary["results"][0]["truncated"] is False
+    assert summary["truncated_source_count"] == 0
+
+
+def test_project1_mode_says_in_the_summary_and_the_run_line_that_the_read_was_cut(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    output = tmp_path / "source_extracts.jsonl"
+
+    with STAND_IN.running_stand_in(row_count=1_003) as server:
+        use_stand_in(monkeypatch, server)
+        assert run_extract(output) == 0
+        last_user_read = sorted(row["user_id"] for row in server.rows)[999]
+
+    lines = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
+    summary = json.loads(output.with_suffix(".summary.json").read_text(encoding="utf-8"))
+    result = summary["results"][0]
+    assert len(lines) == 1_000
+    assert lines[-1]["source_record_id"] == str(last_user_read)
+    assert (result["record_count"], result["slice_limit"], result["truncated"]) == (
+        1_000,
+        1_000,
+        True,
+    )
+    assert result["message"].endswith("slice limit 1000, truncated true.")
+    assert summary["truncated_source_count"] == 1
+    assert capsys.readouterr().out.strip() == (
+        "Extraction completed: mode=project1, sources=1, records=1000, skipped=0, "
+        "failed=0, truncated=1"
+    )
+
+
+def test_a_failure_in_the_middle_of_a_read_writes_nothing(
+    api: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(
+        EXTRACT_SCRIPT,
+        "build_project1_features_reader",
+        lambda: Project1FeaturesReader(
+            port=api.port, settings=Project1ReadSettings(page_limit=2)
+        ),
+    )
+    output = tmp_path / "source_extracts.jsonl"
+    output.write_text("previous extract\n", encoding="utf-8")
+
+    def break_the_second_page(page: dict[str, Any], after_user_id: int) -> dict[str, Any]:
+        if after_user_id == 0:
+            return page
+        return {**page, "items": [{**item, "user_name": PERSONAL_VALUE} for item in page["items"]]}
+
+    api.change_page = break_the_second_page
+
+    assert run_extract(output) == 1
+
+    captured = capsys.readouterr()
+    assert len(feature_paths(api)) == 2
+    assert output.read_text(encoding="utf-8") == "previous extract\n"
+    assert not output.with_suffix(".summary.json").exists()
+    assert captured.err.startswith("Project 1 extraction failed: A row carries fields outside")
+    assert PERSONAL_VALUE not in captured.err + captured.out
 
 
 def test_a_failed_read_writes_nothing_and_keeps_the_previous_extract(
@@ -866,8 +1010,7 @@ def test_the_contract_describes_the_api_source() -> None:
     assert tuple(source["fields_not_in_documents"]) == PER_PUBLISH_FIELDS
     assert source["read_limits"] == {
         "page_limit": settings.page_limit,
-        "max_pages": settings.max_pages,
-        "max_rows": settings.max_rows,
+        "slice_limit": settings.slice_limit,
         "timeout_seconds": settings.timeout_seconds,
         "retries": 0,
     }

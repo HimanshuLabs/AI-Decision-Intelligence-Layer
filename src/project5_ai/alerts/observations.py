@@ -18,6 +18,7 @@ from typing import Any
 from project5_ai.alerts.models import current_utc_timestamp
 from project5_ai.indexing.index_snapshot import (
     MANIFEST_FILENAME,
+    check_term_statistics,
     resolve_index_snapshot,
     snapshot_requires_verification,
 )
@@ -170,6 +171,8 @@ def build_index_age_observation_snapshot(
     ):
         resolved = resolve_index_snapshot(manifest_path.parent)
         if resolved is not None:
+            # The search refuses term statistics it cannot parse; so does this reader.
+            check_term_statistics(manifest_path.parent, resolved)
             payload = resolved.manifest
 
     updated_at_raw = payload.get("updated_at")

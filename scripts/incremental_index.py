@@ -11,6 +11,27 @@ chunks.jsonl
     -> persisted watermark state
 
 Generated index/state files are runtime artifacts and must not be committed.
+
+Source reads. With --source-summary the manifest records, for every source of
+the input, how its read went: source_reads maps the source_id to records_read,
+slice_limit (null for a source read in full) and truncated. The summary must
+describe the input: it must name exactly the sources of the chunks, with one
+record per document. Entries of sources that the input does not contain are
+kept from the previous manifest, except that a source the summary read with no
+record, and of which the index holds no document, is recorded with that read.
+A source with no entry is one whose read is not known; it is never reported
+as not truncated. A source read from one batch run, the Project 4
+predictions, also records batch_run_id (null when Project 4 held no batch
+run) and selection_row_count.
+
+A batch-run read replaces its source. When the summary entry of a source
+carries batch_run_id, the documents of that source in the index after the run
+must be exactly the documents of that source in the input; entries removed by
+--delete-missing in the same run count as removed. A run that would keep any
+other document of that source, such as one from an earlier batch run, is
+refused before anything is written, and the operator builds a fresh index in a
+new directory instead. Sources without batch_run_id, and runs without
+--source-summary, are not checked.
 """
 
 from __future__ import annotations
@@ -61,6 +82,9 @@ from project5_ai.vector_store import VectorDocument  # noqa: E402
 
 DEFAULT_COLLECTION_NAME = "project5_local"
 DEFAULT_INDEX_VERSION = "local-index-v001"
+SOURCE_READS_KEY = "source_reads"
+SOURCE_READ_FIELDS = ("records_read", "slice_limit", "truncated")
+RUN_READ_FIELDS = ("batch_run_id", "selection_row_count")
 
 
 def current_utc_isoformat() -> str:
@@ -122,6 +146,16 @@ def parse_args() -> argparse.Namespace:
         help=(
             "With --delete-missing, refuse the run when it would delete more than "
             "this share of the indexed entries from the sources in the input."
+        ),
+    )
+    parser.add_argument(
+        "--source-summary",
+        default=None,
+        type=Path,
+        help=(
+            "Extraction summary written with the input. With it the manifest records, "
+            "per source, the records read, the slice limit and whether the read was "
+            "truncated."
         ),
     )
     return parser.parse_args()
@@ -285,8 +319,193 @@ def load_documents(path: Path) -> list[dict[str, Any]]:
     return documents
 
 
-def load_existing_vector_documents(index_dir: Path) -> dict[str, VectorDocument]:
-    """Load existing local vector index snapshot if present."""
+def _is_count(value: Any, *, minimum: int) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= minimum
+
+
+def checked_source_read(entry: Any) -> dict[str, Any] | None:
+    """Return one source read with exactly its fields, or None when it is malformed.
+
+    A source read has the three SOURCE_READ_FIELDS, or those and the two
+    RUN_READ_FIELDS when it was read from one batch run.
+    """
+    if not isinstance(entry, dict):
+        return None
+    fields = SOURCE_READ_FIELDS
+    if set(entry) == set(SOURCE_READ_FIELDS + RUN_READ_FIELDS):
+        fields = SOURCE_READ_FIELDS + RUN_READ_FIELDS
+    elif set(entry) != set(SOURCE_READ_FIELDS):
+        return None
+    records_read = entry["records_read"]
+    limit = entry["slice_limit"]
+    if not _is_count(records_read, minimum=0):
+        return None
+    if limit is not None and not _is_count(limit, minimum=1):
+        return None
+    if not isinstance(entry["truncated"], bool) or (entry["truncated"] and limit is None):
+        return None
+    if fields is not SOURCE_READ_FIELDS:
+        run_id = entry["batch_run_id"]
+        selection = entry["selection_row_count"]
+        if run_id is not None and (not isinstance(run_id, str) or not run_id.strip()):
+            return None
+        if not _is_count(selection, minimum=records_read):
+            return None
+        if entry["truncated"] != (selection > records_read):
+            return None
+        if run_id is None and selection != 0:
+            return None
+    return {name: entry[name] for name in fields}
+
+
+def load_source_reads(path: Path) -> dict[str, dict[str, Any]]:
+    """Return the read of every successful source of an extraction summary."""
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    results = payload.get("results") if isinstance(payload, dict) else None
+    if not isinstance(results, list):
+        raise ValueError(f"source summary has no results list: {path}")
+
+    reads: dict[str, dict[str, Any]] = {}
+    for item in results:
+        if not isinstance(item, dict) or item.get("status") != "success":
+            continue
+        source_id = item.get("source_id")
+        candidate = {
+            "records_read": item.get("record_count"),
+            "slice_limit": item.get("slice_limit"),
+            "truncated": item.get("truncated"),
+        }
+        if any(name in item for name in RUN_READ_FIELDS):
+            candidate.update({name: item.get(name) for name in RUN_READ_FIELDS})
+        read = checked_source_read(candidate)
+        if not isinstance(source_id, str) or not source_id or read is None:
+            raise ValueError(
+                f"source summary does not record record_count, slice_limit and truncated "
+                f"for every source, with batch_run_id and selection_row_count for a "
+                f"source read from a batch run: {path}. Nothing was changed. Run the "
+                "extract stage again."
+            )
+        reads[source_id] = read
+    return reads
+
+
+def require_summary_describes_input(
+    source_reads: Mapping[str, Mapping[str, Any]],
+    requests: Sequence[EmbeddingRequest],
+) -> None:
+    """Refuse a summary that was not written with these chunks."""
+    documents_by_source: dict[str, set[Any]] = {}
+    for request in requests:
+        source_id = request.metadata.get("source_id")
+        if isinstance(source_id, str) and source_id:
+            documents_by_source.setdefault(source_id, set()).add(
+                request.metadata.get("parent_document_id") or request.input_id
+            )
+
+    found = {source_id: len(documents) for source_id, documents in documents_by_source.items()}
+    stated = {
+        source_id: read["records_read"]
+        for source_id, read in source_reads.items()
+        if read["records_read"] > 0
+    }
+    if found != stated:
+        raise ValueError(
+            "the source summary does not describe the input chunks: the chunks hold "
+            f"{sum(found.values())} documents from {len(found)} sources, the summary "
+            f"states {sum(stated.values())} records from {len(stated)} sources. Nothing "
+            "was changed. Either the summary was not written with these chunks (run the "
+            "pipeline from the extract stage again), or two records of the extract map "
+            "to the same document id and became one document; the sample and local "
+            "modes do not refuse that at extraction."
+        )
+
+
+def require_batch_run_reads_replace_their_source(
+    source_reads: Mapping[str, Mapping[str, Any]],
+    requests: Sequence[EmbeddingRequest],
+    documents: Mapping[str, VectorDocument],
+) -> None:
+    """Refuse a run that would leave documents of an earlier batch run in the index.
+
+    A source read from one batch run holds that run and nothing else, so after
+    the run the index must hold exactly the input's documents of that source.
+    documents is the index as this run would write it, after its upserts and
+    deletions. Sources read without a batch run are not checked here.
+    """
+    for source_id, read in sorted(source_reads.items()):
+        if "batch_run_id" not in read:
+            continue
+        input_ids = {
+            request.input_id
+            for request in requests
+            if request.metadata.get("source_id") == source_id
+        }
+        extra = {
+            document_id: document.metadata.get("parent_document_id") or document_id
+            for document_id, document in documents.items()
+            if document.metadata.get("source_id") == source_id
+            and document_id not in input_ids
+        }
+        if extra:
+            run_id = read["batch_run_id"]
+            run_text = "no batch run" if run_id is None else f"batch run {run_id}"
+            raise ValueError(
+                f"refusing to index {source_id}: the read is of {run_text}, but the index "
+                f"would also hold {len(set(extra.values()))} documents ({len(extra)} entries) "
+                "of this source that the read does not contain, from an earlier read. "
+                "Nothing was changed. Build a fresh index in a new directory instead; see "
+                "'Rebuilding the index after a source was replaced' in "
+                "docs/operations_runbook.md."
+            )
+
+
+def collect_source_ids(metadata_of: Any) -> set[str]:
+    """Return the source_id values of an iterable of metadata objects."""
+    return {
+        source_id
+        for source_id in (metadata.get("source_id") for metadata in metadata_of)
+        if isinstance(source_id, str) and source_id
+    }
+
+
+def merge_source_reads(
+    *,
+    previous: Any,
+    current: Mapping[str, Mapping[str, Any]] | None,
+    input_source_ids: set[str],
+    indexed_source_ids: set[str],
+) -> dict[str, dict[str, Any]]:
+    """Return the source reads of the new manifest.
+
+    A source of this input takes the entry of this run's summary, or none when
+    the run has no summary. A source this run's summary read with no record,
+    and of which the index holds no document, takes that entry too: its read
+    is known and found nothing, such as a prediction read when Project 4 holds
+    no batch run. Any other source keeps its previous entry. Any other source
+    with no document left in the index has no entry.
+    """
+    kept = previous if isinstance(previous, dict) else {}
+    merged: dict[str, dict[str, Any]] = {}
+    empty_reads = {
+        source_id
+        for source_id, read in (current or {}).items()
+        if read.get("records_read") == 0 and source_id not in indexed_source_ids
+    }
+
+    for source_id in sorted(indexed_source_ids | empty_reads):
+        if source_id in input_source_ids or source_id in empty_reads:
+            entry = current.get(source_id) if current is not None else None
+        else:
+            entry = kept.get(source_id)
+        checked = checked_source_read(entry)
+        if checked is not None:
+            merged[source_id] = checked
+
+    return merged
+
+
+def load_existing_index(index_dir: Path) -> tuple[dict[str, VectorDocument], dict[str, Any]]:
+    """Load the existing index snapshot, if present, with its manifest."""
     snapshot = load_index_snapshot(index_dir)
 
     if snapshot is None:
@@ -299,7 +518,7 @@ def load_existing_vector_documents(index_dir: Path) -> dict[str, VectorDocument]
             raise FileNotFoundError(
                 f"missing vector index manifest: {index_dir / MANIFEST_FILENAME}"
             )
-        return {}
+        return {}, {}
 
     vectors = snapshot.vectors
     documents = snapshot.documents
@@ -336,7 +555,12 @@ def load_existing_vector_documents(index_dir: Path) -> dict[str, VectorDocument]
             text=text,
         )
 
-    return loaded
+    return loaded, dict(snapshot.manifest)
+
+
+def load_existing_vector_documents(index_dir: Path) -> dict[str, VectorDocument]:
+    """Load existing local vector index snapshot if present."""
+    return load_existing_index(index_dir)[0]
 
 
 def write_vector_index_snapshot(
@@ -353,6 +577,7 @@ def write_vector_index_snapshot(
     embedding_model: str,
     embedding_model_version: str,
     deleted_count: int = 0,
+    source_reads: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> None:
     """Write local vector index snapshot files."""
     if not documents:
@@ -395,6 +620,9 @@ def write_vector_index_snapshot(
             "upserted_count": upserted_count,
             "skipped_count": skipped_count,
             "deleted_count": deleted_count,
+            SOURCE_READS_KEY: {
+                source_id: dict(read) for source_id, read in (source_reads or {}).items()
+            },
             "vector_count": len(ordered_documents),
             "vector_dtype": str(vectors.dtype),
         },
@@ -480,7 +708,7 @@ def index_chunks(
         default_collection_name=args.collection_name,
         default_index_version=args.index_version,
     )
-    existing_documents = load_existing_vector_documents(args.index_dir)
+    existing_documents, existing_manifest = load_existing_index(args.index_dir)
 
     require_matching_dimension(
         requested_dimension=args.dimension,
@@ -505,6 +733,11 @@ def index_chunks(
         )
 
     requests = build_index_requests(chunk_records, provider=provider)
+    summary_reads = (
+        load_source_reads(args.source_summary) if args.source_summary is not None else None
+    )
+    if summary_reads is not None:
+        require_summary_describes_input(summary_reads, requests)
     request_by_id: dict[str, EmbeddingRequest] = {}
     for request in requests:
         request_by_id.setdefault(request.input_id, request)
@@ -551,7 +784,17 @@ def index_chunks(
     for document_id in deleted_document_ids:
         documents.pop(document_id, None)
 
+    if summary_reads is not None:
+        require_batch_run_reads_replace_their_source(summary_reads, requests, documents)
+
     chunks_sha256 = compute_sha256(args.chunks)
+
+    source_reads = merge_source_reads(
+        previous=existing_manifest.get(SOURCE_READS_KEY),
+        current=summary_reads,
+        input_source_ids=collect_source_ids(request.metadata for request in requests),
+        indexed_source_ids=collect_source_ids(document.metadata for document in documents.values()),
+    )
 
     write_vector_index_snapshot(
         index_dir=args.index_dir,
@@ -566,6 +809,7 @@ def index_chunks(
         embedding_model=provider.model_name,
         embedding_model_version=provider.model_version,
         deleted_count=len(deleted_document_ids),
+        source_reads=source_reads,
     )
 
     apply_result = apply_incremental_plan(

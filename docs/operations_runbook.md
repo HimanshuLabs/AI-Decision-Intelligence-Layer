@@ -508,6 +508,64 @@ What to expect:
 - The second run on unchanged views reports `upserted=0`.
 - Chunks left over from a document that got shorter are removed on every run.
   `--delete-missing` is only needed to remove documents that left the views.
+- The report of the run carries `source_reads`, and the extract line ends with
+  `truncated=<number of truncated sources>`. The same three values per source
+  (`records_read`, `slice_limit`, `truncated`) are written to
+  `source_extract_summary.json` and to the index manifest. The predictions
+  entry also carries `batch_run_id` and `selection_row_count`, and its message
+  in the summary names the run and its `recorded_at`, or says that Project 4
+  holds no batch run.
+- A second run is incremental only while the latest batch run is the same.
+  After a new batch run, rebuild instead (next section).
+
+### Rebuilding the index after a source was replaced
+
+Use this when most records of a source are new, for example after Project 1
+was reloaded with other users.
+
+Every Project 4 refresh after a new batch run is such a rebuild. The
+predictions source holds the anomalies of the latest batch run only, and every
+run writes new prediction ids, so a new run replaces every record of the
+source. An incremental run would add the new run's anomalies and keep the old
+run's, which are no longer part of what the source says, so the index stage
+refuses it: when the index would still hold prediction documents that the read
+does not contain, it stops before writing anything, names the source, the
+number of those documents and the batch run of the read, and says to build a
+fresh index. The same refusal stops a Project 4 run on an index built before
+batch runs were read. `--delete-missing` removes the old run's documents only
+while they are under half of the indexed entries of all sources in the input;
+do not rely on that.
+
+`--delete-missing` is the wrong tool in either case: it
+refuses to remove more than half of the indexed entries of the sources in its input, and that rule is not to be
+relaxed for the occasion. Build a fresh index in a new directory instead, and
+swap it in. A fresh directory cannot hold a stale record.
+
+1. Build. Run the Project 4 pipeline and then the Project 1 pipeline as above,
+   with one change: mount a new, empty directory at `/generated` in place of
+   `data/generated`, for example `data/generated-next`. Both runs write into
+   it. Neither uses `--delete-missing`. Also run the sample pipeline
+   (`--mode sample`) into the same directory, so the new index keeps the two
+   sample documents the current one holds, which labelled tuning cases expect.
+2. Check the new directory before it is used: each run ended with status `ok`;
+   `source_reads` in `data/generated-next/vector_index/manifest.json` shows the
+   expected `records_read` per source; for every source, the number of
+   documents in `vector_index/documents.jsonl` (distinct
+   `metadata.parent_document_id`) equals its `records_read`. A document can
+   have several chunks, so `vector_count` is not their sum.
+3. Swap. Stop the API, rename `data/generated` to a dated name, rename
+   `data/generated-next` to `data/generated`, start the API. The API mounts the
+   index directory when its container starts, so it must be started again to
+   see the new one. Between the two renames there is no index; a search in that
+   moment fails with a missing index, which is why the API is stopped first.
+
+   ```bash
+   docker compose -f docker-compose.api.yml stop api
+   mv data/generated "data/generated-$(date +%Y%m%d-%H%M%S)"
+   mv data/generated-next data/generated
+   docker compose -f docker-compose.api.yml up -d api
+   ```
+4. Keep the dated directory until the new index has answered the checks.
 
 ### Operator validation sequence
 

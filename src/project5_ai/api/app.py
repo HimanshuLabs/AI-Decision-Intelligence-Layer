@@ -78,6 +78,8 @@ from project5_ai.api.schemas import (
     DocumentSearchRequest,
     DocumentSearchResponse,
     HealthResponse,
+    IndexBatchRunSourceRead,
+    IndexSourceRead,
     IndexStatusResponse,
     IndexSummaryResponse,
     ReadinessResponse,
@@ -230,6 +232,79 @@ def _non_negative_integer(value: Any, *, fallback: int) -> int:
     return value
 
 
+_SOURCE_READ_KEYS = frozenset({"records_read", "slice_limit", "truncated"})
+_RUN_READ_KEYS = frozenset({"batch_run_id", "selection_row_count"})
+
+
+def _batch_run_fields(entry: dict[str, Any], records_read: int) -> dict[str, Any] | None:
+    """Return the well-formed run fields of a source read, or None."""
+    run_id = entry.get("batch_run_id")
+    selection = entry.get("selection_row_count")
+    if run_id is not None and (not isinstance(run_id, str) or not run_id.strip()):
+        return None
+    if isinstance(selection, bool) or not isinstance(selection, int):
+        return None
+    if selection < records_read or entry.get("truncated") != (selection > records_read):
+        return None
+    if run_id is None and selection != 0:
+        return None
+    return {"batch_run_id": run_id, "selection_row_count": selection}
+
+
+def _source_reads(value: Any) -> dict[str, IndexBatchRunSourceRead | IndexSourceRead]:
+    """Return the well-formed source reads of a manifest.
+
+    A manifest written before source reads were recorded has none, and the
+    result is empty: the read of its sources is not known. An entry that is
+    not well formed is left out, never repaired. An entry of a source read
+    from one batch run also carries batch_run_id and selection_row_count.
+    """
+    reads: dict[str, IndexBatchRunSourceRead | IndexSourceRead] = {}
+    if not isinstance(value, dict):
+        return reads
+
+    for source_id, entry in value.items():
+        if not isinstance(source_id, str) or not isinstance(entry, dict):
+            continue
+        records_read = entry.get("records_read")
+        slice_limit = entry.get("slice_limit")
+        truncated = entry.get("truncated")
+        if (
+            set(entry) not in (_SOURCE_READ_KEYS, _SOURCE_READ_KEYS | _RUN_READ_KEYS)
+            or isinstance(records_read, bool)
+            or not isinstance(records_read, int)
+            or records_read < 0
+            or not isinstance(truncated, bool)
+            or (
+                slice_limit is not None
+                and (
+                    isinstance(slice_limit, bool)
+                    or not isinstance(slice_limit, int)
+                    or slice_limit < 1
+                )
+            )
+        ):
+            continue
+        if set(entry) == _SOURCE_READ_KEYS:
+            reads[source_id] = IndexSourceRead(
+                records_read=records_read,
+                slice_limit=slice_limit,
+                truncated=truncated,
+            )
+            continue
+        run_fields = _batch_run_fields(entry, records_read)
+        if run_fields is None:
+            continue
+        reads[source_id] = IndexBatchRunSourceRead(
+            records_read=records_read,
+            slice_limit=slice_limit,
+            truncated=truncated,
+            **run_fields,
+        )
+
+    return reads
+
+
 def build_index_summary(
     *,
     index_path: Path = DEFAULT_INDEX_PATH,
@@ -310,6 +385,7 @@ def build_index_summary(
         watermarks_updated_at=_optional_string(watermark_state.get("updated_at")),
         high_watermark_count=len(high_watermarks),
         high_watermarks=high_watermarks,
+        source_reads=_source_reads(manifest.get("source_reads")),
     )
 
 

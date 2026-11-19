@@ -8,11 +8,17 @@ Modes:
 - sample: extract only committed repo-local sample data
 - local: run all local Project 1-4 adapter shells
 - project4: read the three Project 4 integration views through the read-only
-  reader, and nothing else. A failed read exits non-zero and leaves the previous
-  extract file untouched.
-- project1: read the Project 1 user features through its HTTP API on
-  127.0.0.1, and nothing else. A failed read exits non-zero and leaves the
+  reader, and nothing else. Predictions and drift rows are bounded slices. A
+  failed read exits non-zero and leaves the previous extract file untouched.
+- project1: read the first users, by ascending user_id, of the Project 1
+  feature API on 127.0.0.1, and nothing else. A failed read exits non-zero and leaves the
   previous extract file untouched.
+
+A bounded read says so. Every source of the summary carries record_count,
+slice_limit and truncated, and the completion line ends with the number of
+truncated sources. The Project 4 predictions source also carries the batch run
+it was read from (batch_run_id, null when Project 4 holds no batch run) and
+selection_row_count, the anomalies of that run before the slice limit.
 """
 
 from __future__ import annotations
@@ -27,6 +33,7 @@ from project5_ai.atomic_files import atomic_write_bytes
 from project5_ai.documents.generator import build_document_id
 from project5_ai.serialization import json_default, scalar_to_text
 from project5_ai.sources.base import (
+    BatchRunRead,
     ExtractedSourceRecord,
     ExtractionResult,
     successful_extraction,
@@ -47,10 +54,16 @@ from project5_ai.sources.project4_adapter import (
 )
 from project5_ai.sources.project4_reader import (
     Project4ReaderError,
+    Project4ViewRead,
     Project4ViewReader,
     build_project4_source_records,
 )
-from project5_ai.sources.project4_views import PROJECT4_VIEWS
+from project5_ai.sources.project4_views import (
+    DRIFT_VALIDATION_ROLLBACK_VIEW,
+    PREDICTION_OUTPUTS_VIEW,
+    PROJECT4_VIEWS,
+    Project4ViewSpec,
+)
 
 
 def extracted_record_to_dict(record: ExtractedSourceRecord) -> dict[str, Any]:
@@ -87,6 +100,16 @@ def extraction_result_to_dict(result: ExtractionResult) -> dict[str, Any]:
         "is_successful": result.is_successful,
         "is_usable_for_indexing": result.is_usable_for_indexing,
         "error_type": result.error_type,
+        "slice_limit": result.slice_limit,
+        "truncated": result.truncated,
+        **(
+            {
+                "batch_run_id": result.batch_run.batch_run_id,
+                "selection_row_count": result.batch_run.selection_row_count,
+            }
+            if result.batch_run is not None
+            else {}
+        ),
     }
 
 
@@ -110,6 +133,36 @@ def build_local_extraction_results(repo_root: Path) -> tuple[ExtractionResult, .
 def build_project4_view_reader() -> Project4ViewReader:
     """Build the read-only reader for the Project 4 integration views."""
     return Project4ViewReader(config=default_project4_postgres_config())
+
+
+def project4_read_message(view: Project4ViewSpec, read: Project4ViewRead) -> str:
+    """Return the sentence that says what one view read took and what it left."""
+    if view is PREDICTION_OUTPUTS_VIEW:
+        run = read.batch_run
+        if run is None or run.batch_run_id is None or run.recorded_at is None:
+            return (
+                f"Project 4 holds no batch run: read 0 anomalies from {view.qualified_name} "
+                f"({read.total_row_count} rows in the view; online predictions are not "
+                f"indexed); slice limit {read.slice_limit}, truncated "
+                f"{str(read.truncated).lower()}."
+            )
+        return (
+            f"Read {read.selected_row_count} of {read.selection_row_count} anomalies of "
+            f"batch run {run.batch_run_id}, recorded_at {scalar_to_text(run.recorded_at)}, "
+            f"the latest, from {view.qualified_name} ({read.total_row_count} rows in "
+            f"the view); slice limit {read.slice_limit}, truncated "
+            f"{str(read.truncated).lower()}."
+        )
+    if view is DRIFT_VALIDATION_ROLLBACK_VIEW:
+        return (
+            f"Read the newest {read.selected_row_count} of {read.total_row_count} rows "
+            f"from {view.qualified_name}; slice limit {read.slice_limit}, truncated "
+            f"{str(read.truncated).lower()}."
+        )
+    return (
+        f"Read {read.selected_row_count} of {read.total_row_count} rows "
+        f"from {view.qualified_name}."
+    )
 
 
 def build_project4_extraction_results() -> tuple[ExtractionResult, ...]:
@@ -138,9 +191,16 @@ def build_project4_extraction_results() -> tuple[ExtractionResult, ...]:
             successful_extraction(
                 view.source_id,
                 records,
-                message=(
-                    f"Read {read.selected_row_count} of {read.total_row_count} rows "
-                    f"from {view.qualified_name}."
+                message=project4_read_message(view, read),
+                truncated=read.truncated,
+                slice_limit=read.slice_limit,
+                batch_run=(
+                    BatchRunRead(
+                        batch_run_id=read.batch_run.batch_run_id,
+                        selection_row_count=read.selection_row_count,
+                    )
+                    if read.batch_run is not None
+                    else None
                 ),
             )
         )
@@ -154,12 +214,12 @@ def build_project1_features_reader() -> Project1FeaturesReader:
 
 
 def build_project1_extraction_results() -> tuple[ExtractionResult, ...]:
-    """Read every user from the Project 1 feature API and nothing else.
+    """Read the first users of the Project 1 feature API and nothing else.
 
-    Either the whole walk is read and converted, or an error is raised and no
+    Either the whole slice is read and converted, or an error is raised and no
     result is returned. No database, no broker and no other project is touched.
     """
-    read = build_project1_features_reader().read_all()
+    read = build_project1_features_reader().read_slice()
     records = build_project1_feature_records(read)
     document_ids = {build_document_id(record.to_source_metadata()) for record in records}
 
@@ -172,8 +232,11 @@ def build_project1_extraction_results() -> tuple[ExtractionResult, ...]:
             records,
             message=(
                 f"Read {read.row_count} users in {read.page_count} pages from GET /features; "
-                f"features_computed_at {scalar_to_text(read.features_computed_at)}."
+                f"features_computed_at {scalar_to_text(read.features_computed_at)}; "
+                f"slice limit {read.slice_limit}, truncated {str(read.truncated).lower()}."
             ),
+            truncated=read.truncated,
+            slice_limit=read.slice_limit,
         ),
     )
 
@@ -211,6 +274,7 @@ def build_summary_payload(
         "skipped_source_count": skipped_count,
         "failed_source_count": failed_count,
         "record_count": len(records),
+        "truncated_source_count": sum(result.truncated for result in results),
         "results": [extraction_result_to_dict(result) for result in results],
     }
 
@@ -326,7 +390,8 @@ def main(argv: list[str] | None = None) -> int:
         f"sources={summary['source_count']}, "
         f"records={summary['record_count']}, "
         f"skipped={summary['skipped_source_count']}, "
-        f"failed={summary['failed_source_count']}"
+        f"failed={summary['failed_source_count']}, "
+        f"truncated={summary['truncated_source_count']}"
     )
 
     return 0

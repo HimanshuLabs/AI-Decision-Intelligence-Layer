@@ -20,6 +20,7 @@ if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
 from project5_ai.indexing.index_snapshot import (  # noqa: E402
+    check_term_statistics,
     resolve_index_snapshot,
     snapshot_requires_verification,
 )
@@ -263,6 +264,9 @@ def check_vector_index(index_dir: Path, repo_root: Path) -> ArtifactStatus:
     if snapshot_requires_verification(index_dir):
         try:
             resolved = resolve_index_snapshot(index_dir)
+            if resolved is not None:
+                # The search refuses term statistics it cannot parse; so does this check.
+                check_term_statistics(index_dir, resolved)
         except (OSError, ValueError) as exc:
             return ArtifactStatus(
                 name="vector_index",

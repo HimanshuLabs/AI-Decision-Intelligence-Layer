@@ -341,6 +341,33 @@ class IndexStatusResponse(BaseModel):
 
 
 
+class IndexSourceRead(BaseModel):
+    """How the read of one source went when its records were last indexed.
+
+    slice_limit is the most records a bounded read takes, or null for a source
+    read in full. truncated is true when the source held more records than
+    were read. A source with no entry is one whose read is not known.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    records_read: int = Field(ge=0)
+    slice_limit: int | None = Field(default=None, ge=1)
+    truncated: bool
+
+
+class IndexBatchRunSourceRead(IndexSourceRead):
+    """The read of a source taken from one batch run: the Project 4 predictions.
+
+    batch_run_id names the run, or is null when the source held no batch run.
+    selection_row_count is how many records the selection of that run matched
+    before the slice limit.
+    """
+
+    batch_run_id: str | None
+    selection_row_count: int = Field(ge=0)
+
+
 class IndexSummaryResponse(BaseModel):
     """Safe browser-facing summary of local vector-index metadata.
 
@@ -368,6 +395,9 @@ class IndexSummaryResponse(BaseModel):
     watermarks_updated_at: str | None = None
     high_watermark_count: int = Field(ge=0)
     high_watermarks: dict[str, str] = Field(default_factory=dict)
+    source_reads: dict[str, IndexBatchRunSourceRead | IndexSourceRead] = Field(
+        default_factory=dict
+    )
 
 
 class ApiErrorResponse(BaseModel):

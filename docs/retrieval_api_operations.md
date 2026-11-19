@@ -131,6 +131,13 @@ Purpose:
 - Returns safe aggregate index, embedding, and watermark metadata for the console.
 - Reports index counts, embedding model/version, vector dimension, index hash,
   index update time, and high-watermark summary.
+- Reports `source_reads`: for each source of the index, `records_read`,
+  `slice_limit` (null for a source read in full) and `truncated`. A truncated
+  source is one that held more records than the index took. The Project 4
+  predictions entry also carries `batch_run_id` (null when Project 4 held no
+  batch run) and `selection_row_count`. The object is empty
+  for an index written before these were recorded; a source without an entry is
+  one whose read is not known. `GET /index/status` does not carry it.
 - Excludes local filesystem paths, source input paths, raw vectors, raw index
   files, prompt content, and full generated artifact payloads.
 

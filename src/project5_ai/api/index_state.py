@@ -193,7 +193,7 @@ class IndexStateCache:
     The index is written by another process, so the API cannot be told when it
     changes. get() compares the signature of the index files with the one it
     saw last and reads the index again only when they differ. An unchanged
-    index therefore costs six stat calls per call and is never read.
+    index therefore costs eight stat calls per call and is never read.
 
     The signature is taken before the index is read, and that earlier value is
     the one kept. A write that lands while the index is being read therefore

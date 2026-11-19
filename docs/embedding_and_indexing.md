@@ -122,6 +122,27 @@ source input path, vector count, upsert count, skipped count, deleted count, and
 update time. It also records the embedding provider, model, and model version,
 which the search script uses to embed the query.
 
+The manifest also records `source_reads`: for each source, by `source_id`,
+`records_read`, `slice_limit` (null for a source read in full) and `truncated`
+(true when the source held more records than were read). A reader of the
+manifest can therefore see, for example, 1,000 records of at most 1,000,
+truncated true. The Project 4 predictions source, which is read from one batch
+run, also records `batch_run_id` (null when Project 4 held no batch run) and
+`selection_row_count`, the anomalies of that run before the slice limit. The
+index stage takes these from the extraction summary of the
+same run (`--source-summary`) and refuses a summary that does not describe its
+chunks. Entries of sources that a run does not contain are kept from the
+previous manifest. A source whose entry carries `batch_run_id` is replaced by
+its read: after the run the index must hold exactly that source's documents of
+the input (entries removed by `--delete-missing` in the same run count as
+removed). A run that would keep any other document of that source, for example
+one from an earlier batch run or from an index built before batch runs were
+read, is refused before anything is written, with "Nothing was changed"; build
+a fresh index in a new directory instead (see the operations runbook). `source_reads` is manifest data: no data file holds it, so
+it is under no hash, and it does not change the eight-file signature rule. An
+index written before `source_reads` existed has none; the read of its sources
+is then not known, and nothing reports it as not truncated.
+
 The validated local collection is:
 
 ```text

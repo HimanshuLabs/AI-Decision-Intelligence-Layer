@@ -45,10 +45,12 @@ SMALL_VOLUME = {
     "FAKE_P4_ANOMALY_ROWS": "6",
     "FAKE_P4_NORMAL_ROWS": "3",
 }
+# Of the six anomalies of the stand-in, three belong to its one batch run and
+# three are online predictions, which belong to no run and are not read.
 SMALL_VOLUME_COUNTS = {
     "model_metadata": 5,
     "drift_validation_rollback": 4,
-    "prediction_outputs": 6,
+    "prediction_outputs": 3,
 }
 PRODUCTION_MODEL_DOCUMENT = "ragdoc_project4_model_metadata_isolation_forest_v004"
 SESSION_ZONE = timezone(timedelta(hours=5, minutes=30))
@@ -314,7 +316,7 @@ def test_two_extracts_of_unchanged_rows_give_identical_record_hashes(
     assert workspace.extract().returncode == 0
     second = {r["source_record_id"]: r["document_hash"] for r in read_jsonl(workspace.extract_path)}
 
-    assert len(first) == 15
+    assert len(first) == 12
     assert first == second
 
 
@@ -389,7 +391,7 @@ def test_project4_mode_builds_no_other_source_and_opens_no_socket(
     exit_code = EXTRACT_SCRIPT.main(["--mode", "project4", "--output", str(output_path)])
 
     assert exit_code == 0
-    assert len(read_jsonl(output_path)) == 15
+    assert len(read_jsonl(output_path)) == 12
 
 
 def test_sample_mode_never_builds_the_project4_reader(
@@ -423,6 +425,9 @@ def test_document_and_chunk_ids_are_valid_and_unique_across_the_views(
     assert (
         "ragdoc_project4_prediction_outputs_00000000_0000_0000_0000_00000000c350" in document_ids
     )
+    # Row c351 is an anomaly of the batch run; row c350 is an online prediction.
+    assert any("00000000c351" in value for value in chunk_ids)
+    assert not any("00000000c350" in value for value in chunk_ids)
     assert any(
         value.startswith("ragdoc_project4_drift_validation_rollback_rollback_0000")
         for value in document_ids
@@ -434,7 +439,7 @@ def test_second_project4_run_on_unchanged_views_upserts_nothing(workspace: Works
     first = workspace.run_stages()
     second = workspace.run_stages()
 
-    assert output_count(first, "requested") >= 15
+    assert output_count(first, "requested") >= 12
     assert output_count(first, "upserted") == output_count(first, "requested")
     assert output_count(second, "upserted") == 0
     assert output_count(second, "skipped") == output_count(first, "requested")
@@ -454,7 +459,7 @@ def test_project4_run_with_delete_missing_keeps_the_project1_sample(
     assert output_count(output, "deleted") == 0
     assert sample_ids <= {entry["document_id"] for entry in workspace.indexed()}
     assert projects.count("project1") == len(sample_ids)
-    assert projects.count("project4") >= 15
+    assert projects.count("project4") >= 12
 
 
 def test_stale_chunks_are_only_chosen_from_documents_in_the_input() -> None:

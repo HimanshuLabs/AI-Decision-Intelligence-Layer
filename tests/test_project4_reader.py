@@ -6,12 +6,13 @@ shaped like the real views, with the types a PostgreSQL driver returns.
 
 from __future__ import annotations
 
+import importlib.util
 import inspect
 import re
 import subprocess
 import sys
 import tomllib
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -26,14 +27,19 @@ from project5_ai.sources.postgres_adapter import PostgresConnectionConfig
 from project5_ai.sources.project4_adapter import default_project4_postgres_config
 from project5_ai.sources.project4_reader import (
     CATALOG_STATEMENT,
+    Project4BatchRun,
     Project4ContractDriftError,
     Project4DriverMissingError,
     Project4ReaderError,
     Project4ReadSettings,
     Project4ViewReader,
     build_count_statement,
+    build_latest_run_record_statement,
+    build_latest_run_statement,
+    build_prediction_selection,
     build_project4_source_records,
     build_select_statement,
+    build_selection_count_statement,
     build_session_options,
     connect_with_psycopg,
 )
@@ -59,6 +65,36 @@ WRITE_WORDS = re.compile(
     re.IGNORECASE,
 )
 EVENT_TIME = datetime(2026, 11, 16, 4, 18, 54, 69261, tzinfo=UTC)
+ONE_RUN = UUID(int=900)
+
+
+def load_fake_driver() -> Any:
+    """Load the stand-in driver, whose slice rules answer the sliced statements."""
+    spec = importlib.util.spec_from_file_location(
+        "fake_psycopg_driver_for_project4_reader_tests",
+        REPO_ROOT / "tests" / "fake_psycopg_driver.py",
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+FAKE_DRIVER = load_fake_driver()
+
+
+def anomalies_of_one_run(count: int) -> list[dict[str, Any]]:
+    """Return made-up anomalies that all belong to one batch run and one entity type."""
+    return [
+        native_row(
+            PREDICTION_OUTPUTS_VIEW,
+            index,
+            batch_run_id=ONE_RUN,
+            entity_type="campaign",
+            anomaly_score=Decimal(index) / Decimal(100) - Decimal(1),
+        )
+        for index in range(count)
+    ]
 
 
 @pytest.fixture(autouse=True)
@@ -139,6 +175,10 @@ class FakeConnection:
         self.fetch_sizes: list[int] = []
         self.closed_cursors = 0
         self.calls: list[str] = []
+        # Set to make the selection count disagree with the rows.
+        self.selection_count: int | None = None
+        # Set to make the run check name another run than the rows carry.
+        self.run_override: tuple[Any, Any] | None = None
 
     def cursor(self) -> FakeCursor:
         return FakeCursor(self)
@@ -166,13 +206,31 @@ class FakeConnection:
                 return list(self.catalog_overrides[view_name])
             view = next(item for item in PROJECT4_VIEWS if item.view_name == view_name)
             return [(column.name, column.data_type) for column in view.columns]
+        if statement == build_latest_run_record_statement():
+            if self.run_override is not None:
+                return [self.run_override]
+            predictions = self.rows_by_view.get(PREDICTION_OUTPUTS_VIEW.view_name, [])
+            run = FAKE_DRIVER.latest_run(predictions)
+            return [] if run is None else [(run[1], run[0])]
         for view in PROJECT4_VIEWS:
             rows = self.rows_by_view.get(view.view_name, [])
+            if view is PREDICTION_OUTPUTS_VIEW and (
+                statement == build_selection_count_statement(view)
+            ):
+                if self.selection_count is not None:
+                    return [(self.selection_count,)]
+                return [(len(FAKE_DRIVER.latest_run_anomalies(rows)),)]
             if statement == build_count_statement(view):
-                return [(len(rows) + 100,)]
+                return [(len(rows),)]
             if statement == build_select_statement(view):
                 (limit,) = parameters
-                return [tuple(row[name] for name in view.column_names) for row in rows][:limit]
+                if view is PREDICTION_OUTPUTS_VIEW:
+                    rows = FAKE_DRIVER.prediction_slice(rows, limit)
+                elif view is DRIFT_VALIDATION_ROLLBACK_VIEW:
+                    rows = FAKE_DRIVER.drift_slice(rows, limit)
+                else:
+                    rows = rows[:limit]
+                return [tuple(row[name] for name in view.column_names) for row in rows]
         raise AssertionError(f"unexpected statement: {statement}")
 
     def data_statements(self) -> list[str]:
@@ -247,20 +305,64 @@ def test_select_statement_names_every_contract_column_and_nothing_else(
     quoted_columns = ", ".join(f'"{name}"' for name in view.column_names)
     quoted_view = f'"integration"."{view.view_name}"'
 
-    assert statement.startswith(f"SELECT {quoted_columns} FROM {quoted_view}")
-    assert statement.endswith(' ORDER BY "event_timestamp", "source_record_id" LIMIT %s')
+    assert statement.startswith(f"SELECT {quoted_columns} FROM ")
+    assert f"FROM {quoted_view}" in statement
+    assert ' ORDER BY "event_timestamp", "source_record_id"' in statement
+    assert " LIMIT %s" in statement
     assert "*" not in statement
     assert ";" not in statement
     assert statement.count("%s") == 1
     assert build_count_statement(view) == f"SELECT count(*) FROM {quoted_view}"
 
 
-def test_only_the_prediction_read_is_filtered_and_only_to_anomalies() -> None:
-    assert ' WHERE "is_anomaly" IS TRUE ORDER BY ' in build_select_statement(
-        PREDICTION_OUTPUTS_VIEW
+def test_only_the_prediction_read_is_filtered_to_the_anomalies_of_the_latest_run() -> None:
+    latest_run = (
+        'SELECT "batch_run_id" FROM "integration"."prediction_outputs" '
+        'WHERE "batch_run_id" IS NOT NULL '
+        'ORDER BY "recorded_at" DESC, "batch_run_id" DESC LIMIT 1'
+    )
+    selection = f'"is_anomaly" IS TRUE AND "batch_run_id" = ({latest_run})'
+    statement = build_select_statement(PREDICTION_OUTPUTS_VIEW)
+
+    assert build_latest_run_statement() == latest_run
+    assert build_prediction_selection() == selection
+    assert statement.count(f" WHERE {selection}") == 1
+    assert build_selection_count_statement(PREDICTION_OUTPUTS_VIEW) == (
+        f'SELECT count(*) FROM "integration"."prediction_outputs" WHERE {selection}'
     )
     assert "WHERE" not in build_select_statement(MODEL_METADATA_VIEW)
     assert "WHERE" not in build_select_statement(DRIFT_VALIDATION_ROLLBACK_VIEW)
+    for view in (MODEL_METADATA_VIEW, DRIFT_VALIDATION_ROLLBACK_VIEW):
+        assert build_selection_count_statement(view) == build_count_statement(view)
+
+
+def test_the_database_orders_and_cuts_every_read() -> None:
+    """The text of each statement carries its whole ordering and one LIMIT parameter."""
+    predictions = build_select_statement(PREDICTION_OUTPUTS_VIEW)
+    drift = build_select_statement(DRIFT_VALIDATION_ROLLBACK_VIEW)
+    models = build_select_statement(MODEL_METADATA_VIEW)
+
+    assert (
+        'row_number() OVER (PARTITION BY "entity_type" ORDER BY "anomaly_score", '
+        '"source_record_id" COLLATE "C") AS "slice_rank"'
+    ) in predictions
+    assert (
+        ') AS "ranked" ORDER BY "slice_rank", "entity_type" COLLATE "C" LIMIT %s) AS "slice" '
+        'ORDER BY "event_timestamp", "source_record_id"'
+    ) in predictions
+    assert predictions.endswith('AS "slice" ORDER BY "event_timestamp", "source_record_id"')
+    assert (
+        ' ORDER BY "event_timestamp" DESC NULLS LAST, "event_type" COLLATE "C", '
+        '"source_record_id" COLLATE "C" LIMIT %s) AS "slice" '
+        'ORDER BY "event_timestamp", "source_record_id"'
+    ) in drift
+    assert models.endswith(
+        ' FROM "integration"."model_metadata" '
+        'ORDER BY "event_timestamp", "source_record_id" LIMIT %s'
+    )
+    for statement in (predictions, drift, models):
+        assert statement.count("LIMIT %s") == 1
+        assert statement.count("%s") == 1
 
 
 def test_read_all_checks_the_session_and_every_contract_before_reading_rows() -> None:
@@ -280,16 +382,30 @@ def test_read_all_checks_the_session_and_every_contract_before_reading_rows() ->
         ("integration", view.view_name) for view in PROJECT4_VIEWS
     ]
     assert statements[6:] == [
-        statement
-        for view in PROJECT4_VIEWS
-        for statement in (build_count_statement(view), build_select_statement(view))
+        build_count_statement(MODEL_METADATA_VIEW),
+        build_select_statement(MODEL_METADATA_VIEW),
+        build_count_statement(PREDICTION_OUTPUTS_VIEW),
+        build_latest_run_record_statement(),
+        build_selection_count_statement(PREDICTION_OUTPUTS_VIEW),
+        build_select_statement(PREDICTION_OUTPUTS_VIEW),
+        build_count_statement(DRIFT_VALIDATION_ROLLBACK_VIEW),
+        build_select_statement(DRIFT_VALIDATION_ROLLBACK_VIEW),
     ]
     assert len(opened) == 1
     assert connection.calls == ["rollback", "close"]
     assert set(result) == {view.view_name for view in PROJECT4_VIEWS}
     assert result["model_metadata"].selected_row_count == 2
-    assert result["model_metadata"].total_row_count == 102
-    assert result["prediction_outputs"].total_row_count == 101
+    assert result["model_metadata"].total_row_count == 2
+    assert result["prediction_outputs"].total_row_count == 1
+    assert [
+        (read.slice_limit, read.truncated, read.selection_row_count)
+        for read in (result[view.view_name] for view in PROJECT4_VIEWS)
+    ] == [(None, False, 2), (2_000, False, 0), (1_000, False, 1)]
+    # The one prediction of the sample is an online one: it belongs to no run.
+    assert result["prediction_outputs"].selected_row_count == 0
+    assert result["prediction_outputs"].batch_run == Project4BatchRun(None, None)
+    assert result["model_metadata"].batch_run is None
+    assert result["drift_validation_rollback"].batch_run is None
 
 
 def test_rows_keep_contract_column_order_and_native_types() -> None:
@@ -467,10 +583,155 @@ def test_a_drifted_view_stops_the_whole_read_before_any_row_is_read(drift: str) 
     assert connection.calls == ["rollback", "close"]
 
 
-def test_a_selection_over_the_row_limit_is_refused_and_never_truncated() -> None:
+def limit_parameters(connection: FakeConnection, view: Project4ViewSpec) -> list[tuple[Any, ...]]:
+    return [
+        parameters
+        for statement, parameters in connection.statements
+        if statement == build_select_statement(view)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("anomaly_count", "read_count", "truncated"),
+    ((7, 3, True), (4, 3, True), (3, 3, False), (2, 2, False), (0, 0, False)),
+)
+def test_predictions_over_the_slice_limit_are_cut_and_reported_never_refused(
+    anomaly_count: int, read_count: int, truncated: bool
+) -> None:
+    rows = sample_rows()
+    rows[PREDICTION_OUTPUTS_VIEW.view_name] = anomalies_of_one_run(anomaly_count)
+    connection = FakeConnection(rows_by_view=rows)
+    reader, _opened = build_reader(
+        connection, settings=Project4ReadSettings(prediction_slice_limit=3)
+    )
+
+    result = reader.read_all()[PREDICTION_OUTPUTS_VIEW.view_name]
+
+    assert result.selected_row_count == read_count
+    assert (result.slice_limit, result.truncated) == (3, truncated)
+    assert result.selection_row_count == anomaly_count
+    assert result.total_row_count == anomaly_count
+    # The database is asked for the slice and never for a row more.
+    assert limit_parameters(connection, PREDICTION_OUTPUTS_VIEW) == [(3,)]
+    # The most anomalous rows are the ones taken: the lowest scores.
+    assert sorted(row["source_record_id"] for row in result.rows) == sorted(
+        f"prediction_outputs_row_{index}" for index in range(read_count)
+    )
+
+
+def test_only_the_anomalies_of_the_latest_batch_run_are_read() -> None:
+    earlier, later = EVENT_TIME, EVENT_TIME + timedelta(hours=1)
     rows = sample_rows()
     rows[PREDICTION_OUTPUTS_VIEW.view_name] = [
-        native_row(PREDICTION_OUTPUTS_VIEW, index) for index in range(4)
+        # The earlier run has the greater run id: the time decides, not the id.
+        native_row(PREDICTION_OUTPUTS_VIEW, 0, batch_run_id=UUID(int=999), recorded_at=earlier),
+        native_row(PREDICTION_OUTPUTS_VIEW, 1, batch_run_id=UUID(int=5), recorded_at=later),
+        native_row(PREDICTION_OUTPUTS_VIEW, 2, batch_run_id=UUID(int=5), recorded_at=later),
+        native_row(
+            PREDICTION_OUTPUTS_VIEW, 3, batch_run_id=UUID(int=5), recorded_at=later,
+            is_anomaly=False,
+        ),
+        # An online prediction belongs to no run, however late it was recorded.
+        native_row(
+            PREDICTION_OUTPUTS_VIEW, 4, batch_run_id=None,
+            recorded_at=later + timedelta(hours=1),
+        ),
+    ]
+    reader, _opened = build_reader(FakeConnection(rows_by_view=rows))
+
+    result = reader.read_view(PREDICTION_OUTPUTS_VIEW)
+
+    assert [row["source_record_id"] for row in result.rows] == [
+        "prediction_outputs_row_1",
+        "prediction_outputs_row_2",
+    ]
+    assert (result.selection_row_count, result.total_row_count) == (2, 5)
+    assert result.truncated is False
+    # The read records the run it took and when that run was recorded.
+    assert result.batch_run == Project4BatchRun(batch_run_id=str(UUID(int=5)), recorded_at=later)
+
+
+def test_the_run_check_names_the_same_run_as_the_selection() -> None:
+    assert build_latest_run_record_statement() == (
+        'SELECT "batch_run_id", "recorded_at" FROM "integration"."prediction_outputs" '
+        'WHERE "batch_run_id" IS NOT NULL '
+        'ORDER BY "recorded_at" DESC, "batch_run_id" DESC LIMIT 1'
+    )
+    assert build_latest_run_record_statement().split(" FROM ", 1)[1] == (
+        build_latest_run_statement().split(" FROM ", 1)[1]
+    )
+
+
+def test_a_prediction_read_with_no_batch_run_gives_no_rows_and_no_run() -> None:
+    rows = sample_rows()
+    rows[PREDICTION_OUTPUTS_VIEW.view_name] = [
+        native_row(PREDICTION_OUTPUTS_VIEW, index, batch_run_id=None) for index in range(4)
+    ]
+    reader, _opened = build_reader(FakeConnection(rows_by_view=rows))
+
+    result = reader.read_view(PREDICTION_OUTPUTS_VIEW)
+
+    assert result.rows == ()
+    assert (result.selection_row_count, result.total_row_count) == (0, 4)
+    assert (result.slice_limit, result.truncated) == (2_000, False)
+    assert result.batch_run == Project4BatchRun(batch_run_id=None, recorded_at=None)
+
+
+def test_a_row_from_another_run_than_the_run_check_names_stops_the_read() -> None:
+    rows = sample_rows()
+    rows[PREDICTION_OUTPUTS_VIEW.view_name] = anomalies_of_one_run(2)
+    connection = FakeConnection(rows_by_view=rows)
+    connection.run_override = (UUID(int=901), EVENT_TIME)
+    reader, _opened = build_reader(connection)
+
+    with pytest.raises(Project4ReaderError, match="not from the latest batch run"):
+        reader.read_all()
+    assert connection.calls == ["rollback", "close"]
+
+
+@pytest.mark.parametrize("answer", [[(None, EVENT_TIME)], [(ONE_RUN, None)], [(ONE_RUN,)]])
+def test_a_run_check_with_an_unexpected_answer_stops_the_read(answer: list[Any]) -> None:
+    rows = sample_rows()
+    rows[PREDICTION_OUTPUTS_VIEW.view_name] = anomalies_of_one_run(2)
+    connection = FakeConnection(rows_by_view=rows)
+    connection.run_override = answer[0]
+    reader, _opened = build_reader(connection)
+
+    with pytest.raises(Project4ReaderError, match="run check: unexpected result"):
+        reader.read_all()
+
+
+def test_the_drift_view_gives_its_newest_rows_and_says_when_it_left_some() -> None:
+    rows = sample_rows()
+    rows[DRIFT_VALIDATION_ROLLBACK_VIEW.view_name] = [
+        native_row(
+            DRIFT_VALIDATION_ROLLBACK_VIEW,
+            index,
+            event_timestamp=EVENT_TIME + timedelta(minutes=index),
+        )
+        for index in range(5)
+    ]
+    connection = FakeConnection(rows_by_view=rows)
+    reader, _opened = build_reader(connection, settings=Project4ReadSettings(drift_slice_limit=2))
+
+    result = reader.read_view(DRIFT_VALIDATION_ROLLBACK_VIEW)
+    whole, _opened = build_reader(
+        FakeConnection(rows_by_view=rows), settings=Project4ReadSettings(drift_slice_limit=5)
+    )
+
+    assert [row["source_record_id"] for row in result.rows] == [
+        "drift_validation_rollback_row_3",
+        "drift_validation_rollback_row_4",
+    ]
+    assert (result.slice_limit, result.truncated, result.selection_row_count) == (2, True, 5)
+    assert limit_parameters(connection, DRIFT_VALIDATION_ROLLBACK_VIEW) == [(2,)]
+    assert whole.read_view(DRIFT_VALIDATION_ROLLBACK_VIEW).truncated is False
+
+
+def test_the_model_registry_is_read_in_full_or_refused_never_cut() -> None:
+    rows = sample_rows()
+    rows[MODEL_METADATA_VIEW.view_name] = [
+        native_row(MODEL_METADATA_VIEW, index) for index in range(4)
     ]
     connection = FakeConnection(rows_by_view=rows)
     reader, _opened = build_reader(connection, settings=Project4ReadSettings(max_rows_per_view=3))
@@ -478,25 +739,41 @@ def test_a_selection_over_the_row_limit_is_refused_and_never_truncated() -> None
     with pytest.raises(Project4ReaderError, match="more than 3 rows. Nothing was read"):
         reader.read_all()
 
-    limit_parameters = [
-        parameters
-        for statement, parameters in connection.statements
-        if statement == build_select_statement(PREDICTION_OUTPUTS_VIEW)
-    ]
-    assert limit_parameters == [(4,)]
+    assert limit_parameters(connection, MODEL_METADATA_VIEW) == [(4,)]
+    assert limit_parameters(connection, PREDICTION_OUTPUTS_VIEW) == []
 
     exact_limit_reader, _opened = build_reader(
         FakeConnection(rows_by_view=rows),
         settings=Project4ReadSettings(max_rows_per_view=4),
     )
-    assert exact_limit_reader.read_view(PREDICTION_OUTPUTS_VIEW).selected_row_count == 4
+    read = exact_limit_reader.read_view(MODEL_METADATA_VIEW)
+    assert (read.selected_row_count, read.slice_limit, read.truncated) == (4, None, False)
+
+
+def test_a_slice_that_does_not_hold_what_its_count_promises_stops_the_read() -> None:
+    rows = sample_rows()
+    rows[PREDICTION_OUTPUTS_VIEW.view_name] = anomalies_of_one_run(2)
+    connection = FakeConnection(rows_by_view=rows)
+    connection.selection_count = 5
+    reader, _opened = build_reader(connection)
+
+    with pytest.raises(Project4ReaderError, match="does not hold the rows its count promises"):
+        reader.read_all()
+
+
+def test_the_slice_limits_are_fixed_numbers() -> None:
+    settings = Project4ReadSettings()
+
+    assert (settings.prediction_slice_limit, settings.drift_slice_limit) == (2_000, 1_000)
+    assert settings.max_rows_per_view == 5_000
+    for name in ("prediction_slice_limit", "drift_slice_limit"):
+        with pytest.raises(ValueError, match="positive integer"):
+            Project4ReadSettings(**{name: 0})
 
 
 def test_rows_are_fetched_in_batches_of_the_configured_size() -> None:
     rows = sample_rows()
-    rows[PREDICTION_OUTPUTS_VIEW.view_name] = [
-        native_row(PREDICTION_OUTPUTS_VIEW, index) for index in range(7)
-    ]
+    rows[PREDICTION_OUTPUTS_VIEW.view_name] = anomalies_of_one_run(7)
     connection = FakeConnection(rows_by_view=rows)
     reader, _opened = build_reader(connection, settings=Project4ReadSettings(fetch_batch_size=3))
 

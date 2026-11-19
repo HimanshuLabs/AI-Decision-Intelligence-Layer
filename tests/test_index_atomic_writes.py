@@ -1012,3 +1012,32 @@ def test_statistics_round_trip_exactly() -> None:
         term_rule="r", document_count=3, document_frequency=frequency
     )
     assert data.isascii()
+
+
+def test_statistics_that_cannot_be_parsed_are_reported_by_the_status_check(
+    workspace: Workspace,
+) -> None:
+    workspace.must_index(OLD_INPUT)
+    assert workspace.vector_index_status()["status"] == "ok"
+
+    rewrite_statistics(workspace, b'{"format_version":1}\n', record_hash=True)
+    status = workspace.vector_index_status()
+
+    assert workspace.search("alpha").returncode == 4
+    assert status["status"] == "invalid"
+    assert "inconsistent vector index" in status["error"]
+    assert "term statistics" in status["error"]
+
+
+def test_statistics_that_cannot_be_parsed_are_refused_by_the_alert_reader(
+    workspace: Workspace,
+) -> None:
+    workspace.must_index(OLD_INPUT)
+    manifest_path = workspace.index_dir / "manifest.json"
+    assert build_index_age_observation_snapshot(manifest_path).details["vector_count"] == 2
+
+    rewrite_statistics(workspace, b'{"format_version":1}\n', record_hash=True)
+
+    assert workspace.search("alpha").returncode == 4
+    with pytest.raises(ValueError, match="term statistics"):
+        build_index_age_observation_snapshot(manifest_path)

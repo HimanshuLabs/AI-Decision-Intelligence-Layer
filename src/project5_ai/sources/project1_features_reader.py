@@ -17,9 +17,20 @@ Rules this module keeps:
   the read fails.
 - Every row must hold exactly the contract fields. A row with another field,
   such as user_name or membership_tier, or without one of them, stops the read.
-- user_id must be an integer, greater than the one before it.
-- A walk with more pages or more rows than the limits is refused, never cut.
-- Either the whole walk is returned or an error is raised.
+- user_id must be an integer, greater than the one before it. Nothing assumes
+  that the ids are contiguous or that the first one is 1.
+- The read is a bounded slice: the first slice_limit users by ascending
+  user_id, and nothing after them. The slice is a fixed choice in this module.
+  When Project 1 holds more users, the read says so with truncated = True.
+  That is decided from next_after_user_id of the last page read: Project 1
+  sets it only when a later user exists. No extra request is sent, and no
+  row after the slice is requested or received.
+- Every other limit is a hard stop: a response over max_response_bytes or a
+  request over timeout_seconds fails the read; it never shortens it.
+- There is no page limit any more, because the slice bounds the requests:
+  every page but the last must be full, so a read sends at most
+  slice_limit / page_limit page requests, rounded up.
+- Either the whole slice is returned or an error is raised.
 
 Error messages name the step, the HTTP status and field names. They never
 carry a field value or the text of a response.
@@ -106,6 +117,7 @@ PAYLOAD_FIELDS: Final[tuple[str, ...]] = tuple(
 )
 
 API_PAGE_LIMIT_MAX: Final[int] = 1_000
+PROJECT1_SLICE_LIMIT: Final[int] = 1_000
 FIELD_NAME_LIMIT: Final[int] = 40
 FIELD_NAMES_SHOWN: Final[int] = 5
 
@@ -116,16 +128,20 @@ class Project1FeaturesReaderError(RuntimeError):
 
 @dataclass(frozen=True, slots=True)
 class Project1ReadSettings:
-    """Limits of one walk. A walk that needs more is refused, never cut."""
+    """The slice of one read and its hard stops.
 
-    page_limit: int = 100
-    max_pages: int = 60
-    max_rows: int = 5_000
+    slice_limit is how many users a read takes at most: the first ones by
+    ascending user_id. With the defaults one page holds the whole slice, so a
+    read sends one health request and one page request.
+    """
+
+    page_limit: int = API_PAGE_LIMIT_MAX
+    slice_limit: int = PROJECT1_SLICE_LIMIT
     timeout_seconds: float = 5.0
     max_response_bytes: int = 2_000_000
 
     def __post_init__(self) -> None:
-        for name in ("page_limit", "max_pages", "max_rows", "max_response_bytes"):
+        for name in ("page_limit", "slice_limit", "max_response_bytes"):
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:
                 raise ValueError(f"{name} must be a positive integer.")
@@ -138,11 +154,17 @@ class Project1ReadSettings:
 
 @dataclass(frozen=True, slots=True)
 class Project1FeaturesRead:
-    """Every row of one walk, with the one publish timestamp they share."""
+    """The rows of one slice, with the one publish timestamp they share.
+
+    truncated is True when Project 1 holds users after the last row read.
+    slice_limit is the most rows this read could have taken.
+    """
 
     rows: tuple[dict[str, Any], ...]
     features_computed_at: datetime
     page_count: int
+    slice_limit: int
+    truncated: bool
 
     @property
     def row_count(self) -> int:
@@ -238,7 +260,7 @@ def _checked_row(item: Any, previous_user_id: int) -> dict[str, Any]:
 
 @dataclass(frozen=True, slots=True)
 class Project1FeaturesReader:
-    """Walk GET /features on the loopback address and return every row."""
+    """Read the first users of GET /features on the loopback address."""
 
     port: int = PROJECT1_API_PORT
     settings: Project1ReadSettings = Project1ReadSettings()
@@ -253,8 +275,8 @@ class Project1FeaturesReader:
         """Return the fixed loopback address of the Project 1 API."""
         return f"http://{PROJECT1_API_HOST}:{self.port}"
 
-    def read_all(self) -> Project1FeaturesRead:
-        """Check health, then read every page. Either all rows or an error."""
+    def read_slice(self) -> Project1FeaturesRead:
+        """Check health, then read the slice. Either the whole slice or an error."""
         opener = _build_opener()
         self._check_health(opener)
 
@@ -262,20 +284,19 @@ class Project1FeaturesReader:
         snapshot: datetime | None = None
         after_user_id = 0
         page_count = 0
+        slice_limit = self.settings.slice_limit
+        truncated = False
 
         while True:
-            if page_count >= self.settings.max_pages:
-                raise Project1FeaturesReaderError(
-                    f"The walk needs more than {self.settings.max_pages} pages. "
-                    "Nothing was read. Raise max_pages to read it in full."
-                )
+            # Never ask for a row after the slice.
+            request_limit = min(self.settings.page_limit, slice_limit - len(rows))
             payload = self._get_json(
                 opener,
                 FEATURES_PATH,
-                {"after_user_id": after_user_id, "limit": self.settings.page_limit},
+                {"after_user_id": after_user_id, "limit": request_limit},
             )
             page_count += 1
-            items, next_after_user_id = self._checked_page(payload)
+            items, next_after_user_id = self._checked_page(payload, request_limit)
 
             for item in items:
                 row = _checked_row(item, after_user_id)
@@ -289,17 +310,16 @@ class Project1FeaturesReader:
                     )
                 rows.append(row)
 
-            if len(rows) > self.settings.max_rows:
-                raise Project1FeaturesReaderError(
-                    f"The walk holds more than {self.settings.max_rows} rows. "
-                    "Nothing was read. Raise max_rows to read it in full."
-                )
             if next_after_user_id is None:
                 break
             if next_after_user_id != after_user_id:
                 raise Project1FeaturesReaderError(
                     "next_after_user_id is not the last user_id of its page. Nothing was read."
                 )
+            if len(rows) >= slice_limit:
+                # Project 1 names a next page only when a later user exists.
+                truncated = True
+                break
 
         if snapshot is None:
             raise Project1FeaturesReaderError("GET /features returned no rows. Nothing was read.")
@@ -307,6 +327,8 @@ class Project1FeaturesReader:
             rows=tuple(rows),
             features_computed_at=snapshot,
             page_count=page_count,
+            slice_limit=slice_limit,
+            truncated=truncated,
         )
 
     def _check_health(self, opener: urllib.request.OpenerDirector) -> None:
@@ -316,7 +338,7 @@ class Project1FeaturesReader:
                 "GET /health did not report a healthy service. Nothing was read."
             )
 
-    def _checked_page(self, payload: Any) -> tuple[list[Any], int | None]:
+    def _checked_page(self, payload: Any, request_limit: int) -> tuple[list[Any], int | None]:
         if not isinstance(payload, dict) or set(payload) != PAGE_KEYS:
             raise Project1FeaturesReaderError(
                 "A page does not have exactly the keys items, count and next_after_user_id."
@@ -327,13 +349,13 @@ class Project1FeaturesReader:
 
         if not isinstance(items, list) or not _is_integer(count) or count != len(items):
             raise Project1FeaturesReaderError("A page has a count that does not match its items.")
-        if len(items) > self.settings.page_limit:
+        if len(items) > request_limit:
             raise Project1FeaturesReaderError("A page holds more items than the requested limit.")
         if next_after_user_id is None:
             return items, None
         if not _is_integer(next_after_user_id):
             raise Project1FeaturesReaderError("next_after_user_id is not an integer or null.")
-        if len(items) != self.settings.page_limit:
+        if len(items) != request_limit:
             raise Project1FeaturesReaderError(
                 "A page that is not full names a next page. Nothing was read."
             )
@@ -388,7 +410,7 @@ def build_project1_feature_records(
     *,
     pipeline_run_id: str | None = None,
 ) -> tuple[ExtractedSourceRecord, ...]:
-    """Turn the rows of one walk into source records, one per user.
+    """Turn the rows of one read into source records, one per user.
 
     The payload holds the fields that only change when the user's data changes.
     recency_hours and features_computed_at are kept as extraction metadata.
