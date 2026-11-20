@@ -15,14 +15,14 @@ description: >
 
 verification:
   scope: "The source project1.api.features listed under sources. No other source in this file."
-  verified_on: "2026-11-17"
+  verified_on: "2026-11-21"
   read_with: "Unauthenticated GET requests. Project 5 holds no Project 1 database identity and used no credential."
-  verified_against: "http://127.0.0.1:8000, with Project 1 at commit 7c96bcd"
+  verified_against: "http://127.0.0.1:8000, with Project 1 at commit 526b12e"
   what_was_verified:
     - "GET /health answered with status healthy."
-    - "A walk of GET /features with --mode project1 read 397 users in 4 pages of 100. Every row held exactly the 17 contract fields, user_id was an increasing integer, and every row carried the same features_computed_at: 2026-11-17T14:17:00.885962+00:00."
-    - "Two pipeline runs each walked the API. The first upserted 397 and deleted 0, taking the index from 1,325 to 1,722 documents. The second upserted 0 and skipped 397."
-    - "No file written by those runs contains the field names user_name or membership_tier."
+    - "A read of GET /features with --mode project1 read 1,000 users in 1 page of 1,000, user ids 5 to 1054, and was truncated: Project 1 held later users. Every row held exactly the 17 contract fields, user_id was an increasing integer, and every row carried the same features_computed_at: 2026-11-20T17:08:00.091144+00:00."
+    - "One pipeline run read the API, into an index built in a new, empty directory. It upserted 1,000 and deleted 0, taking that index from 2,183 to 3,183 documents."
+    - "No file written by that run contains the field names user_name or membership_tier."
   what_a_walk_covers: "The rows the API returned page by page at that time. Not a database snapshot. The user count above is what that walk read; it is not checked again."
   not_asserted:
     - "That Project 1 is running or reachable now. The reader checks the health endpoint and every row again on each read."
@@ -148,7 +148,7 @@ sources:
     source_type: http_api
     status: optional
     availability: verified
-    verified_on: "2026-11-17"
+    verified_on: "2026-11-21"
     domain_tag: feature_store
     schema_version: project1.features_api.v1
     expected_url_hint: "http://127.0.0.1:8000"

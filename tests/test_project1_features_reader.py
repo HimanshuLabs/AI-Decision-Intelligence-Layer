@@ -69,7 +69,7 @@ EXPECTED_TEXT = (
     "Total spend: 0.0. Session count: 1."
 )
 LATER_PUBLISH = "2026-11-18T09:00:00.000001+00:00"
-VERIFIED_ON = "2026-11-17"
+VERIFIED_ON = "2026-11-21"
 PERSONAL_VALUE = "Zelda Quimby"
 
 
@@ -949,18 +949,20 @@ def test_verification_records_its_date_method_target_and_evidence() -> None:
     assert "no Project 1 database identity" in verification["read_with"]
     assert "used no credential" in verification["read_with"]
     assert verification["verified_against"] == (
-        "http://127.0.0.1:8000, with Project 1 at commit 7c96bcd"
+        "http://127.0.0.1:8000, with Project 1 at commit 526b12e"
     )
     assert "GET /health answered with status healthy." in evidence
-    assert "read 397 users in 4 pages of 100" in evidence
+    assert "read 1,000 users in 1 page of 1,000" in evidence
+    assert "user ids 5 to 1054" in evidence
+    assert "was truncated: Project 1 held later users" in evidence
     assert "exactly the 17 contract fields" in evidence
     assert "user_id was an increasing integer" in evidence
-    assert "the same features_computed_at: 2026-11-17T14:17:00.885962+00:00" in evidence
-    assert "The first upserted 397 and deleted 0" in evidence
-    assert "from 1,325 to 1,722 documents" in evidence
-    assert "The second upserted 0 and skipped 397." in evidence
+    assert "the same features_computed_at: 2026-11-20T17:08:00.091144+00:00" in evidence
+    assert "One pipeline run read the API" in evidence
+    assert "It upserted 1,000 and deleted 0" in evidence
+    assert "from 2,183 to 3,183 documents" in evidence
     assert "user_name or membership_tier" in evidence
-    assert 1325 + 397 == 1722
+    assert 2183 + 1000 == 3183
 
 
 def test_verification_says_what_it_does_not_assert() -> None:

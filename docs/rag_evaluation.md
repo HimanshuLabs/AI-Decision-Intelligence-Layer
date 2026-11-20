@@ -150,6 +150,8 @@ records, such as an entity type or a subject name. They hold no name, no
 address, no credential and no path. The Project 1 user IDs and the Project 4
 entity IDs in the case files are identifiers of generated data, not of people.
 
+2026-11-21: after the 4 lakh scale run, nine tuning cases were re-pointed to `isolation_forest:v006`, the production model since that run (ON1, NEW-ON1, V-ON3, QI1 to QI6), and five were given a new question and record (NEW-ON2, NEW-ON4, ENT-ON10, ENT-ON11, V-ON13), because their records were online predictions, which are no longer read.
+
 Record-injection cases are not in the repository. A record-injection case
 expects a record that carries an instruction to the model, so it needs an index
 to which forged records were added, and it can only be judged with a live

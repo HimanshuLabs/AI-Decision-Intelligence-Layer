@@ -42,7 +42,7 @@ LINEAGE_COLUMNS = (
     ("domain_tag", "text"),
     ("recorded_at", "timestamp with time zone"),
 )
-VERIFIED_ON = "2026-11-16"
+VERIFIED_ON = "2026-11-21"
 WRITE_ENDPOINTS = ("/predict", "/predict/batch", "/admin/rollback")
 
 
@@ -172,14 +172,17 @@ def test_verification_records_its_date_identity_target_and_evidence() -> None:
     assert "No other source in this file." in verification["scope"]
     assert "column_signature_md5" in evidence
     assert "denied the ml schema" in evidence
-    assert "1,323 records" in evidence
-    assert "5 from model_metadata" in evidence
-    assert "1,143 from prediction_outputs" in evidence
-    assert "out of 18,296" in evidence
-    assert "175 from drift_validation_rollback" in evidence
-    assert "A repeat run upserted 0." in evidence
-    assert "2026-11-17" in evidence
-    assert 5 + 1143 + 175 == 1323
+    assert "with Project 4 at commit d004885" in evidence
+    assert "2,181 records" in evidence
+    assert "6 from model_metadata" in evidence
+    assert "2,000 from prediction_outputs" in evidence
+    assert "a truncated slice of the 59,256 anomalies" in evidence
+    assert "batch run a3cd6a97-d786-4345-8a65-0c4bf21ec5cd, the latest" in evidence
+    assert "out of 1,203,363 rows in the view" in evidence
+    assert "175 from drift_validation_rollback (all of its rows)" in evidence
+    assert "A repeat run upserted 0 and skipped 2,181." in evidence
+    assert "built in a new, empty directory" in evidence
+    assert 6 + 2000 + 175 == 2181
 
 
 def test_verification_says_what_it_does_not_assert() -> None:
