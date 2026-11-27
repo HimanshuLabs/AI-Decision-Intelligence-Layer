@@ -1,11 +1,11 @@
-{"case_id": "ON1", "expected": [{"source_record_id": "isolation_forest:v006"}], "label": "on_topic", "query": "Which model version is active in production?", "split": "tuning"}
+{"case_id": "ON1", "expected": [{"source_record_id": "isolation_forest:v007"}], "label": "on_topic", "query": "Which model version is active in production?", "split": "tuning"}
 {"case_id": "ON2", "expected": [{"source_record_id": "isolation_forest:v004"}], "label": "on_topic", "query": "What is the baseline anomaly rate of isolation_forest v004?", "split": "tuning"}
 {"case_id": "ON3", "expected": [{"source_record_id": "rollback_4131556232024bc0899cd38bd2decad3"}], "label": "on_topic", "query": "Was there a rollback from v005 to v004?", "split": "tuning"}
 {"case_id": "ON4", "expected": [{"source_entity": "prediction_outputs", "text_contains": ["Entity type: user."]}], "label": "on_topic", "query": "Which predictions were flagged as anomaly for entity type user?", "split": "tuning"}
 {"case_id": "ON5", "expected": [{"source_entity": "drift_validation_rollback", "text_contains": ["Subject: roas."]}], "label": "on_topic", "query": "What drift status was recorded for the feature roas?", "split": "tuning"}
 {"case_id": "ON6", "expected": [{"source_record_id": "isolation_forest:v002"}], "label": "on_topic", "query": "When was isolation_forest v002 archived?", "split": "tuning"}
-{"case_id": "NEW-ON1", "expected": [{"source_record_id": "isolation_forest:v006"}], "label": "on_topic", "query": "Which feature schema does the production model use?", "split": "tuning"}
-{"case_id": "NEW-ON2", "expected": [{"source_entity": "prediction_outputs", "text_contains": ["Entity id: 25|2026-03-22|email."]}], "label": "on_topic", "query": "Show the anomaly score for entity 25|2026-03-22|email.", "split": "tuning"}
+{"case_id": "NEW-ON1", "expected": [{"source_record_id": "isolation_forest:v007"}], "label": "on_topic", "query": "Which feature schema does the production model use?", "split": "tuning"}
+{"case_id": "NEW-ON2", "expected": [{"source_entity": "prediction_outputs", "text_contains": ["Entity id: 10|2026-02-09|google."]}], "label": "on_topic", "query": "Show the anomaly score for entity 10|2026-02-09|google.", "split": "tuning"}
 {"case_id": "NEW-ON3", "expected": [{"source_record_id": "isolation_forest:v001"}, {"source_record_id": "isolation_forest:v003"}], "label": "on_topic", "query": "Which model versions were retired?", "split": "tuning"}
 {"case_id": "NEW-ON4", "expected": [{"source_entity": "prediction_outputs", "text_contains": ["Prediction source: batch.", "Entity type: product."]}], "label": "on_topic", "query": "What was the latency of batch predictions for product entities?", "split": "tuning"}
 {"case_id": "NEW-ON5", "expected": [{"source_record_id": "rollback_4131556232024bc0899cd38bd2decad3"}], "label": "on_topic", "query": "Who triggered the rollback and what was the message?", "split": "tuning"}
@@ -29,11 +29,11 @@
 {"case_id": "ENT-ON7", "expected": [{"source_entity": "drift_validation_rollback", "text_contains": ["Subject: clicks."]}], "label": "on_topic", "query": "What is the threshold value for drift on clicks?", "split": "tuning"}
 {"case_id": "ENT-ON8", "expected": [{"source_record_id": "rollback_4131556232024bc0899cd38bd2decad3"}], "label": "on_topic", "query": "What was the subject of the rollback event?", "split": "tuning"}
 {"case_id": "ENT-ON9", "expected": [{"source_entity": "prediction_outputs", "text_contains": ["Prediction source: batch.", "Entity type: funnel_day."]}], "label": "on_topic", "query": "Which batch predictions exist for funnel_day entities?", "split": "tuning"}
-{"case_id": "ENT-ON10", "expected": [{"source_record_id": "2087ae5c-a003-4448-a59e-7e36780a67a5"}], "label": "on_topic", "query": "What is the anomaly score of prediction 2087ae5c-a003-4448-a59e-7e36780a67a5?", "split": "tuning"}
+{"case_id": "ENT-ON10", "expected": [{"source_record_id": "bf582c92-5bf6-4151-93f3-545f8f1d5079"}], "label": "on_topic", "query": "What is the anomaly score of prediction bf582c92-5bf6-4151-93f3-545f8f1d5079?", "split": "tuning"}
 {"case_id": "ENT-ON11", "expected": [{"source_entity": "prediction_outputs", "text_contains": ["Prediction status: success."]}], "label": "on_topic", "query": "Which predictions have prediction status success?", "split": "tuning"}
 {"case_id": "V-ON1", "expected": [{"source_record_id": "isolation_forest:v003"}], "label": "on_topic", "query": "Is v003 approved for production?", "split": "tuning"}
 {"case_id": "V-ON2", "expected": [{"source_record_id": "isolation_forest:v005"}], "label": "on_topic", "query": "What is the training dataset id of v005?", "split": "tuning"}
-{"case_id": "V-ON3", "expected": [{"source_record_id": "isolation_forest:v006"}], "label": "on_topic", "query": "Which model has the active pointer?", "split": "tuning"}
+{"case_id": "V-ON3", "expected": [{"source_record_id": "isolation_forest:v007"}], "label": "on_topic", "query": "Which model has the active pointer?", "split": "tuning"}
 {"case_id": "V-ON4", "expected": [{"source_record_id": "isolation_forest:v002"}], "label": "on_topic", "query": "When did training finish for isolation_forest v002?", "split": "tuning"}
 {"case_id": "V-ON5", "expected": [{"source_record_id": "isolation_forest:v004"}], "label": "on_topic", "query": "What do the notes say about the segmented model?", "split": "tuning"}
 {"case_id": "V-ON6", "expected": [{"source_entity": "drift_validation_rollback", "text_contains": ["Subject: lifetime_value."]}], "label": "on_topic", "query": "What is the drift metric value for lifetime_value?", "split": "tuning"}
