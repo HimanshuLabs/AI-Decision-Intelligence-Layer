@@ -1,4 +1,4 @@
-"""Run local source extraction for Project 5.
+"""Run local source extraction for AI-Decision-Intelligence-Layer.
 
 The runner writes extracted source records as JSONL for downstream RAG
 document generation. It degrades gracefully when optional local Project
@@ -6,18 +6,18 @@ databases are not running.
 
 Modes:
 - sample: extract only committed repo-local sample data
-- local: run all local Project 1-4 adapter shells
-- project4: read the three Project 4 integration views through the read-only
+- local: run all local upstream adapter shells
+- project4: read the three ML-Pipeline-Anomaly-Detection integration views through the read-only
   reader, and nothing else. Predictions and drift rows are bounded slices. A
   failed read exits non-zero and leaves the previous extract file untouched.
-- project1: read the first users, by ascending user_id, of the Project 1
+- project1: read the first users, by ascending user_id, of the Real-time-personalization-pipeline
   feature API on 127.0.0.1, and nothing else. A failed read exits non-zero and leaves the
   previous extract file untouched.
 
 A bounded read says so. Every source of the summary carries record_count,
 slice_limit and truncated, and the completion line ends with the number of
-truncated sources. The Project 4 predictions source also carries the batch run
-it was read from (batch_run_id, null when Project 4 holds no batch run) and
+truncated sources. The ML-Pipeline-Anomaly-Detection predictions source also carries the batch run
+it was read from (batch_run_id, null when the anomaly platform holds no batch run) and
 selection_row_count, the anomalies of that run before the slice limit.
 """
 
@@ -120,7 +120,7 @@ def build_sample_extraction_results(repo_root: Path) -> tuple[ExtractionResult, 
 
 
 def build_local_extraction_results(repo_root: Path) -> tuple[ExtractionResult, ...]:
-    """Build extraction results for all local Project 1-4 adapter bundles."""
+    """Build extraction results for all local upstream adapter bundles."""
     results: list[ExtractionResult] = []
 
     results.extend(build_project1_source_adapters(repo_root=repo_root).extract_all())
@@ -131,7 +131,7 @@ def build_local_extraction_results(repo_root: Path) -> tuple[ExtractionResult, .
 
 
 def build_project4_view_reader() -> Project4ViewReader:
-    """Build the read-only reader for the Project 4 integration views."""
+    """Build the read-only reader for the ML-Pipeline-Anomaly-Detection integration views."""
     return Project4ViewReader(config=default_project4_postgres_config())
 
 
@@ -141,7 +141,8 @@ def project4_read_message(view: Project4ViewSpec, read: Project4ViewRead) -> str
         run = read.batch_run
         if run is None or run.batch_run_id is None or run.recorded_at is None:
             return (
-                f"Project 4 holds no batch run: read 0 anomalies from {view.qualified_name} "
+                f"ML-Pipeline-Anomaly-Detection holds no batch run: read 0 anomalies "
+                f"from {view.qualified_name} "
                 f"({read.total_row_count} rows in the view; online predictions are not "
                 f"indexed); slice limit {read.slice_limit}, truncated "
                 f"{str(read.truncated).lower()}."
@@ -166,10 +167,11 @@ def project4_read_message(view: Project4ViewSpec, read: Project4ViewRead) -> str
 
 
 def build_project4_extraction_results() -> tuple[ExtractionResult, ...]:
-    """Read the three Project 4 views and nothing else.
+    """Read the three ML-Pipeline-Anomaly-Detection views and nothing else.
 
     Either every view is read and converted, or an error is raised and no
-    result is returned. Project 1 and Project 2 are never touched.
+    result is returned. The feature pipeline and Batch-Lakehouse-Marketing-Analytics are never
+    touched.
     """
     reads = build_project4_view_reader().read_all()
     results: list[ExtractionResult] = []
@@ -183,7 +185,8 @@ def build_project4_extraction_results() -> tuple[ExtractionResult, ...]:
             document_id = build_document_id(record.to_source_metadata())
             if document_id in document_ids:
                 raise Project4ReaderError(
-                    f"Two Project 4 rows map to the same document id {document_id}."
+                    f"Two ML-Pipeline-Anomaly-Detection rows map to the same document id "
+                    f"{document_id}."
                 )
             document_ids.add(document_id)
 
@@ -209,12 +212,13 @@ def build_project4_extraction_results() -> tuple[ExtractionResult, ...]:
 
 
 def build_project1_features_reader() -> Project1FeaturesReader:
-    """Build the reader for the Project 1 feature API on the loopback address."""
+    """Build the reader for the Real-time-personalization-pipeline feature API on the loopback
+    address."""
     return Project1FeaturesReader()
 
 
 def build_project1_extraction_results() -> tuple[ExtractionResult, ...]:
-    """Read the first users of the Project 1 feature API and nothing else.
+    """Read the first users of the Real-time-personalization-pipeline feature API and nothing else.
 
     Either the whole slice is read and converted, or an error is raised and no
     result is returned. No database, no broker and no other project is touched.
@@ -224,7 +228,9 @@ def build_project1_extraction_results() -> tuple[ExtractionResult, ...]:
     document_ids = {build_document_id(record.to_source_metadata()) for record in records}
 
     if len(document_ids) != len(records):
-        raise Project1FeaturesReaderError("Two Project 1 users map to the same document id.")
+        raise Project1FeaturesReaderError(
+            "Two Real-time-personalization-pipeline users map to the same document id."
+        )
 
     return (
         successful_extraction(
@@ -310,7 +316,7 @@ def write_summary_json(summary: dict[str, Any], output_path: Path) -> None:
 def build_argument_parser() -> argparse.ArgumentParser:
     """Build the command-line parser."""
     parser = argparse.ArgumentParser(
-        description="Extract local Project 1-4 sources into JSONL records."
+        description="Extract local upstream sources into JSONL records."
     )
     parser.add_argument(
         "--mode",
@@ -322,7 +328,7 @@ def build_argument_parser() -> argparse.ArgumentParser:
         "--repo-root",
         type=Path,
         default=Path(__file__).resolve().parents[1],
-        help="Project 5 repository root.",
+        help="AI-Decision-Intelligence-Layer repository root.",
     )
     parser.add_argument(
         "--output",
@@ -354,7 +360,7 @@ def main(argv: list[str] | None = None) -> int:
             results = build_project4_extraction_results()
         except (Project4ReaderError, ValueError) as error:
             print(
-                f"Project 4 extraction failed: {error} "
+                f"ML-Pipeline-Anomaly-Detection extraction failed: {error} "
                 "Nothing was written; the previous extract file is untouched.",
                 file=sys.stderr,
             )
@@ -364,7 +370,7 @@ def main(argv: list[str] | None = None) -> int:
             results = build_project1_extraction_results()
         except (Project1FeaturesReaderError, ValueError) as error:
             print(
-                f"Project 1 extraction failed: {error} "
+                f"Real-time-personalization-pipeline extraction failed: {error} "
                 "Nothing was written; the previous extract file is untouched.",
                 file=sys.stderr,
             )

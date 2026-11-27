@@ -3,7 +3,7 @@
 This script is intentionally not part of CI. It requires a running local Ollama
 runtime and the configured model to be present locally.
 
-Default Project 5 LLM decision:
+Default AI-Decision-Intelligence-Layer LLM decision:
 - provider: Ollama
 - model: llama3.2:3b
 - temperature: 0.0
@@ -31,7 +31,9 @@ from project5_ai.llm import (
 from project5_ai.llm.base import LlmProviderError, LlmProviderUnavailableError
 
 DEFAULT_PROMPT_CONFIG_PATH = Path("config/prompts.yaml")
-DEFAULT_SMOKE_QUESTION = "What happened in the supplied Project 1 evidence?"
+DEFAULT_SMOKE_QUESTION = (
+    "What happened in the supplied Real-time-personalization-pipeline evidence?"
+)
 DEFAULT_SMOKE_DOCUMENT_ID = "smoke_project1_evt_sample_001"
 DEFAULT_SMOKE_CITATION = "[1]"
 DEFAULT_SMOKE_EVIDENCE_TEXT = (

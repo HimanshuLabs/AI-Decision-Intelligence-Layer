@@ -1,9 +1,9 @@
-# Project 5 Architecture
+# AI-Decision-Intelligence-Layer Architecture
 
 ## Scope
 
-Project 5 is a local-first AI Decision Intelligence Layer built over the data
-platform work in Projects 1–4.
+This repository is a local-first AI Decision Intelligence Layer built over the data
+platform work in the upstream repositories (Real-time-personalization-pipeline, Batch-Lakehouse-Marketing-Analytics and ML-Pipeline-Anomaly-Detection).
 
 It is not a generic chatbot. Retrieval is the evidence layer. Optional LLM
 generation happens only after retrieval returns usable evidence.
@@ -19,12 +19,12 @@ generation happens only after retrieval returns usable evidence.
 
 ## Platform inputs
 
-| Source project | Role in Project 5 |
+| Source project | Role in AI-Decision-Intelligence-Layer |
 |---|---|
-| Project 1 | Streaming events, feature-serving context, replay, and operational evidence |
-| Project 2 | Batch lakehouse and marketing analytics context |
-| Project 3 | Warehouse, marts, SCD2, and reporting context within the Project 2 platform |
-| Project 4 | Model versions, anomaly outputs, drift checks, rollback, and ML operations context |
+| Real-time-personalization-pipeline | Streaming events, feature-serving context, replay, and operational evidence |
+| Batch-Lakehouse-Marketing-Analytics | Batch lakehouse and marketing analytics context |
+| Batch-Lakehouse-Marketing-Analytics, warehouse layer | Warehouse, marts, SCD2, and reporting context within the lakehouse |
+| ML-Pipeline-Anomaly-Detection | Model versions, anomaly outputs, drift checks, rollback, and ML operations context |
 
 The current pipeline uses deterministic local source extracts and sample
 artifacts. It does not claim live ingestion from every upstream source.

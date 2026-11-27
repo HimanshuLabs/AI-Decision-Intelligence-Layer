@@ -56,7 +56,7 @@ def collect_targets(value: Any) -> list[str]:
 def test_project5_grafana_dashboard_json_exists_and_is_valid() -> None:
     dashboard = load_dashboard()
 
-    assert dashboard["title"] == "Project 5 API Observability"
+    assert dashboard["title"] == "AI-Decision-Intelligence-Layer API Observability"
     assert dashboard["uid"] == "project5-api-observability"
     assert dashboard["schemaVersion"] >= 39
     assert "local-first" in dashboard["tags"]
@@ -119,7 +119,7 @@ def test_project5_grafana_dashboard_explains_tracked_signals() -> None:
     content = guide_panel["options"]["content"]
 
     expected_phrases = (
-        "live local behavior of the Project 5 RAG API",
+        "live local behavior of the AI-Decision-Intelligence-Layer RAG API",
         "Request volume",
         "Retrieval latency p95",
         "Answer generation latency p95",

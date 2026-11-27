@@ -109,7 +109,7 @@ PROJECT4_LINEAGE_KEYS = (
     "schema_version",
 )
 
-# Rows shaped like the live Project 4 integration views. Structural values
+# Rows shaped like the live ML-Pipeline-Anomaly-Detection integration views. Structural values
 # (versions, statuses, flags, ids, timestamps, nulls) repeat rows read through
 # the views. Free text (notes, message, triggered_by) is reworded, and the
 # prediction row is illustrative.

@@ -38,7 +38,7 @@ def test_parse_config_defaults_match_project_ollama_decision() -> None:
     assert config.prompt_config_path == Path("config/prompts.yaml")
     assert config.prompt_template_name == "grounded_answer"
     assert config.timeout_seconds == 120.0
-    assert "Project 1" in config.question
+    assert "Real-time-personalization-pipeline" in config.question
     assert "evt_sample_001" in config.evidence_text
     assert "sku_001" in config.evidence_text
 

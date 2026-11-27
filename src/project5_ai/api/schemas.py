@@ -1,4 +1,4 @@
-"""Pydantic contracts for the Project 5 retrieval API.
+"""Pydantic contracts for the AI-Decision-Intelligence-Layer retrieval API.
 
 These models define the external API boundary only. They do not execute
 retrieval, routing, reranking, indexing, LLM generation, or persistence.
@@ -362,7 +362,7 @@ class IndexSourceRead(BaseModel):
 
 
 class IndexBatchRunSourceRead(IndexSourceRead):
-    """The read of a source taken from one batch run: the Project 4 predictions.
+    """The read of a source taken from one batch run: the ML-Pipeline-Anomaly-Detection predictions.
 
     batch_run_id names the run, or is null when the source held no batch run.
     selection_row_count is how many records the selection of that run matched

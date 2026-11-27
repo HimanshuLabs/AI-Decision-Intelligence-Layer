@@ -21,7 +21,7 @@ def clear_settings_cache(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_settings_load_local_defaults() -> None:
     settings = get_settings()
 
-    assert settings.app_name == "Project 5 AI Decision Intelligence Layer"
+    assert settings.app_name == "AI Decision Intelligence Layer"
     assert settings.app_mode is AppMode.LOCAL
     assert settings.environment == "local"
 

@@ -1,9 +1,9 @@
 apiVersion: 1
 
 providers:
-  - name: Project 5 Dashboards
+  - name: AI-Decision-Intelligence-Layer Dashboards
     orgId: 1
-    folder: Project 5
+    folder: AI-Decision-Intelligence-Layer
     type: file
     disableDeletion: false
     updateIntervalSeconds: 10

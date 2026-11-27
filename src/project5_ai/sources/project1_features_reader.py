@@ -1,8 +1,9 @@
-"""Read-only reader for the Project 1 feature API.
+"""Read-only reader for the Real-time-personalization-pipeline feature API.
 
-Project 5 reads Project 1 only through its HTTP API on the loopback address:
-GET /health once, then GET /features page by page. It holds no Project 1
-database identity and opens no connection to the Project 1 database or broker.
+AI-Decision-Intelligence-Layer reads the feature pipeline only through its HTTP API on the loopback
+address: GET /health once, then GET /features page by page. It holds no
+Real-time-personalization-pipeline database identity and opens no connection to the
+Real-time-personalization-pipeline database or broker.
 
 Rules this module keeps:
 
@@ -11,7 +12,7 @@ Rules this module keeps:
   and a redirect is an error, so a request cannot leave the loopback address.
 - Only GET is sent. Every request has a timeout. Nothing is retried: one walk
   sends one health request and one request per page.
-- A walk is not a database snapshot. Project 1 replaces its feature table when
+- A walk is not a database snapshot. The feature pipeline replaces its feature table when
   it publishes, so every row of one walk must carry the same
   features_computed_at. Two values mean the table changed during the walk, and
   the read fails.
@@ -21,8 +22,8 @@ Rules this module keeps:
   that the ids are contiguous or that the first one is 1.
 - The read is a bounded slice: the first slice_limit users by ascending
   user_id, and nothing after them. The slice is a fixed choice in this module.
-  When Project 1 holds more users, the read says so with truncated = True.
-  That is decided from next_after_user_id of the last page read: Project 1
+  When the feature pipeline holds more users, the read says so with truncated = True.
+  That is decided from next_after_user_id of the last page read: the feature pipeline
   sets it only when a later user exists. No extra request is sent, and no
   row after the slice is requested or received.
 - Every other limit is a hard stop: a response over max_response_bytes or a
@@ -36,7 +37,7 @@ Error messages name the step, the HTTP status and field names. They never
 carry a field value or the text of a response.
 
 What a record keeps. recency_hours and features_computed_at change every time
-Project 1 publishes, for every user, even when nothing else about the user
+the feature pipeline publishes, for every user, even when nothing else about the user
 changed. They are kept beside the record as extraction metadata and left out
 of its payload, so an unchanged user gives the same record hash and the same
 document on every run. last_event_timestamp carries the same information as
@@ -123,7 +124,8 @@ FIELD_NAMES_SHOWN: Final[int] = 5
 
 
 class Project1FeaturesReaderError(RuntimeError):
-    """A Project 1 read was refused or failed. The message is safe to log."""
+    """A Real-time-personalization-pipeline read was refused or failed. The message is
+    safe to log."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,7 +158,7 @@ class Project1ReadSettings:
 class Project1FeaturesRead:
     """The rows of one slice, with the one publish timestamp they share.
 
-    truncated is True when Project 1 holds users after the last row read.
+    truncated is True when the feature pipeline holds users after the last row read.
     slice_limit is the most rows this read could have taken.
     """
 
@@ -272,7 +274,7 @@ class Project1FeaturesReader:
 
     @property
     def base_url(self) -> str:
-        """Return the fixed loopback address of the Project 1 API."""
+        """Return the fixed loopback address of the Real-time-personalization-pipeline API."""
         return f"http://{PROJECT1_API_HOST}:{self.port}"
 
     def read_slice(self) -> Project1FeaturesRead:
@@ -305,7 +307,8 @@ class Project1FeaturesReader:
                     snapshot = row[SNAPSHOT_FIELD]
                 elif row[SNAPSHOT_FIELD] != snapshot:
                     raise Project1FeaturesReaderError(
-                        "Rows carry more than one features_computed_at: Project 1 "
+                        "Rows carry more than one features_computed_at: "
+                        "Real-time-personalization-pipeline "
                         "published during the walk. Nothing was read. Run it again."
                     )
                 rows.append(row)
@@ -317,7 +320,7 @@ class Project1FeaturesReader:
                     "next_after_user_id is not the last user_id of its page. Nothing was read."
                 )
             if len(rows) >= slice_limit:
-                # Project 1 names a next page only when a later user exists.
+                # The feature pipeline names a next page only when a later user exists.
                 truncated = True
                 break
 

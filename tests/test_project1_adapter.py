@@ -1,4 +1,4 @@
-"""Tests for Project 1 source adapter bundle."""
+"""Tests for Real-time-personalization-pipeline source adapter bundle."""
 
 from __future__ import annotations
 

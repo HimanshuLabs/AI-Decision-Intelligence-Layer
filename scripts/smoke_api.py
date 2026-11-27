@@ -1,4 +1,4 @@
-"""Smoke-check a running local Project 5 Retrieval API.
+"""Smoke-check a running local AI-Decision-Intelligence-Layer Retrieval API.
 
 The script is intentionally local-first and dependency-light. It does not start
 the API, does not require Ollama, does not require paid APIs, and does not write
@@ -44,12 +44,12 @@ class ApiSmokeCheck:
 def parse_args() -> argparse.Namespace:
     """Parse command-line arguments."""
     parser = argparse.ArgumentParser(
-        description="Smoke-check a running local Project 5 API.",
+        description="Smoke-check a running local AI-Decision-Intelligence-Layer API.",
     )
     parser.add_argument(
         "--base-url",
         default="http://127.0.0.1:8005",
-        help="Base URL for the running Project 5 API.",
+        help="Base URL for the running AI-Decision-Intelligence-Layer API.",
     )
     parser.add_argument(
         "--timeout-seconds",

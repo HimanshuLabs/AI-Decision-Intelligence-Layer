@@ -2,7 +2,7 @@
 
 ## Current local implementation
 
-Project 5 implements a local evidence-retrieval layer over generated RAG chunks.
+AI-Decision-Intelligence-Layer implements a local evidence-retrieval layer over generated RAG chunks.
 
 Implemented locally:
 
@@ -157,7 +157,7 @@ When the local index has no evidence matching a filter, retrieval returns an
 empty result rather than inventing evidence.
 
 For example, filtering to `source_project=project4` correctly returns zero
-results when Project 4 artifacts are not present in the local index snapshot.
+results when ML-Pipeline-Anomaly-Detection artifacts are not present in the local index snapshot.
 
 ### Local CLI usage
 
@@ -255,7 +255,7 @@ Metadata filters work across all modes:
       --mode hybrid \
       --source-project project4
 
-Current local limitation: the generated sample index is intentionally tiny. If it only contains Project 1 sample chunks, a Project 4 query cannot retrieve real Project 4 evidence unless Project 4 documents have been extracted, chunked, embedded, and indexed.
+Current local limitation: the generated sample index is intentionally tiny. If it only contains Real-time-personalization-pipeline sample chunks, an ML-Pipeline-Anomaly-Detection query cannot retrieve real ML-Pipeline-Anomaly-Detection evidence unless ML-Pipeline-Anomaly-Detection documents have been extracted, chunked, embedded, and indexed.
 
 In that case, `--source-project project4` correctly returns zero results rather than inventing evidence.
 
@@ -263,7 +263,7 @@ This is still retrieval-only. No answer generation and no LLM call happen in thi
 
 ## Query Router and Controlled Tool Boundaries
 
-Project 5 uses a deterministic query router to classify a request into one
+This repository uses a deterministic query router to classify a request into one
 approved decision-intelligence path. It is not an open-ended agent and does not
 execute arbitrary tools.
 
@@ -271,7 +271,7 @@ The router can select only these controlled routes:
 
 * `sql_query` for structured warehouse-style analytics questions.
 * `vector_search` for semantic retrieval questions.
-* `anomaly_search` for Project 4 anomaly or model-output questions.
+* `anomaly_search` for ML-Pipeline-Anomaly-Detection anomaly or model-output questions.
 * `metric_summary` for observability, latency, freshness, and platform-metric questions.
 
 The router returns a `QueryRouteDecision` containing the original query, selected
@@ -292,7 +292,7 @@ Current local boundaries:
 
 * The router itself does not invoke the retrieval service.
 * SQL execution is not implemented.
-* Project 4 anomaly backend lookup is not implemented.
+* ML-Pipeline-Anomaly-Detection anomaly backend lookup is not implemented.
 * Metrics backend lookup is not implemented.
 * No LLM participates in query routing.
 
@@ -302,7 +302,7 @@ retrieved or tool-returned evidence.
 
 ### Heuristic reranking
 
-Project 5 supports deterministic local reranking after vector, keyword, or
+This repository supports deterministic local reranking after vector, keyword, or
 hybrid retrieval. Reranking is a post-retrieval step only. It does not replace
 metadata filtering, hybrid fusion, source lineage, or controlled routing.
 

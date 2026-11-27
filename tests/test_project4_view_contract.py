@@ -1,6 +1,6 @@
-"""Tests that the Project 4 view contract matches what was verified live.
+"""Tests that the ML-Pipeline-Anomaly-Detection view contract matches what was verified live.
 
-The expected signatures below were read from the live Project 4 database as the
+The expected signatures below were read from the live ML-Pipeline-Anomaly-Detection database as the
 read-only reader role. The tests recompute each signature from the committed
 column lists, in the YAML contract and in the code, so a changed, added,
 removed, or reordered column fails here.

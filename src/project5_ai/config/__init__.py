@@ -1,1 +1,1 @@
-"""Configuration package for Project 5."""
+"""Configuration package for AI-Decision-Intelligence-Layer."""

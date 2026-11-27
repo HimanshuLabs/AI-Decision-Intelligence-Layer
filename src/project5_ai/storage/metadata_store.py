@@ -1,4 +1,4 @@
-"""Metadata storage interface for Project 5.
+"""Metadata storage interface for AI-Decision-Intelligence-Layer.
 
 This module defines the contract for metadata persistence without opening
 database connections at import time.

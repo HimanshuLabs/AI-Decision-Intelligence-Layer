@@ -1,4 +1,4 @@
-"""Controlled tool boundaries for Project 5 query routing."""
+"""Controlled tool boundaries for AI-Decision-Intelligence-Layer query routing."""
 
 from project5_ai.tools.anomaly_tool import execute_anomaly_search_tool
 from project5_ai.tools.metrics_tool import execute_metric_summary_tool

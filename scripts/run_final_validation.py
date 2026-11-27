@@ -12,7 +12,7 @@ from project5_ai.validation.final_validation import run_final_validation
 def parse_args() -> argparse.Namespace:
     """Parse final-validation command-line arguments."""
     parser = argparse.ArgumentParser(
-        description="Run deterministic Project 5 final validation checks.",
+        description="Run deterministic AI-Decision-Intelligence-Layer final validation checks.",
     )
     parser.add_argument(
         "--repo-root",

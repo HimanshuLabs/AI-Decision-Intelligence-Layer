@@ -2,7 +2,7 @@
 
 Tests copy this file to <directory>/psycopg/__init__.py and put the directory
 first on PYTHONPATH. It opens no socket. It answers exactly the statements the
-Project 4 reader issues, with rows shaped like the three integration views and
+ML-Pipeline-Anomaly-Detection reader issues, with rows shaped like the three integration views and
 the Python types a real driver returns.
 
 It runs no SQL. The selection rules of the two sliced views are written out

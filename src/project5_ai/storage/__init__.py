@@ -1,1 +1,1 @@
-"""Storage interfaces for Project 5 metadata and lineage."""
+"""Storage interfaces for AI-Decision-Intelligence-Layer metadata and lineage."""

@@ -1,4 +1,4 @@
-# Prometheus scrapes the containerised Project 5 API (docker-compose.api.yml)
+# Prometheus scrapes the containerised AI-Decision-Intelligence-Layer API (docker-compose.api.yml)
 # by service name over that stack's compose network. The API is published on the
 # host as 127.0.0.1:8005 only. An API started on the host is not scraped.
 

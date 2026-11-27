@@ -5,7 +5,7 @@
 **Status: local validation passed. This is not production sign-off.**
 
 This report records the final validation evidence collected on June 24,
-2026 for the Project 5 AI Decision Intelligence Layer.
+2026 for AI-Decision-Intelligence-Layer.
 
 The report baseline was commit `beaffd6` before this documentation change.
 At that point, the local branch was ahead of `origin/main` by three commits.
@@ -47,7 +47,7 @@ Generated validation output remains ignored by Git.
 
 ## Local retrieval corpus and pipeline state
 
-The validated local corpus contains two deterministic Project 1 streaming-event
+The validated local corpus contains two deterministic Real-time-personalization-pipeline streaming-event
 chunks. The local NumPy vector index reports:
 
 - collection: `project5_local`;
@@ -58,7 +58,7 @@ chunks. The local NumPy vector index reports:
 - failed required artifacts: `0`.
 
 This validates the local retrieval mechanics and lineage fields. It does not
-prove comprehensive ingestion of Projects 1 through 4.
+prove comprehensive ingestion of the upstream repositories (Real-time-personalization-pipeline, Batch-Lakehouse-Marketing-Analytics and ML-Pipeline-Anomaly-Detection).
 
 ## Retrieval API and grounded answer validation
 
@@ -71,7 +71,7 @@ Validated endpoint behavior:
 |---|---|
 | `GET /health` | `200` |
 | `GET /metrics` | Prometheus text exposition |
-| `POST /retrieve` | `200`, two Project 1 evidence chunks |
+| `POST /retrieve` | `200`, two Real-time-personalization-pipeline evidence chunks |
 | `POST /answer` | `200`, retrieval-first mock answer with two citations |
 | OpenAPI contract | `/health`, `/metrics`, `/retrieve`, and `/answer` present |
 
@@ -112,8 +112,8 @@ not a runtime performance metric.
 The Airflow DAG test ran the deterministic RAG evaluation dataset with three
 cases:
 
-- two Project 1 evidence-retrieval cases;
-- one Project 4 insufficient-evidence case.
+- two Real-time-personalization-pipeline evidence-retrieval cases;
+- one ML-Pipeline-Anomaly-Detection insufficient-evidence case.
 
 Recorded local metrics:
 
@@ -164,7 +164,7 @@ the session; the repository manifests were valid throughout.
 
 ### Historical pod restart evidence
 
-The ready Project 5 pod reported five historical restarts. The current
+The ready AI-Decision-Intelligence-Layer pod reported five historical restarts. The current
 container was running and ready during final validation.
 
 Retained evidence showed:
@@ -180,8 +180,8 @@ resilience, failure recovery, or production stability.
 
 ## Current local boundaries
 
-- The local runtime corpus contains only two Project 1 sample chunks.
-- Project 2, Project 3, and Project 4 runtime ingestion is not demonstrated
+- The local runtime corpus contains only two Real-time-personalization-pipeline sample chunks.
+- Batch-Lakehouse-Marketing-Analytics (with its warehouse layer) and ML-Pipeline-Anomaly-Detection runtime ingestion is not demonstrated
   by the validated local index.
 - The mock provider is not a production LLM-quality evaluation.
 - Optional Ollama runtime was not revalidated in this final pass.

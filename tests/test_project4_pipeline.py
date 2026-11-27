@@ -1,4 +1,4 @@
-"""Tests for the Project 4 mode of the extract script and the local pipeline.
+"""Tests for the ML-Pipeline-Anomaly-Detection mode of the extract script and the local pipeline.
 
 No test here opens a database connection or a socket. Tests that run the stage
 scripts put a stand-in driver (tests/fake_psycopg_driver.py) first on

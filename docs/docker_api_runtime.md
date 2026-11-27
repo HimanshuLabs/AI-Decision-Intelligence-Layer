@@ -1,6 +1,6 @@
 # Local API Docker runtime
 
-Project 5 provides a local Docker runtime for the FastAPI retrieval and grounded
+AI-Decision-Intelligence-Layer provides a local Docker runtime for the FastAPI retrieval and grounded
 answer API.
 
 This runtime is intentionally API-only. It is not a full platform deployment.
@@ -9,7 +9,7 @@ This runtime is intentionally API-only. It is not a full platform deployment.
 
 Implemented locally:
 
-- Dockerfile for the Project 5 FastAPI retrieval API.
+- Dockerfile for the AI-Decision-Intelligence-Layer FastAPI retrieval API.
 - .dockerignore for excluding local runtime state from the image build context.
 - docker-compose.api.yml for running the API on 127.0.0.1:8005.
 - Read-only bind mounts for ./data/generated/vector_index and ./data/generated/state.
@@ -62,13 +62,13 @@ returning local paths, raw vectors, prompts, or generated artifact payloads.
 
 ## Ports
 
-The API compose file binds only the Project 5 API port:
+The API compose file binds only the AI-Decision-Intelligence-Layer API port:
 
 - 127.0.0.1:8005 to container port 8005
 
-It does not bind Project 5 Airflow, Prometheus, Grafana, or PostgreSQL ports.
+It does not bind AI-Decision-Intelligence-Layer Airflow, Prometheus, Grafana, or PostgreSQL ports.
 
-Reserved Project 5 local ports:
+Reserved AI-Decision-Intelligence-Layer local ports:
 
 | Service | Port |
 | --- | ---: |
@@ -76,7 +76,7 @@ Reserved Project 5 local ports:
 | Airflow UI | 8085 |
 | Prometheus | 9095 |
 | Grafana | 3005 |
-| Project 5 PostgreSQL reservation; not used by this API Docker runtime | 5436 |
+| AI-Decision-Intelligence-Layer PostgreSQL reservation; not used by this API Docker runtime | 5436 |
 
 Only 8005 is used by docker-compose.api.yml.
 

@@ -62,7 +62,7 @@ def test_ci_cd_doc_documents_local_first_boundaries() -> None:
 def test_ci_cd_doc_does_not_claim_deployment() -> None:
     doc = read_doc().lower()
 
-    assert "does not deploy project 5" in doc
+    assert "does not deploy ai-decision-intelligence-layer" in doc
     assert "push images to a registry" in doc
     assert "run kubernetes" in doc
     assert "promote changes to any environment" in doc

@@ -1,1 +1,1 @@
-"""Source inventory utilities for Project 5."""
+"""Source inventory utilities for AI-Decision-Intelligence-Layer."""

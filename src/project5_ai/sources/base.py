@@ -45,7 +45,7 @@ def _require_timezone_aware(value: datetime, field_name: str) -> datetime:
 
 @dataclass(frozen=True, slots=True)
 class ExtractedSourceRecord:
-    """One source record extracted from Projects 1-4 for later RAG textification."""
+    """One source record extracted from an upstream repository for later RAG textification."""
 
     source_id: str
     source_project: str

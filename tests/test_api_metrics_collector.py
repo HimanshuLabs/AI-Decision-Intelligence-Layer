@@ -1,4 +1,4 @@
-"""Tests for Project 5 API Prometheus metrics collectors."""
+"""Tests for AI-Decision-Intelligence-Layer API Prometheus metrics collectors."""
 
 from __future__ import annotations
 

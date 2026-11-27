@@ -29,7 +29,7 @@ def get(path: str) -> httpx.Response:
 def test_create_app_exposes_fastapi_metadata() -> None:
     created_app = create_app()
 
-    assert created_app.title == "Project 5 Retrieval API"
+    assert created_app.title == "AI-Decision-Intelligence-Layer Retrieval API"
     assert created_app.version == API_VERSION
 
 

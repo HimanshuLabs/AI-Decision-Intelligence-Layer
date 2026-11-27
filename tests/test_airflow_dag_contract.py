@@ -1,6 +1,6 @@
-"""Static contract tests for the Project 5 Airflow DAG.
+"""Static contract tests for the AI-Decision-Intelligence-Layer Airflow DAG.
 
-These tests intentionally do not import Airflow. The main Project 5 app test
+These tests intentionally do not import Airflow. The main AI-Decision-Intelligence-Layer app test
 environment must stay Airflow-free; Airflow parsing is validated separately
 with the isolated Airflow runtime.
 """

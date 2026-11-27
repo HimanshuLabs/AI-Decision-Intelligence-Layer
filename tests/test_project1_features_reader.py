@@ -1,6 +1,7 @@
-"""Tests for the Project 1 feature API reader and the project1 pipeline mode.
+"""Tests for the Real-time-personalization-pipeline feature API reader and the project1 pipeline
+mode.
 
-No test needs Project 1. Each one runs a stand-in server on a free loopback
+No test needs the feature pipeline. Each one runs a stand-in server on a free loopback
 port (tests/project1_api_stand_in.py) and points the reader at that port.
 """
 
@@ -733,7 +734,9 @@ def test_a_failure_in_the_middle_of_a_read_writes_nothing(
     assert len(feature_paths(api)) == 2
     assert output.read_text(encoding="utf-8") == "previous extract\n"
     assert not output.with_suffix(".summary.json").exists()
-    assert captured.err.startswith("Project 1 extraction failed: A row carries fields outside")
+    assert captured.err.startswith(
+        "Real-time-personalization-pipeline extraction failed: A row carries fields outside"
+    )
     assert PERSONAL_VALUE not in captured.err + captured.out
 
 
@@ -753,7 +756,9 @@ def test_a_failed_read_writes_nothing_and_keeps_the_previous_extract(
     captured = capsys.readouterr()
     assert output.read_text(encoding="utf-8") == "previous extract\n"
     assert not output.with_suffix(".summary.json").exists()
-    assert captured.err.startswith("Project 1 extraction failed: A row carries fields outside")
+    assert captured.err.startswith(
+        "Real-time-personalization-pipeline extraction failed: A row carries fields outside"
+    )
     assert "Nothing was written; the previous extract file is untouched." in captured.err
     assert PERSONAL_VALUE not in captured.err + captured.out
 

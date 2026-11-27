@@ -1,7 +1,7 @@
-"""A stand-in for the Project 1 feature API, for tests only.
+"""A stand-in for the Real-time-personalization-pipeline feature API, for tests only.
 
 It listens on 127.0.0.1 on a free port and answers GET /health and
-GET /features the way Project 1 does: keyset pages by integer user_id, with
+GET /features the way the feature pipeline does: keyset pages by integer user_id, with
 items, count and next_after_user_id. A test changes its behaviour through the
 attributes of the server object. Every request it receives is recorded.
 """

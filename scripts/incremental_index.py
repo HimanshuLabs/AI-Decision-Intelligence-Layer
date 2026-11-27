@@ -20,8 +20,8 @@ record per document. Entries of sources that the input does not contain are
 kept from the previous manifest, except that a source the summary read with no
 record, and of which the index holds no document, is recorded with that read.
 A source with no entry is one whose read is not known; it is never reported
-as not truncated. A source read from one batch run, the Project 4
-predictions, also records batch_run_id (null when Project 4 held no batch
+as not truncated. A source read from one batch run, the ML-Pipeline-Anomaly-Detection
+predictions, also records batch_run_id (null when the anomaly platform held no batch
 run) and selection_row_count.
 
 A batch-run read replaces its source. When the summary entry of a source
@@ -443,7 +443,7 @@ def merge_source_reads(
     A source of this input takes the entry of this run's summary, or none when
     the run has no summary. A source this run's summary read with no record,
     and of which the index holds no document, takes that entry too: its read
-    is known and found nothing, such as a prediction read when Project 4 holds
+    is known and found nothing, such as a prediction read when the anomaly platform holds
     no batch run. Any other source keeps its previous entry. Any other source
     with no document left in the index has no entry.
     """

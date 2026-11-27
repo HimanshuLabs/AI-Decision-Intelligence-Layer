@@ -1,4 +1,4 @@
-"""Tests for predefined Project 5 local alert rules."""
+"""Tests for predefined AI-Decision-Intelligence-Layer local alert rules."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Tests for Project 2/3 source adapter bundle."""
+"""Tests for Batch-Lakehouse-Marketing-Analytics source adapter bundle."""
 
 from __future__ import annotations
 

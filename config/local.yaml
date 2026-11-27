@@ -1,7 +1,7 @@
-# Local-first Project 5 settings.
+# Local-first AI-Decision-Intelligence-Layer settings.
 # No paid provider is enabled by default.
 
-app_name: "Project 5 AI Decision Intelligence Layer"
+app_name: "AI Decision Intelligence Layer"
 app_mode: local
 environment: local
 

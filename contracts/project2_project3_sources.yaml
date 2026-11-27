@@ -12,7 +12,7 @@ description: >
   does not prove that Project 2/3 is currently running or locally restored.
 
 local_assumptions:
-  repository_hint: "$HOME/Desktop/Project-2-Batch-Lakehouse-Marketing-Analytics"
+  repository_hint: "Batch-Lakehouse-Marketing-Analytics"
   postgres_host: 127.0.0.1
   postgres_port: 5434
   postgres_database: marketing_analytics
@@ -29,7 +29,7 @@ sources:
     status: optional
     availability: unverified
     domain_tag: marketing_lakehouse
-    expected_path_hint: "$HOME/Desktop/Project-2-Batch-Lakehouse-Marketing-Analytics/data"
+    expected_path_hint: "Batch-Lakehouse-Marketing-Analytics/data"
     description: "Expected local batch lakehouse outputs from Project 2."
     ingestion_mode: planned_batch_scan
     rag_role: "Historical marketing and batch analytics context for document generation."
@@ -107,7 +107,7 @@ sources:
     status: optional
     availability: unverified
     domain_tag: transformation_lineage
-    expected_path_hint: "$HOME/Desktop/Project-2-Batch-Lakehouse-Marketing-Analytics/dbt/target"
+    expected_path_hint: "Batch-Lakehouse-Marketing-Analytics/dbt/target"
     description: "Expected dbt manifest, run results, and test artifacts for warehouse lineage."
     ingestion_mode: planned_batch_scan
     rag_role: "Transformation lineage, model status, and data quality context."

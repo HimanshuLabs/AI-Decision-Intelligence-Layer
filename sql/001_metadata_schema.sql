@@ -1,4 +1,4 @@
--- Project 5 metadata schema.
+-- AI-Decision-Intelligence-Layer metadata schema.
 -- Purpose:
 --   Store lineage, audit, retrieval, answer, evaluation, and alert metadata
 --   for the local-first AI Decision Intelligence Layer.

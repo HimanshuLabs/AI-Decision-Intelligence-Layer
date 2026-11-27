@@ -30,9 +30,10 @@ def test_api_operations_states_current_project_one_only_sample_boundary() -> Non
 
     required = (
         "## Current sample corpus boundary",
-        "two deterministic Project 1",
+        "two deterministic Real-time-personalization-pipeline",
         "`evt_sample_001` and `evt_sample_002`",
-        "Project 2, Project 3, and Project 4",
+        "Batch-Lakehouse-Marketing-Analytics (with its warehouse layer) and "
+        "ML-Pipeline-Anomaly-Detection",
         "runtime evidence is not currently indexed",
         "insufficient evidence rather than inventing an answer",
     )

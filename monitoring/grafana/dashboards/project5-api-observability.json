@@ -432,7 +432,7 @@
       "id": 9,
       "options": {
         "mode": "markdown",
-        "content": "Use this dashboard to read live local behavior of the Project 5 RAG API.\n\n- **Request volume** shows retrieval and answer request rate by status, mode, and provider.\n- **Retrieval latency p95** shows the 95th percentile latency for `/retrieve` requests.\n- **Answer generation latency p95** shows the 95th percentile latency for `/answer` generation.\n- **Empty retrieval and insufficient evidence** shows when a search for `/retrieve` or `/answer` leaves no usable evidence and when an answer is insufficient evidence.\n- **LLM provider usage and failures** shows which provider each request selected, how often a provider was really called, and how often a provider failed.\n- **Local vector index document count** shows the document count of the index the API reads, refreshed when the index files change.\n- **Selected range totals** show total retrieval and answer requests visible in the selected Grafana time window.\n- Zero values are expected for failure or empty-evidence panels when no such events occurred in the selected range.\n\nThis dashboard validates local live observability for Project 5. It does not represent cloud or production HA monitoring."
+        "content": "Use this dashboard to read live local behavior of the AI-Decision-Intelligence-Layer RAG API.\n\n- **Request volume** shows retrieval and answer request rate by status, mode, and provider.\n- **Retrieval latency p95** shows the 95th percentile latency for `/retrieve` requests.\n- **Answer generation latency p95** shows the 95th percentile latency for `/answer` generation.\n- **Empty retrieval and insufficient evidence** shows when a search for `/retrieve` or `/answer` leaves no usable evidence and when an answer is insufficient evidence.\n- **LLM provider usage and failures** shows which provider each request selected, how often a provider was really called, and how often a provider failed.\n- **Local vector index document count** shows the document count of the index the API reads, refreshed when the index files change.\n- **Selected range totals** show total retrieval and answer requests visible in the selected Grafana time window.\n- Zero values are expected for failure or empty-evidence panels when no such events occurred in the selected range.\n\nThis dashboard validates local live observability for AI-Decision-Intelligence-Layer. It does not represent cloud or production HA monitoring."
       },
       "title": "What this dashboard shows",
       "type": "text"
@@ -476,7 +476,7 @@
   },
   "timepicker": {},
   "timezone": "",
-  "title": "Project 5 API Observability",
+  "title": "AI-Decision-Intelligence-Layer API Observability",
   "uid": "project5-api-observability",
   "version": 1,
   "weekStart": ""

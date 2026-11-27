@@ -1,6 +1,6 @@
-# Project 5 Local Airflow Runtime
+# AI-Decision-Intelligence-Layer Local Airflow Runtime
 
-Project 5 uses Apache Airflow as a local orchestration layer for the RAG artifact pipeline.
+This repository uses Apache Airflow as a local orchestration layer for the RAG artifact pipeline.
 
 This Airflow setup is local-first. It is intended to validate operator-driven orchestration on a developer machine without requiring cloud services, managed Airflow, paid APIs, or Dockerized Airflow.
 
@@ -9,9 +9,9 @@ This Airflow setup is local-first. It is intended to validate operator-driven or
 Implemented and validated locally:
 
 * Airflow runtime isolated in `.venv-airflow`
-* Project 5 application runtime remains `.venv`
+* AI-Decision-Intelligence-Layer application runtime remains `.venv`
 * Airflow UI/API bound to `127.0.0.1:8085`
-* Project 1 Airflow port `8080` is not used by Project 5
+* Real-time-personalization-pipeline Airflow port `8080` is not used by this repository
 * DAG file: `dags/project5_local_rag_pipeline.py`
 * DAG ID: `project5_local_rag_pipeline`
 * DAG execution through both CLI trigger and Airflow UI trigger
@@ -31,18 +31,18 @@ GitHub Actions DAG parse validation is implemented separately through the
 
 ## Runtime separation
 
-Project 5 intentionally uses two Python environments:
+This repository intentionally uses two Python environments:
 
 ```text
-.venv          Project 5 app/runtime/tests/pipeline scripts
+.venv          AI-Decision-Intelligence-Layer app/runtime/tests/pipeline scripts
 .venv-airflow  Airflow CLI, API server, scheduler, DAG processor, triggerer
 ```
 
-Airflow must not be installed into the Project 5 app `.venv`.
+Airflow must not be installed into the AI-Decision-Intelligence-Layer app `.venv`.
 
-Project 5 app scripts must not be executed through `.venv-airflow`.
+AI-Decision-Intelligence-Layer app scripts must not be executed through `.venv-airflow`.
 
-The DAG calls the Project 5 app runtime through:
+The DAG calls the AI-Decision-Intelligence-Layer app runtime through:
 
 ```text
 .venv/bin/python scripts/run_local_pipeline.py --stage <stage>
@@ -52,13 +52,13 @@ This preserves dependency isolation and keeps pytest/Ruff validation independent
 
 ## Ports
 
-Project 5 local Airflow uses:
+AI-Decision-Intelligence-Layer local Airflow uses:
 
 ```text
 Airflow UI/API: 127.0.0.1:8085
 ```
 
-Project 5 must not bind Airflow to `8080` because Project 1 owns that port.
+This repository must not bind Airflow to `8080` because the feature pipeline owns that port.
 
 Confirmed runtime validation:
 
@@ -69,7 +69,7 @@ Confirmed runtime validation:
 
 ## Required Airflow runtime components
 
-For the Project 5 Airflow UI and DAG execution to work locally, start all four components:
+For the AI-Decision-Intelligence-Layer Airflow UI and DAG execution to work locally, start all four components:
 
 ```text
 api-server
@@ -95,16 +95,16 @@ scripts/start_airflow_local.sh
 scripts/stop_airflow_local.sh
 ```
 
-These scripts encode the validated Project 5 runtime contract:
+These scripts encode the validated AI-Decision-Intelligence-Layer runtime contract:
 
 ```text
 Airflow UI/API uses 127.0.0.1:8085
-Project 5 does not bind Airflow to 8080
+this repository does not bind Airflow to 8080
 api-server, scheduler, dag-processor, and triggerer start together
 AIRFLOW__API__BASE_URL is set to http://127.0.0.1:8085
 AIRFLOW__CORE__EXECUTION_API_SERVER_URL is set to http://127.0.0.1:8085/execution/
 PID files are tracked under /tmp
-shutdown removes Project 5 Airflow processes
+shutdown removes AI-Decision-Intelligence-Layer Airflow processes
 ```
 
 Use the manual commands below only for debugging or for understanding what the scripts execute.
@@ -188,7 +188,7 @@ evaluate_alerts
 emit_pipeline_status
 ```
 
-This is intentionally coarse-grained. Airflow represents operational retry boundaries, not every internal Project 5 Python module.
+This is intentionally coarse-grained. Airflow represents operational retry boundaries, not every internal AI-Decision-Intelligence-Layer Python module.
 
 Each stage delegates to the existing local pipeline runner instead of duplicating business logic inside the DAG.
 
@@ -266,7 +266,7 @@ index_version: local-index-v001
 
 ## Known failure and fix
 
-A first manual DAG run failed before the Project 5 BashOperator command executed.
+A first manual DAG run failed before the AI-Decision-Intelligence-Layer BashOperator command executed.
 
 Observed behavior:
 
@@ -279,7 +279,7 @@ scheduler error: httpx.ConnectError: [Errno 111] Connection refused
 Cause:
 
 ```text
-Airflow execution API URL was not explicitly set for Project 5 port 8085.
+Airflow execution API URL was not explicitly set for AI-Decision-Intelligence-Layer port 8085.
 ```
 
 Fix:
@@ -300,7 +300,7 @@ scripts/stop_airflow_local.sh
 
 Manual equivalent for debugging:
 
-Stop the Project 5 local Airflow runtime with:
+Stop the AI-Decision-Intelligence-Layer local Airflow runtime with:
 
 ```bash
 for f in \
@@ -321,14 +321,14 @@ done
 
 sleep 5
 
-ps -ef | grep "$PWD/.venv-airflow" | grep 'airflow' | grep -v grep || echo "No Project 5 Airflow processes found."
+ps -ef | grep "$PWD/.venv-airflow" | grep 'airflow' | grep -v grep || echo "No AI-Decision-Intelligence-Layer Airflow processes found."
 ss -ltnp | grep -E ':8085|:8080' || echo "No listener on 8085 or 8080"
 ```
 
 Expected clean shutdown:
 
 ```text
-No Project 5 Airflow processes found.
+No AI-Decision-Intelligence-Layer Airflow processes found.
 No listener on 8085 or 8080.
 ```
 

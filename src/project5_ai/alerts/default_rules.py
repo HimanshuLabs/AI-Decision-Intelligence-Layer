@@ -1,4 +1,4 @@
-"""Default local alert rules for Project 5 observability.
+"""Default local alert rules for AI-Decision-Intelligence-Layer observability.
 
 These rules define deterministic thresholds only. They do not collect metrics,
 write alert events, configure Prometheus alert files, or send notifications.
@@ -136,7 +136,7 @@ DEFAULT_ALERT_RULES: tuple[AlertRule, ...] = (
 
 
 def build_default_alert_rules() -> tuple[AlertRule, ...]:
-    """Return default Project 5 local alert rules."""
+    """Return default AI-Decision-Intelligence-Layer local alert rules."""
     return DEFAULT_ALERT_RULES
 
 
@@ -157,5 +157,5 @@ def alert_rules_by_id(rules: Iterable[AlertRule]) -> dict[str, AlertRule]:
 
 
 def default_alert_rules_by_id() -> dict[str, AlertRule]:
-    """Return default Project 5 alert rules keyed by rule ID."""
+    """Return default AI-Decision-Intelligence-Layer alert rules keyed by rule ID."""
     return alert_rules_by_id(DEFAULT_ALERT_RULES)

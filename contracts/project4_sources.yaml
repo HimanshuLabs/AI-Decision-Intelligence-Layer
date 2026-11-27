@@ -31,7 +31,7 @@ verification:
     - "Anything about Project 1, Project 2 or Project 3."
 
 local_assumptions:
-  repository_hint: "$HOME/Desktop/Project-4-ML-Pipeline-Anomaly-Detection"
+  repository_hint: "ML-Pipeline-Anomaly-Detection"
   postgres_host: 127.0.0.1
   postgres_port: 5435
   postgres_database: project4_ml
@@ -279,7 +279,7 @@ sources:
     status: optional
     availability: unverified
     domain_tag: ml_documentation
-    expected_path_hint: "$HOME/Desktop/Project-4-ML-Pipeline-Anomaly-Detection/docs"
+    expected_path_hint: "ML-Pipeline-Anomaly-Detection/docs"
     description: "Expected Project 4 validation docs, latency reports, rollback runbooks, and model-analysis documents."
     ingestion_mode: planned_batch_scan
     rag_role: "Engineer-written operational and validation context for answer grounding."

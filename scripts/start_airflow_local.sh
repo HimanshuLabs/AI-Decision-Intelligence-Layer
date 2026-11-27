@@ -23,7 +23,7 @@ TRIGGERER_LOG="${LOG_DIR}/project5-airflow-triggerer.log"
 HEALTH_JSON="${LOG_DIR}/project5-airflow-health.json"
 
 if [[ "${AIRFLOW_PORT}" != "8085" ]]; then
-  echo "ERROR: Project 5 Airflow must use port 8085, got ${AIRFLOW_PORT}." >&2
+  echo "ERROR: AI-Decision-Intelligence-Layer Airflow must use port 8085, got ${AIRFLOW_PORT}." >&2
   exit 1
 fi
 
@@ -39,7 +39,7 @@ if [[ ! -d "${DAGS_FOLDER}" ]]; then
 fi
 
 if [[ ! -f "${DAGS_FOLDER}/project5_local_rag_pipeline.py" ]]; then
-  echo "ERROR: Project 5 DAG file not found." >&2
+  echo "ERROR: AI-Decision-Intelligence-Layer DAG file not found." >&2
   exit 1
 fi
 
@@ -49,7 +49,7 @@ if ss -ltn | grep -Eq "${AIRFLOW_HOST}:${AIRFLOW_PORT}\b"; then
 fi
 
 if ss -ltn | grep -Eq ":8080\b"; then
-  echo "INFO: port 8080 has a listener. Project 5 will not use it."
+  echo "INFO: port 8080 has a listener. AI-Decision-Intelligence-Layer will not use it."
 fi
 
 # Drop every inherited AIRFLOW__* setting, so only the ones below apply.
@@ -68,7 +68,7 @@ export AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS="admin:admin"
 export AIRFLOW__API__BASE_URL="${AIRFLOW_BASE_URL}"
 export AIRFLOW__CORE__EXECUTION_API_SERVER_URL="${AIRFLOW_EXECUTION_URL}"
 
-echo "Starting Project 5 Airflow local runtime"
+echo "Starting AI-Decision-Intelligence-Layer Airflow local runtime"
 echo "REPO_ROOT=${REPO_ROOT}"
 echo "AIRFLOW_HOME=${AIRFLOW_HOME}"
 echo "DAGS_FOLDER=${AIRFLOW__CORE__DAGS_FOLDER}"
@@ -105,7 +105,7 @@ for _ in $(seq 1 60); do
 done
 
 if [[ "${HEALTHY}" != "1" ]]; then
-  echo "ERROR: Project 5 Airflow did not become healthy." >&2
+  echo "ERROR: AI-Decision-Intelligence-Layer Airflow did not become healthy." >&2
   echo "API log tail:" >&2
   tail -80 "${API_LOG}" >&2 || true
   echo "Scheduler log tail:" >&2
@@ -113,7 +113,7 @@ if [[ "${HEALTHY}" != "1" ]]; then
   exit 1
 fi
 
-echo "Project 5 Airflow is healthy."
+echo "AI-Decision-Intelligence-Layer Airflow is healthy."
 
 echo "Port status:"
 ss -ltnp | grep -E ":${AIRFLOW_PORT}|:8080" || true

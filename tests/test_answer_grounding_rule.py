@@ -1,6 +1,6 @@
 """Tests for the grounding rule: every checkable claim must be in the record it cites.
 
-The record texts have the shape of real Project 4 documents. Their free-text
+The record texts have the shape of real ML-Pipeline-Anomaly-Detection documents. Their free-text
 sentences use neutral wording.
 """
 

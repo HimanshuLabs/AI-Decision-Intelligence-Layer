@@ -1,4 +1,5 @@
-"""Local alert event models, rules, runners, and writers for Project 5 observability."""
+"""Local alert event models, rules, runners, and writers for AI-Decision-Intelligence-Layer
+observability."""
 
 from project5_ai.alerts.default_rules import (
     DEFAULT_ALERT_RULES,

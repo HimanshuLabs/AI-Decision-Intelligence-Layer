@@ -25,7 +25,7 @@ class PostgresConnectionConfig:
     """Local PostgreSQL connection target for source availability checks.
 
     ``username`` must always be passed. It is ``None`` when the source project
-    has not assigned Project 5 a read-only role yet. A TCP availability probe
+    has not assigned AI-Decision-Intelligence-Layer a read-only role yet. A TCP availability probe
     does not need an identity; any future reader must refuse to connect while
     it is ``None``.
     """

@@ -1,4 +1,4 @@
-"""Contract tests for Project 5 local Airflow operation scripts."""
+"""Contract tests for AI-Decision-Intelligence-Layer local Airflow operation scripts."""
 
 from __future__ import annotations
 
@@ -30,8 +30,8 @@ def test_start_script_enforces_project5_airflow_port_boundary() -> None:
 
     assert 'AIRFLOW_PORT="${PROJECT5_AIRFLOW_PORT:-8085}"' in source
     assert '[[ "${AIRFLOW_PORT}" != "8085" ]]' in source
-    assert "Project 5 Airflow must use port 8085" in source
-    assert "Project 5 will not use it" in source
+    assert "AI-Decision-Intelligence-Layer Airflow must use port 8085" in source
+    assert "AI-Decision-Intelligence-Layer will not use it" in source
     assert "--port \"${AIRFLOW_PORT}\"" in source
     assert "--port 8080" not in source
 
@@ -81,6 +81,6 @@ def test_stop_script_stops_all_project5_airflow_components() -> None:
     assert "/tmp/project5-airflow-scheduler.pid" in source
     assert "/tmp/project5-airflow-dag-processor.pid" in source
     assert "/tmp/project5-airflow-triggerer.pid" in source
-    assert "No Project 5 Airflow processes found" in source
+    assert "No AI-Decision-Intelligence-Layer Airflow processes found" in source
     assert "No listener on 8085 or 8080" in source
     assert ".venv-airflow" in source

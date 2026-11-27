@@ -1,6 +1,6 @@
 # CI/CD validation
 
-Project 5 uses GitHub Actions to validate the local-first AI Decision Intelligence Layer before changes enter `main`.
+AI-Decision-Intelligence-Layer uses GitHub Actions to validate the local-first AI Decision Intelligence Layer before changes enter `main`.
 
 The workflow is defined in:
 
@@ -41,7 +41,7 @@ The guard also runs `scripts/check_secret_patterns.py` over every tracked file, 
 
 ### App validation
 
-The app validation job installs Project 5 application and development dependencies, then runs:
+The app validation job installs AI-Decision-Intelligence-Layer application and development dependencies, then runs:
 
 ```bash
 python -m pytest -q
@@ -52,7 +52,7 @@ This validates the local-first application, retrieval stack, API tests, answer t
 
 ### Docker build
 
-The Docker job validates the API compose file and builds the Project 5 API image:
+The Docker job validates the API compose file and builds the AI-Decision-Intelligence-Layer API image:
 
 ```bash
 docker compose -f docker-compose.api.yml config
@@ -63,9 +63,9 @@ This proves the API image can be built in CI. It does not start the API service 
 
 ### Airflow DAG parse
 
-The Airflow DAG parse job installs Apache Airflow only inside the dedicated DAG parse job. Airflow is not part of the main Project 5 application dependency set.
+The Airflow DAG parse job installs Apache Airflow only inside the dedicated DAG parse job. Airflow is not part of the main AI-Decision-Intelligence-Layer application dependency set.
 
-The DAG parse validation uses `DagBag` to import the local Project 5 DAG and assert that the expected DAG and task IDs are present.
+The DAG parse validation uses `DagBag` to import the local AI-Decision-Intelligence-Layer DAG and assert that the expected DAG and task IDs are present.
 
 The workflow reads the parsed DAG from the in-memory DAG bag with `dagbag.dags.get(...)`. It does not require a running Airflow UI or an initialized Airflow metadata database.
 
@@ -90,7 +90,7 @@ The default answer tests use the mock LLM provider. Optional Ollama support is l
 
 ## Running tests locally
 
-The documented way to run the Project 5 test suite and Ruff locally is inside a
+The documented way to run the AI-Decision-Intelligence-Layer test suite and Ruff locally is inside a
 disposable `python:3.14-slim` container, matching the CI Python version. Do not run Python or pip on the host.
 
 From the repository root:
@@ -106,7 +106,7 @@ The recipe:
 - excludes `.venv/`, `.git/`, `data/generated/`, `.venv-airflow/` and `.airflow-local/`; the test suite does not
   need generated artifacts
 - uses the default Docker bridge network, so host services on `127.0.0.1`
-  (including the Projects 1–4 PostgreSQL ports) are not reachable from tests
+  (including the PostgreSQL ports of the upstream repositories) are not reachable from tests
 - does not change CI; GitHub Actions still runs the commands below directly on
   its runner
 
@@ -143,4 +143,4 @@ PY
 
 ## Current limitation
 
-This workflow validates local build correctness. It does not deploy Project 5, push images to a registry, publish artifacts, run Kubernetes, or promote changes to any environment.
+This workflow validates local build correctness. It does not deploy AI-Decision-Intelligence-Layer, push images to a registry, publish artifacts, run Kubernetes, or promote changes to any environment.

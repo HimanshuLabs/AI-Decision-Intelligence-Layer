@@ -1,4 +1,4 @@
-"""Tests for Project 1-4 source inventory contracts."""
+"""Tests for the upstream source inventory contracts."""
 
 import re
 from pathlib import Path

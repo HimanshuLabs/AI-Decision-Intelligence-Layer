@@ -1,4 +1,4 @@
-# Project 5: AI Decision Intelligence Layer
+# AI-Decision-Intelligence-Layer
 
 A local-first Retrieval-Augmented Generation platform that converts validated data
 artifacts into traceable retrieval evidence and, when explicitly requested,
@@ -38,16 +38,16 @@ prove the scale. The scale evidence is this one local run.
 Both upstream services must be running for the read. Build the new index in a
 new directory and swap it in as
 [`docs/operations_runbook.md`](docs/operations_runbook.md) describes, in its
-sections "Project 4 pipeline run", "Project 1 pipeline run" and "Rebuilding the
+sections "ML-Pipeline-Anomaly-Detection pipeline run", "Real-time-personalization-pipeline run" and "Rebuilding the
 index after a source was replaced".
 
 ## Purpose
 
-Project 5 extends Projects 1–4 with a local Decision Intelligence Layer that
+This repository extends the upstream repositories with a local Decision Intelligence Layer that
 keeps evidence, lineage, validation, and operational boundaries visible.
 
 ```text
-Projects 1–4 source contracts and local extracts
+Upstream source contracts and local extracts
         ↓
 document generation, validation, hashing, and chunking
         ↓
@@ -65,19 +65,19 @@ optional grounded answer generation
 When usable evidence is absent, the platform returns an explicit
 insufficient-evidence outcome rather than inventing an answer.
 
-## Projects 1–4 relationship
+## Relationship to the upstream repositories
 
-| Source project | Role represented in Project 5                                               |
+| Source project | Role represented in AI-Decision-Intelligence-Layer                                               |
 | -------------- | --------------------------------------------------------------------------- |
-| Project 1      | Streaming-event, feature-serving, replay, and operational context           |
-| Project 2      | Batch lakehouse and marketing analytics context                             |
-| Project 3      | Warehouse, marts, SCD2, and reporting context within the Project 2 platform |
-| Project 4      | Model-version, anomaly, drift, rollback, and ML operations context          |
+| Real-time-personalization-pipeline      | Streaming-event, feature-serving, replay, and operational context           |
+| Batch-Lakehouse-Marketing-Analytics      | Batch lakehouse and marketing analytics context                             |
+| Batch-Lakehouse-Marketing-Analytics, warehouse layer | Warehouse, marts, SCD2, and reporting context within the lakehouse |
+| ML-Pipeline-Anomaly-Detection      | Model-version, anomaly, drift, rollback, and ML operations context          |
 
 The sample corpus, built with `--mode sample` and used by CI and the tests,
-contains two deterministic Project 1 streaming-event chunks for
+contains two deterministic Real-time-personalization-pipeline streaming-event chunks for
 `evt_sample_001` and `evt_sample_002`. It is a small local proof corpus,
-not comprehensive Projects 1–4 runtime ingestion.
+not comprehensive runtime ingestion from the upstream repositories.
 The local index built on 2026-11-27 also holds bounded reads of
 [ML-Pipeline-Anomaly-Detection] and [Real-time-personalization-pipeline]:
 3,271 documents in all (see `docs/data_sources.md`).
@@ -139,14 +139,14 @@ clears the server-side relevance floor, the provider is not used.
 | FastAPI / RAG API    | `127.0.0.1:8005`                                        |
 | Prometheus           | `127.0.0.1:9095`                                        |
 | Grafana              | `127.0.0.1:3005`                                        |
-| Project 5 Airflow UI | `127.0.0.1:8085`                                        |
-| Project 5 PostgreSQL | `5436` reserved; not provisioned by the default runtime |
+| AI-Decision-Intelligence-Layer Airflow UI | `127.0.0.1:8085`                                        |
+| AI-Decision-Intelligence-Layer PostgreSQL | `5436` reserved; not provisioned by the default runtime |
 
-Project 5 does not use Project 1's Airflow port `8080`.
+This repository does not use the feature pipeline's Airflow port `8080`.
 
 ## Quick start
 
-Activate the Project 5 application environment:
+Activate the AI-Decision-Intelligence-Layer application environment:
 
 ```bash
 cd AI-Decision-Intelligence-Layer
@@ -250,7 +250,7 @@ The final local validation record and its explicit limitations are documented in
 ### Architecture and data contracts
 
 * [`docs/architecture.md`](docs/architecture.md) — architecture, lineage, and boundaries
-* [`docs/data_sources.md`](docs/data_sources.md) — source contracts and Projects 1–4 roles
+* [`docs/data_sources.md`](docs/data_sources.md) — source contracts and the roles of the upstream repositories
 * [`docs/document_generation.md`](docs/document_generation.md) — document generation, validation, hashing, and metadata
 * [`docs/embedding_and_indexing.md`](docs/embedding_and_indexing.md) — embeddings, local vector indexing, and watermarks
 

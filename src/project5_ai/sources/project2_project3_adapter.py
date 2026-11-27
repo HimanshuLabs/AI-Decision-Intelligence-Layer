@@ -1,8 +1,8 @@
-"""Project 2/3 source adapter bundle.
+"""Batch-Lakehouse-Marketing-Analytics source adapter bundle.
 
-Project 2/3 covers the batch analytics and warehouse context:
-- Project 2 batch lakehouse / marketing analytics signals
-- Project 3 warehouse, marts, SCD2, dbt, PostgreSQL, and reporting layer
+The lakehouse covers the batch analytics and warehouse context:
+- Batch-Lakehouse-Marketing-Analytics batch lakehouse / marketing analytics signals
+- its warehouse, marts, SCD2, dbt, PostgreSQL, and reporting layer
 
 This shell composes existing generic adapters. It does not run SQL, inspect dbt
 artifacts, parse lakehouse files, or claim table availability yet.
@@ -23,9 +23,9 @@ PROJECT2_READER_ROLE: Final[str] = "p2_reader"
 
 
 def default_project2_project3_postgres_config() -> PostgresConnectionConfig:
-    """Return the local Project 2/3 PostgreSQL connection target.
+    """Return the local Batch-Lakehouse-Marketing-Analytics PostgreSQL connection target.
 
-    The identity is Project 2's read-only consumer role. It can read the
+    The identity is the lakehouse's read-only consumer role. It can read the
     warehouse, marts, and audit schemas and cannot read staging. The role is
     fixed in code; there is no environment override.
     """
@@ -40,12 +40,13 @@ def default_project2_project3_postgres_config() -> PostgresConnectionConfig:
 
 @dataclass(frozen=True, slots=True)
 class Project2Project3SourceAdapters:
-    """Container for Project 2/3 extraction adapters."""
+    """Container for Batch-Lakehouse-Marketing-Analytics extraction adapters."""
 
     warehouse_postgres: PostgresSourceAdapter
 
     def extract_all(self) -> tuple[ExtractionResult, ...]:
-        """Run all Project 2/3 extraction adapters with graceful degradation."""
+        """Run all Batch-Lakehouse-Marketing-Analytics extraction adapters with graceful
+        degradation."""
         return (self.warehouse_postgres.extract(),)
 
 
@@ -53,7 +54,7 @@ def build_project2_project3_source_adapters(
     *,
     postgres_connection: PostgresConnectionConfig | None = None,
 ) -> Project2Project3SourceAdapters:
-    """Build Project 2/3 source adapters for local extraction."""
+    """Build Batch-Lakehouse-Marketing-Analytics source adapters for local extraction."""
     warehouse_postgres = PostgresSourceAdapter(
         source_id="project2_project3.postgres.marketing_analytics",
         connection=postgres_connection or default_project2_project3_postgres_config(),

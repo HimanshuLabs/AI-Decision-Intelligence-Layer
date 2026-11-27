@@ -10,7 +10,7 @@ PID_FILES=(
   "/tmp/project5-airflow-triggerer.pid"
 )
 
-echo "Stopping Project 5 Airflow local runtime"
+echo "Stopping AI-Decision-Intelligence-Layer Airflow local runtime"
 
 for pid_file in "${PID_FILES[@]}"; do
   if [[ -f "${pid_file}" ]]; then
@@ -31,14 +31,14 @@ remaining_pids="$(
 )"
 
 if [[ -n "${remaining_pids}" ]]; then
-  echo "Stopping remaining Project 5 Airflow processes: ${remaining_pids}"
+  echo "Stopping remaining AI-Decision-Intelligence-Layer Airflow processes: ${remaining_pids}"
   kill ${remaining_pids} 2>/dev/null || true
   sleep 2
 fi
 
-echo "Remaining Project 5 Airflow processes:"
+echo "Remaining AI-Decision-Intelligence-Layer Airflow processes:"
 ps -ef | grep "${REPO_ROOT}/.venv-airflow" | grep 'airflow' | grep -v grep \
-  || echo "No Project 5 Airflow processes found."
+  || echo "No AI-Decision-Intelligence-Layer Airflow processes found."
 
 echo "Port check after stop:"
 ss -ltnp | grep -E ':8085|:8080' || echo "No listener on 8085 or 8080"

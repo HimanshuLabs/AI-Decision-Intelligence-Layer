@@ -28,7 +28,7 @@ def load_extract_sources_module() -> ModuleType:
 
 
 def build_sample_adapter() -> JsonlFileSourceAdapter:
-    """Build a sample adapter against the committed Project 1 fixture."""
+    """Build a sample adapter against the committed Real-time-personalization-pipeline fixture."""
     return JsonlFileSourceAdapter(
         source_id="project1.files.events_sample",
         path=Path("data/sample/project1_events_sample.jsonl"),

@@ -5,7 +5,7 @@ exact cosine search over an in-memory collection and is designed as the first
 concrete adapter behind the VectorStore interface.
 
 It is not a distributed vector database. It is a deterministic development and
-CI-friendly backend for validating Project 5 retrieval behavior before adding
+CI-friendly backend for validating AI-Decision-Intelligence-Layer retrieval behavior before adding
 heavier stores such as FAISS, Chroma, pgvector, Milvus, or Pinecone.
 """
 

@@ -1,7 +1,7 @@
-"""Source contract inventory for Project 5.
+"""Source contract inventory for AI-Decision-Intelligence-Layer.
 
 This module defines the expected source-contract files only.
-It does not claim that any upstream Project 1-4 source is currently online.
+It does not claim that any upstream source is currently online.
 Runtime availability must be verified separately.
 """
 
@@ -27,7 +27,7 @@ DOCUMENTATION_FILES: Final[tuple[str, ...]] = (
 
 
 def expected_contract_paths(repo_root: Path | None = None) -> tuple[Path, ...]:
-    """Return expected source-contract paths for Projects 1-4."""
+    """Return expected source-contract paths for the upstream repositories."""
     root = repo_root or Path.cwd()
     return tuple(root / contract_file for contract_file in CONTRACT_FILES)
 

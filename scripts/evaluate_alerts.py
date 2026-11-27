@@ -1,5 +1,6 @@
 #!/usr/bin/env python
-"""Evaluate local Project 5 alert rules and optionally write JSONL alert events.
+"""Evaluate local AI-Decision-Intelligence-Layer alert rules and optionally write JSONL alert
+events.
 
 This script is intentionally local-first. It reads local runtime observations,
 evaluates deterministic alert rules, and writes local JSONL alert events when
@@ -106,7 +107,7 @@ def build_parser() -> argparse.ArgumentParser:
     """Build the CLI parser."""
 
     parser = argparse.ArgumentParser(
-        description="Evaluate local Project 5 alert rules.",
+        description="Evaluate local AI-Decision-Intelligence-Layer alert rules.",
     )
     parser.add_argument(
         "--manifest-path",

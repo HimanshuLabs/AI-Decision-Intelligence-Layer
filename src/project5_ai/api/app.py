@@ -1,4 +1,4 @@
-"""FastAPI application shell for the Project 5 retrieval API."""
+"""FastAPI application shell for the AI-Decision-Intelligence-Layer retrieval API."""
 
 from __future__ import annotations
 
@@ -508,7 +508,7 @@ def create_app(
     relevance_gate: RelevanceGate | None = None,
     service_settings: ServiceSettings | None = None,
 ) -> FastAPI:
-    """Create the Project 5 retrieval API application.
+    """Create the AI-Decision-Intelligence-Layer retrieval API application.
 
     service_settings are the operator settings. When they are not given they
     are read from the process environment, here and only here; a value that is
@@ -541,9 +541,9 @@ def create_app(
     )
 
     app = FastAPI(
-        title="Project 5 Retrieval API",
+        title="AI-Decision-Intelligence-Layer Retrieval API",
         description=(
-            "Local-first retrieval API for the Project 5 AI Decision "
+            "Local-first retrieval API for the AI Decision "
             "Intelligence Layer."
         ),
         version=API_VERSION,

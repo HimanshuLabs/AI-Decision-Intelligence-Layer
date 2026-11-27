@@ -1,4 +1,4 @@
-"""Prometheus metrics of the Project 5 API.
+"""Prometheus metrics of the AI-Decision-Intelligence-Layer API.
 
 This module defines the collectors and the functions that raise them. The
 routes in project5_ai.api.app decide when each function is called.
@@ -122,7 +122,7 @@ INDEX_SIGNATURE_FILENAMES = tuple(
 
 @dataclass(frozen=True, slots=True)
 class ApiMetrics:
-    """Container for Project 5 API Prometheus metrics."""
+    """Container for AI-Decision-Intelligence-Layer API Prometheus metrics."""
 
     registry: CollectorRegistry
     retrieval_requests_total: Counter

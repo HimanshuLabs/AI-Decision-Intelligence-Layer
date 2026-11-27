@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "project5-ai-decision-intelligence-layer"
 version = "0.1.0"
-description = "AI Decision Intelligence Layer with RAG, vector search, and grounded LLM integration over Projects 1-4."
+description = "AI Decision Intelligence Layer with RAG, vector search, and grounded LLM integration over the upstream repositories."
 readme = "README.md"
 requires-python = ">=3.14"
 authors = [

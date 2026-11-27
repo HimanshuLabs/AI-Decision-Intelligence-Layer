@@ -1,6 +1,6 @@
 # Local Kubernetes runtime
 
-Project 5 includes an optional local Kubernetes validation path using kind.
+AI-Decision-Intelligence-Layer includes an optional local Kubernetes validation path using kind.
 
 This is a local development and validation runtime. It is not a cloud deployment or
 a production Kubernetes platform.
@@ -68,7 +68,7 @@ Service, the following behavior was validated:
 - GET /index/status returned 200.
 - With the local-only index overlay, /index/status reported two indexed
   documents using the local NumPy backend.
-- POST /retrieve returned Project 1 evidence chunks with source metadata,
+- POST /retrieve returned Real-time-personalization-pipeline evidence chunks with source metadata,
   chunk lineage, citations, scores, and reranking diagnostics.
 - POST /answer returned 200 with the deterministic mock provider after
   retrieval and grounding validation.
@@ -129,7 +129,7 @@ The following are not implemented by this local runtime:
 
 ## Cleanup
 
-Delete local Project 5 resources:
+Delete local AI-Decision-Intelligence-Layer resources:
 
 ```bash
 kubectl delete --context kind-project5-local -k k8s/base

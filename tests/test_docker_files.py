@@ -1,4 +1,4 @@
-"""Tests for Project 5 Docker packaging files."""
+"""Tests for AI-Decision-Intelligence-Layer Docker packaging files."""
 
 from __future__ import annotations
 

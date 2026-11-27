@@ -1,4 +1,4 @@
-"""Tests for Project 4 source adapter bundle."""
+"""Tests for ML-Pipeline-Anomaly-Detection source adapter bundle."""
 
 from __future__ import annotations
 
@@ -124,7 +124,7 @@ def test_project4_probe_output_does_not_expose_username(
     host, port = _closed_local_port()
 
     # Keep the default identity but point at a closed local port so the test
-    # never touches the real Project 4 PostgreSQL on 5435.
+    # never touches the real ML-Pipeline-Anomaly-Detection PostgreSQL on 5435.
     connection = dataclasses.replace(
         default_project4_postgres_config(),
         host=host,

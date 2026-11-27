@@ -1,4 +1,4 @@
-"""Application settings for Project 5.
+"""Application settings for AI-Decision-Intelligence-Layer.
 
 This module intentionally uses only the Python standard library for now.
 Checkpoint 2 should establish a stable local-first configuration layer before
@@ -233,7 +233,7 @@ def get_settings() -> Settings:
                 config,
                 "app_name",
                 "PROJECT5_APP_NAME",
-                "Project 5 AI Decision Intelligence Layer",
+                "AI Decision Intelligence Layer",
             )
         ),
         app_mode=app_mode,

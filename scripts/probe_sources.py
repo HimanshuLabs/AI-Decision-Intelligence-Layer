@@ -1,8 +1,8 @@
-"""Build a local source availability report for Project 5.
+"""Build a local source availability report for AI-Decision-Intelligence-Layer.
 
 The script checks lightweight local prerequisites only:
 - expected repository files/directories
-- TCP port reachability for local Project 1-5 services
+- TCP port reachability for the local upstream services and this repository's own ports
 
 It does not authenticate, run SQL, inspect Kafka metadata, call HTTP endpoints,
 or extract source records.
@@ -113,13 +113,13 @@ def build_default_probe_results(
 def build_argument_parser() -> argparse.ArgumentParser:
     """Build the command-line parser."""
     parser = argparse.ArgumentParser(
-        description="Build a local Project 5 source availability report."
+        description="Build a local AI-Decision-Intelligence-Layer source availability report."
     )
     parser.add_argument(
         "--repo-root",
         type=Path,
         default=Path(__file__).resolve().parents[1],
-        help="Project 5 repository root.",
+        help="AI-Decision-Intelligence-Layer repository root.",
     )
     parser.add_argument(
         "--output",

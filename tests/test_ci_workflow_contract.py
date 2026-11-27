@@ -1,4 +1,4 @@
-"""Tests for the Project 5 GitHub Actions workflow contract."""
+"""Tests for the AI-Decision-Intelligence-Layer GitHub Actions workflow contract."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ WORKFLOW_PATH = Path(".github/workflows/project5-validation.yml")
 
 
 def read_workflow() -> str:
-    """Return the Project 5 validation workflow text."""
+    """Return the AI-Decision-Intelligence-Layer validation workflow text."""
     return WORKFLOW_PATH.read_text(encoding="utf-8")
 
 

@@ -1,6 +1,6 @@
 """Query routing models.
 
-The router is deliberately constrained. It can choose only approved Project 5
+The router is deliberately constrained. It can choose only approved AI-Decision-Intelligence-Layer
 decision-intelligence paths; it is not an open-ended tool agent.
 """
 

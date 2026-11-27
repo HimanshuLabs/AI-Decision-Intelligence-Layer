@@ -1,9 +1,9 @@
 # Retrieval API and Decision Intelligence Console Operations
 
 This document describes the currently implemented local retrieval API, grounded
-answer API, and Decision Intelligence Console for Project 5.
+answer API, and Decision Intelligence Console for AI-Decision-Intelligence-Layer.
 
-Project 5 is a local-first AI Decision Intelligence Layer. It is not a generic
+This repository is a local-first AI Decision Intelligence Layer. It is not a generic
 chatbot endpoint. Retrieval remains the source of truth. The grounded answer
 endpoint runs retrieval first and uses an optional LLM only after evidence is
 selected.
@@ -56,15 +56,15 @@ Not implemented yet:
 
 ## Current sample corpus boundary
 
-The sample index (`--mode sample`) contains two deterministic Project 1
+The sample index (`--mode sample`) contains two deterministic Real-time-personalization-pipeline
 streaming-event chunks for `evt_sample_001` and `evt_sample_002`.
 
 The local index built on 2026-11-27 also holds bounded reads of
 [ML-Pipeline-Anomaly-Detection] and [Real-time-personalization-pipeline], 3,271
 documents in all (see `docs/data_sources.md`). Source contracts and retrieval
-metadata are represented for Project 2, Project 3, and Project 4; for the batch
+metadata are represented for Batch-Lakehouse-Marketing-Analytics (with its warehouse layer) and ML-Pipeline-Anomaly-Detection; for the batch
 lakehouse, runtime evidence is not currently indexed.
-A Project 2, Project 3, or Project 4 question must not be presented as evidence
+A Batch-Lakehouse-Marketing-Analytics or ML-Pipeline-Anomaly-Detection question must not be presented as evidence
 from those projects unless the relevant documents have been extracted, chunked,
 embedded, and indexed.
 
@@ -84,7 +84,7 @@ python -m uvicorn project5_ai.api.app:app \
   --log-level info
 ```
 
-Project 5 reserves port `8005` for the local FastAPI retrieval API. Do not reuse Project 1 or Project 4 API ports for this service.
+This repository reserves port `8005` for the local FastAPI retrieval API. Do not reuse the feature pipeline or ML-Pipeline-Anomaly-Detection API ports for this service.
 
 Runtime assumptions:
 
@@ -136,8 +136,8 @@ Purpose:
   index update time, and high-watermark summary.
 - Reports `source_reads`: for each source of the index, `records_read`,
   `slice_limit` (null for a source read in full) and `truncated`. A truncated
-  source is one that held more records than the index took. The Project 4
-  predictions entry also carries `batch_run_id` (null when Project 4 held no
+  source is one that held more records than the index took. The ML-Pipeline-Anomaly-Detection
+  predictions entry also carries `batch_run_id` (null when the anomaly platform held no
   batch run) and `selection_row_count`. The object is empty
   for an index written before these were recorded; a source without an entry is
   one whose read is not known. `GET /index/status` does not carry it.

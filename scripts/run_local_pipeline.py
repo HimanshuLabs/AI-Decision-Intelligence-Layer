@@ -1,4 +1,4 @@
-"""Run the local Project 5 RAG artifact pipeline.
+"""Run the local AI-Decision-Intelligence-Layer RAG artifact pipeline.
 
 This wrapper is local-first orchestration glue. It delegates to existing stage
 scripts, records operator-friendly status, and keeps all runtime artifacts under
@@ -7,7 +7,7 @@ data/generated.
 The report carries source_reads: for every source the extract stage of this
 run read, the records read, the slice limit (null for a source read in full)
 and whether the read was truncated; for a source read from one batch run, the
-Project 4 predictions, also batch_run_id and selection_row_count. It is empty
+ML-Pipeline-Anomaly-Detection predictions, also batch_run_id and selection_row_count. It is empty
 when the extract stage did not run in this invocation.
 """
 
@@ -50,13 +50,16 @@ class PipelineStageResult:
 def parse_args() -> argparse.Namespace:
     """Parse command-line arguments."""
     parser = argparse.ArgumentParser(
-        description="Run the local Project 5 RAG pipeline.",
+        description="Run the local AI-Decision-Intelligence-Layer RAG pipeline.",
     )
     parser.add_argument(
         "--repo-root",
         type=Path,
         default=Path.cwd(),
-        help="Project 5 repository root. Defaults to current working directory.",
+        help=(
+            "AI-Decision-Intelligence-Layer repository root. "
+            "Defaults to current working directory."
+        ),
     )
     parser.add_argument(
         "--mode",
@@ -282,7 +285,8 @@ def selected_stage_names(stage: str, mode: str = "sample") -> list[str]:
     """Return stage names to run for a requested stage selector.
 
     The evaluate stage runs the sample-corpus evaluation dataset, so it is not
-    part of a full Project 4 run or a full Project 1 run.
+    part of a full ML-Pipeline-Anomaly-Detection run or a full Real-time-personalization-pipeline
+    run.
     """
     if stage == "all":
         stages = [

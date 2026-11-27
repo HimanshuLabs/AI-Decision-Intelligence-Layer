@@ -94,7 +94,7 @@ def get_first_present(
 
 
 def render_project1_event(record: Mapping[str, Any]) -> str:
-    """Render a Project 1 streaming event source record."""
+    """Render a Real-time-personalization-pipeline streaming event source record."""
     payload = get_payload(record)
 
     source_record_id = stringify_value(record.get("source_record_id"))
@@ -145,10 +145,12 @@ def join_sentences(sentences: Iterable[str | None]) -> str:
 
 
 def render_project1_user_features(record: Mapping[str, Any]) -> str:
-    """Render the features of one Project 1 user, as read from its feature API.
+    """Render the features of one Real-time-personalization-pipeline user, as read from its feature
+    API.
 
     The text holds only fields that change when the user's data changes. The
-    publish timestamp and the recency in hours, which move on every Project 1
+    publish timestamp and the recency in hours, which move on every
+    Real-time-personalization-pipeline
     publish for every user, are not in the record payload and not in the text.
     """
     payload = get_payload(record)
@@ -166,7 +168,7 @@ def render_project1_user_features(record: Mapping[str, Any]) -> str:
 
 
 def project4_lineage_sentences(kind: str, record: Mapping[str, Any]) -> list[str | None]:
-    """Return the opening sentences shared by every Project 4 view template."""
+    """Return the opening sentences shared by every ML-Pipeline-Anomaly-Detection view template."""
     source_record_id = stringify_value(record.get("source_record_id"))
     source_entity = stringify_value(record.get("source_entity"))
     domain_tag = stringify_value(record.get("domain_tag"))

@@ -32,7 +32,7 @@ verification:
     - "Anything about Project 2, Project 3 or Project 4."
 
 local_assumptions:
-  repository_hint: "$HOME/Desktop/Project-1- Real time suggestions"
+  repository_hint: "Real-time-personalization-pipeline"
   kafka_port: 9092
   postgres_port: 5433
   api_port: 8000
@@ -125,7 +125,7 @@ sources:
     status: optional
     availability: unverified
     domain_tag: streaming_lakehouse
-    expected_path_hint: "$HOME/Desktop/Project-1- Real time suggestions/data"
+    expected_path_hint: "Real-time-personalization-pipeline/data"
     description: "Expected local parquet outputs from Project 1 streaming processing layers."
     ingestion_mode: planned_batch_scan
     rag_role: "Historical stream-processing evidence for semantic retrieval."

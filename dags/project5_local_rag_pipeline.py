@@ -1,10 +1,10 @@
-"""Project 5 local RAG pipeline Airflow DAG.
+"""AI-Decision-Intelligence-Layer local RAG pipeline Airflow DAG.
 
 This DAG is intentionally thin orchestration glue. It delegates every stage to
 scripts/run_local_pipeline.py so Airflow schedules known-good local operator
-commands instead of reimplementing Project 5 business logic.
+commands instead of reimplementing AI-Decision-Intelligence-Layer business logic.
 
-Each task executes the Project 5 application runtime from .venv.
+Each task executes the AI-Decision-Intelligence-Layer application runtime from .venv.
 """
 
 from __future__ import annotations
@@ -75,7 +75,7 @@ def pipeline_command(stage: str) -> str:
 
 with DAG(
     dag_id=DAG_ID,
-    description="Local-first Project 5 RAG artifact pipeline orchestration.",
+    description="Local-first AI-Decision-Intelligence-Layer RAG artifact pipeline orchestration.",
     default_args=DEFAULT_ARGS,
     start_date=datetime(2026, 6, 19),
     schedule=None,

@@ -4,11 +4,11 @@ A bounded read records three things per source: records_read, slice_limit
 (null for a source read in full) and truncated. These tests follow them through
 the extraction result, the extraction summary, the index manifest, the report
 of the pipeline run and GET /index/summary, and pin what an index written
-before they existed reports. The Project 4 predictions also record the batch
+before they existed reports. The ML-Pipeline-Anomaly-Detection predictions also record the batch
 run they were read from (batch_run_id, selection_row_count); each place that
-carries them has a test, and so does a read when Project 4 holds no batch run.
-No test needs Project 1 or Project 4: Project 1 is a stand-in server on a free
-loopback port, and Project 4 is the stand-in driver in tests/.
+carries them has a test, and so does a read when the anomaly platform holds no batch run.
+No test needs Real-time-personalization-pipeline or the anomaly platform: the feature pipeline is a
+stand-in server on a free loopback port, and the anomaly platform is the stand-in driver in tests/.
 """
 
 from __future__ import annotations
@@ -169,7 +169,8 @@ class Build:
         assert code == 0
 
     def extract_project4(self, monkeypatch: pytest.MonkeyPatch, **environment: str) -> None:
-        """Read Project 4 through the stand-in driver, as the extract script does."""
+        """Read ML-Pipeline-Anomaly-Detection through the stand-in driver, as the extract script
+        does."""
         monkeypatch.delenv("PGPASSWORD", raising=False)
         for name in ("FAKE_P4_FAIL", "FAKE_P4_ONLINE_ONLY", "FAKE_P4_MODEL_NOTE", "FAKE_P4_RUN"):
             monkeypatch.delenv(name, raising=False)
@@ -229,7 +230,8 @@ def build(tmp_path: Path) -> Build:
 
 
 def fake_project4_reader() -> Project4ViewReader:
-    """Return the Project 4 reader with the stand-in driver in place of psycopg."""
+    """Return the ML-Pipeline-Anomaly-Detection reader with the stand-in driver in place of
+    psycopg."""
 
     def factory(config: Any, settings: Any) -> Any:
         connection = FAKE_DRIVER.connect(user=config.username)
@@ -649,7 +651,9 @@ def test_with_no_batch_run_every_place_records_no_rows_and_a_null_run(
 
     assert (predictions["record_count"], predictions["truncated"]) == (0, False)
     assert (predictions["batch_run_id"], predictions["selection_row_count"]) == (None, 0)
-    assert predictions["message"].startswith("Project 4 holds no batch run: read 0 anomalies")
+    assert predictions["message"].startswith(
+        "ML-Pipeline-Anomaly-Detection holds no batch run: read 0 anomalies"
+    )
     assert "online predictions are not indexed" in predictions["message"]
     # The read is known and found nothing, so it is recorded, not left as not known.
     assert build.manifest()["source_reads"][PREDICTIONS_SOURCE] == NO_RUN_READ
@@ -807,7 +811,7 @@ def test_delete_missing_within_its_guard_lets_a_new_batch_run_replace_the_old_on
     build.chunk()
     result = build.index("--delete-missing")
 
-    # The 3 old predictions are under half of the entries of the three Project 4
+    # The 3 old predictions are under half of the entries of the three ML-Pipeline-Anomaly-Detection
     # sources in the input, so the guard lets them go, and the index then holds
     # exactly the new run's predictions.
     assert result.returncode == 0, result.stderr

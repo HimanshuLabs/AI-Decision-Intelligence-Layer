@@ -1,8 +1,8 @@
-# Project 5 Operations Runbook
+# AI-Decision-Intelligence-Layer Operations Runbook
 
 This runbook documents local operational commands for the AI Decision Intelligence Layer.
 
-Project 5 is local-first. Runtime artifacts under `data/generated/` are generated outputs and must not be committed unless a deliberate sample artifact is created later.
+This repository is local-first. Runtime artifacts under `data/generated/` are generated outputs and must not be committed unless a deliberate sample artifact is created later.
 
 ## Running tests
 
@@ -340,7 +340,7 @@ The Ollama path is optional. Do not make CI, unit tests, or default validation d
 
 ## Local alert evaluation
 
-Use the local alert evaluation script to check deterministic Project 5 alert
+Use the local alert evaluation script to check deterministic AI-Decision-Intelligence-Layer alert
 rules from local runtime artifacts.
 
 Dry-run command:
@@ -370,7 +370,7 @@ Boundary:
 
 ## Local operations scripts
 
-Project 5 includes local-first operations scripts for running and inspecting the RAG artifact pipeline. These scripts remain operator utilities, not production schedulers. Local Airflow orchestration and the API Docker runtime are implemented separately and do not replace the scripts as direct debugging and recovery entry points.
+This repository includes local-first operations scripts for running and inspecting the RAG artifact pipeline. These scripts remain operator utilities, not production schedulers. Local Airflow orchestration and the API Docker runtime are implemented separately and do not replace the scripts as direct debugging and recovery entry points.
 
 ### Pipeline status check
 
@@ -409,7 +409,7 @@ Boundary:
 
 ### Local API smoke check
 
-Use this after starting the Project 5 API locally:
+Use this after starting the AI-Decision-Intelligence-Layer API locally:
 
 ```bash
 python -m uvicorn project5_ai.api.app:app --host 127.0.0.1 --port 8005
@@ -497,7 +497,7 @@ Boundary:
 - generated runtime artifacts stay under `data/generated/`
 - generated runtime artifacts must not be staged or committed
 
-### Project 4 pipeline run
+### ML-Pipeline-Anomaly-Detection pipeline run
 
 `--mode project4` runs eight stages: preflight, extract, generate, validate,
 chunk, index, alerts, status. The evaluate stage is left out because its
@@ -543,12 +543,12 @@ What to expect:
   (`records_read`, `slice_limit`, `truncated`) are written to
   `source_extract_summary.json` and to the index manifest. The predictions
   entry also carries `batch_run_id` and `selection_row_count`, and its message
-  in the summary names the run and its `recorded_at`, or says that Project 4
+  in the summary names the run and its `recorded_at`, or says that the anomaly platform
   holds no batch run.
 - A second run is incremental only while the latest batch run is the same.
   After a new batch run, rebuild instead (next section).
 
-### Project 1 pipeline run
+### Real-time-personalization-pipeline run
 
 `--mode project1` reads the feature API of [Real-time-personalization-pipeline] on `127.0.0.1:8000`, so that API must be running. It needs no password file.
 
@@ -569,10 +569,10 @@ The read takes the first 1,000 users and is reported as truncated when more exis
 
 ### Rebuilding the index after a source was replaced
 
-Use this when most records of a source are new, for example after Project 1
+Use this when most records of a source are new, for example after the feature pipeline
 was reloaded with other users.
 
-Every Project 4 refresh after a new batch run is such a rebuild. The
+Every ML-Pipeline-Anomaly-Detection refresh after a new batch run is such a rebuild. The
 predictions source holds the anomalies of the latest batch run only, and every
 run writes new prediction ids, so a new run replaces every record of the
 source. An incremental run would add the new run's anomalies and keep the old
@@ -580,7 +580,7 @@ run's, which are no longer part of what the source says, so the index stage
 refuses it: when the index would still hold prediction documents that the read
 does not contain, it stops before writing anything, names the source, the
 number of those documents and the batch run of the read, and says to build a
-fresh index. The same refusal stops a Project 4 run on an index built before
+fresh index. The same refusal stops an ML-Pipeline-Anomaly-Detection run on an index built before
 batch runs were read. `--delete-missing` removes the old run's documents only
 while they are under half of the indexed entries of all sources in the input;
 do not rely on that.

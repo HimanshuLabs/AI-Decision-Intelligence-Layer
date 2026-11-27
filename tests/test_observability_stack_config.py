@@ -42,8 +42,8 @@ def test_grafana_datasource_points_to_local_prometheus_service() -> None:
 def test_grafana_dashboard_provider_loads_project5_dashboard_directory() -> None:
     text = GRAFANA_DASHBOARD_PROVIDER.read_text()
 
-    assert "name: Project 5 Dashboards" in text
-    assert "folder: Project 5" in text
+    assert "name: AI-Decision-Intelligence-Layer Dashboards" in text
+    assert "folder: AI-Decision-Intelligence-Layer" in text
     assert "type: file" in text
     assert "path: /var/lib/grafana/dashboards/project5" in text
 
@@ -80,7 +80,7 @@ def test_observability_stack_reuses_existing_dashboard_json() -> None:
     dashboard_text = DASHBOARD_JSON.read_text()
     compose_text = COMPOSE_FILE.read_text()
 
-    assert "Project 5 API Observability" in dashboard_text
+    assert "AI-Decision-Intelligence-Layer API Observability" in dashboard_text
     assert "project5-api-observability.json" in compose_text
 
 

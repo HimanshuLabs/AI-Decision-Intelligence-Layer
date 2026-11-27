@@ -1,1 +1,1 @@
-"""Validation helpers for Project 5."""
+"""Validation helpers for AI-Decision-Intelligence-Layer."""

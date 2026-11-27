@@ -1,4 +1,4 @@
-"""Truth-contract tests for the Project 5 architecture document."""
+"""Truth-contract tests for the AI-Decision-Intelligence-Layer architecture document."""
 
 from __future__ import annotations
 
@@ -25,7 +25,12 @@ def test_architecture_document_exists_and_states_retrieval_first_boundary() -> N
 def test_architecture_document_covers_projects_one_through_four() -> None:
     architecture = normalized_architecture()
 
-    for project in ("Project 1", "Project 2", "Project 3", "Project 4"):
+    for project in (
+        "| Real-time-personalization-pipeline |",
+        "| Batch-Lakehouse-Marketing-Analytics |",
+        "| Batch-Lakehouse-Marketing-Analytics, warehouse layer |",
+        "| ML-Pipeline-Anomaly-Detection |",
+    ):
         assert project in architecture
 
 

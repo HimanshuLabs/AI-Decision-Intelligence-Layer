@@ -23,7 +23,7 @@ class ProbeStatus(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class ProbeResult:
-    """Result from checking one local Project 1-4 source."""
+    """Result from checking one local upstream source."""
 
     source_id: str
     status: ProbeStatus
@@ -45,7 +45,7 @@ class ProbeResult:
 
 @dataclass(frozen=True, slots=True)
 class ProbeReport:
-    """Aggregated availability report for local Project 1-4 sources."""
+    """Aggregated availability report for local upstream sources."""
 
     results: tuple[ProbeResult, ...]
 

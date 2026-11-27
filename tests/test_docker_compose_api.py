@@ -1,4 +1,4 @@
-"""Tests for the local Project 5 API Docker Compose service."""
+"""Tests for the local AI-Decision-Intelligence-Layer API Docker Compose service."""
 
 from __future__ import annotations
 

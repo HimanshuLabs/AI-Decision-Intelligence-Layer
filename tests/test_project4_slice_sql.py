@@ -1,4 +1,4 @@
-"""The sliced Project 4 statements, run in an SQL engine.
+"""The sliced ML-Pipeline-Anomaly-Detection statements, run in an SQL engine.
 
 The reader tests use a fake cursor, which runs no SQL. Here the exact text of
 the statements is run by SQLite in memory, so the rules they state are tested
@@ -9,7 +9,7 @@ SQLite is not PostgreSQL. It runs the same statement text, with the parameter
 mark replaced, against tables named like the views, with a collation named C
 that compares byte by byte as the C collation of PostgreSQL does. What this
 proves is the logic of the statements; it does not prove their speed or their
-plan on Project 4.
+plan on the anomaly platform.
 """
 
 from __future__ import annotations

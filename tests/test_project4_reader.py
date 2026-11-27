@@ -1,4 +1,4 @@
-"""Tests for the read-only Project 4 view reader.
+"""Tests for the read-only ML-Pipeline-Anomaly-Detection view reader.
 
 No database is used. A fake connection records every statement and returns rows
 shaped like the real views, with the types a PostgreSQL driver returns.
@@ -444,7 +444,9 @@ def test_a_view_outside_the_contract_is_refused_without_connecting() -> None:
     )
 
     for view in (forged, copy_of_real_view):
-        with pytest.raises(Project4ReaderError, match="three Project 4 integration views"):
+        with pytest.raises(
+            Project4ReaderError, match="three ML-Pipeline-Anomaly-Detection integration views"
+        ):
             reader.read_view(view)
 
     assert opened == []
@@ -535,7 +537,11 @@ def test_the_password_variable_is_refused_before_the_driver_is_imported(
 @pytest.mark.parametrize(
     ("session", "expected_message", "statements_issued"),
     (
-        ({"current_user": "project4"}, "not running as the Project 4 reader role", 1),
+        (
+            {"current_user": "project4"},
+            "not running as the ML-Pipeline-Anomaly-Detection reader role",
+            1,
+        ),
         ({"read_only": "off"}, "not read-only", 2),
         ({"isolation": "read committed"}, "repeatable-read snapshot", 3),
     ),

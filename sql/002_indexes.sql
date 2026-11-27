@@ -1,4 +1,4 @@
--- Project 5 metadata indexes.
+-- AI-Decision-Intelligence-Layer metadata indexes.
 -- Purpose:
 --   Keep lineage, retrieval replay, filtering, and operational audit queries fast.
 --

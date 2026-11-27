@@ -1,6 +1,6 @@
 # RAG Document Generation and Validation
 
-Project 5 converts local source-extract records into validated RAG documents
+AI-Decision-Intelligence-Layer converts local source-extract records into validated RAG documents
 before chunking, embedding, indexing, retrieval, or grounded answer generation.
 
 This is a data-engineering control boundary. Retrieval treats indexed chunks as
@@ -28,7 +28,7 @@ embedding, indexing, retrieval, and answer layers
 ```
 
 The local validation corpus uses deterministic sample extracts. It does not
-demonstrate live ingestion from every Projects 1–4 runtime.
+demonstrate live ingestion from every upstream runtime.
 
 ## Document contract
 

@@ -1,4 +1,4 @@
-"""Rule-based query classifier for controlled Project 5 tool routing."""
+"""Rule-based query classifier for controlled AI-Decision-Intelligence-Layer tool routing."""
 
 from __future__ import annotations
 

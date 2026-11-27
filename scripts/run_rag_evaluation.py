@@ -41,13 +41,18 @@ class RetrievedEvalChunk:
 def build_parser() -> argparse.ArgumentParser:
     """Build the CLI parser."""
     parser = argparse.ArgumentParser(
-        description="Run deterministic local Project 5 RAG retrieval evaluation.",
+        description=(
+            "Run deterministic local AI-Decision-Intelligence-Layer RAG retrieval evaluation."
+        ),
     )
     parser.add_argument(
         "--repo-root",
         type=Path,
         default=Path.cwd(),
-        help="Project 5 repository root. Defaults to current working directory.",
+        help=(
+            "AI-Decision-Intelligence-Layer repository root. "
+            "Defaults to current working directory."
+        ),
     )
     parser.add_argument(
         "--dataset-path",

@@ -1,6 +1,6 @@
-"""Project 1 source adapter bundle.
+"""Real-time-personalization-pipeline source adapter bundle.
 
-Project 1 covers real-time personalization context:
+The feature pipeline covers real-time personalization context:
 - local/sample streaming events
 - PostgreSQL user feature table availability
 
@@ -24,11 +24,12 @@ DEFAULT_PROJECT1_EVENTS_SAMPLE_PATH = Path("data/sample/project1_events_sample.j
 
 
 def default_project1_postgres_config() -> PostgresConnectionConfig:
-    """Return the local Project 1 PostgreSQL connection target.
+    """Return the local Real-time-personalization-pipeline PostgreSQL connection target.
 
-    Project 1 does not define a read-only role for consumers yet, so Project 5
+    The feature pipeline does not define a read-only role for consumers yet, so
+    AI-Decision-Intelligence-Layer
     holds no identity for it. Only a TCP availability probe is performed.
-    Project 5 never uses Project 1's owner role.
+    This repository never uses the feature pipeline's owner role.
     """
     return PostgresConnectionConfig(
         host="127.0.0.1",
@@ -41,13 +42,14 @@ def default_project1_postgres_config() -> PostgresConnectionConfig:
 
 @dataclass(frozen=True, slots=True)
 class Project1SourceAdapters:
-    """Container for Project 1 extraction adapters."""
+    """Container for Real-time-personalization-pipeline extraction adapters."""
 
     events_sample: JsonlFileSourceAdapter
     user_features_postgres: PostgresSourceAdapter
 
     def extract_all(self) -> tuple[ExtractionResult, ...]:
-        """Run all Project 1 extraction adapters with graceful degradation."""
+        """Run all Real-time-personalization-pipeline extraction adapters with graceful
+        degradation."""
         return (
             self.events_sample.extract(),
             self.user_features_postgres.extract(),
@@ -59,7 +61,7 @@ def build_project1_source_adapters(
     repo_root: Path | str = Path("."),
     postgres_connection: PostgresConnectionConfig | None = None,
 ) -> Project1SourceAdapters:
-    """Build Project 1 source adapters for local extraction."""
+    """Build Real-time-personalization-pipeline source adapters for local extraction."""
     root = Path(repo_root).expanduser()
 
     events_sample = JsonlFileSourceAdapter(

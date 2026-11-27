@@ -1,6 +1,7 @@
-"""Project 4 integration view specification.
+"""ML-Pipeline-Anomaly-Detection integration view specification.
 
-Project 5 reads Project 4 only through three views in the integration schema.
+AI-Decision-Intelligence-Layer reads the anomaly platform only through three views in the
+integration schema.
 This module records each view: its columns in ordinal order, their PostgreSQL
 data types, and a signature of that list. The same specification is recorded in
 contracts/project4_sources.yaml, and tests prove that the two agree.
@@ -42,7 +43,8 @@ def compute_view_signature(columns: Iterable[Project4ViewColumn]) -> str:
 
 @dataclass(frozen=True, slots=True)
 class Project4ViewSpec:
-    """One Project 4 integration view that Project 5 is allowed to read."""
+    """One ML-Pipeline-Anomaly-Detection integration view that this repository is allowed to
+    read."""
 
     source_id: str
     view_name: str

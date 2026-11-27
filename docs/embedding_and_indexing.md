@@ -1,6 +1,6 @@
 # Embedding and Local Indexing
 
-Project 5 converts validated RAG chunks into deterministic local embedding
+AI-Decision-Intelligence-Layer converts validated RAG chunks into deterministic local embedding
 artifacts and a local NumPy vector-index snapshot.
 
 The default path is local-first and reproducible. It does not require an API
@@ -126,8 +126,8 @@ The manifest also records `source_reads`: for each source, by `source_id`,
 `records_read`, `slice_limit` (null for a source read in full) and `truncated`
 (true when the source held more records than were read). A reader of the
 manifest can therefore see, for example, 1,000 records of at most 1,000,
-truncated true. The Project 4 predictions source, which is read from one batch
-run, also records `batch_run_id` (null when Project 4 held no batch run) and
+truncated true. The ML-Pipeline-Anomaly-Detection predictions source, which is read from one batch
+run, also records `batch_run_id` (null when the anomaly platform held no batch run) and
 `selection_row_count`, the anomalies of that run before the slice limit. The
 index stage takes these from the extraction summary of the
 same run (`--source-summary`) and refuses a summary that does not describe its

@@ -1,4 +1,4 @@
-"""Inspect local Project 5 RAG pipeline runtime artifacts.
+"""Inspect local AI-Decision-Intelligence-Layer RAG pipeline runtime artifacts.
 
 This script is intentionally read-only. It validates local generated artifacts
 and emits a machine-readable JSON status for operators, tests, and future
@@ -44,13 +44,16 @@ class ArtifactStatus:
 def parse_args() -> argparse.Namespace:
     """Parse command-line arguments."""
     parser = argparse.ArgumentParser(
-        description="Check local Project 5 RAG pipeline artifact status.",
+        description="Check local AI-Decision-Intelligence-Layer RAG pipeline artifact status.",
     )
     parser.add_argument(
         "--repo-root",
         type=Path,
         default=Path.cwd(),
-        help="Project 5 repository root. Defaults to current working directory.",
+        help=(
+            "AI-Decision-Intelligence-Layer repository root. "
+            "Defaults to current working directory."
+        ),
     )
     parser.add_argument(
         "--pretty",

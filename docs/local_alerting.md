@@ -1,6 +1,6 @@
 # Local alerting layer
 
-Project 5 includes a deterministic local alerting layer for RAG observability
+AI-Decision-Intelligence-Layer includes a deterministic local alerting layer for RAG observability
 signals. This layer is intentionally local-first and testable without external
 services.
 
@@ -26,7 +26,7 @@ Implemented components:
   - `AlertRuleEvaluation`
   - `evaluate_alert_rules`
   - `triggered_alert_events`
-- default Project 5 alert rules.
+- default AI-Decision-Intelligence-Layer alert rules.
 - local alert runner:
   - `AlertEvaluationRun`
   - `evaluate_and_write_alerts`
@@ -81,7 +81,7 @@ Implemented:
 - local in-memory writer
 - local JSONL writer
 - deterministic threshold rules
-- default Project 5 local alert rules
+- default AI-Decision-Intelligence-Layer local alert rules
 - local rule evaluation runner
 
 Not implemented:
@@ -112,7 +112,7 @@ The alert layer fails closed for malformed inputs:
 ## Local alert evaluation script
 
 `scripts/evaluate_alerts.py` provides a local operator entry point for
-evaluating the default Project 5 alert rules.
+evaluating the default AI-Decision-Intelligence-Layer alert rules.
 
 The script reads the local vector index manifest, builds an index-age
 observation, evaluates `DEFAULT_ALERT_RULES`, and prints a JSON summary. When

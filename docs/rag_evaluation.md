@@ -1,6 +1,6 @@
 # RAG Evaluation
 
-Project 5 includes a deterministic local evaluation layer for retrieval and grounded answer behavior.
+AI-Decision-Intelligence-Layer includes a deterministic local evaluation layer for retrieval and grounded answer behavior.
 
 This evaluation layer is not a benchmark against a live LLM. It is a data-platform quality gate for checking whether retrieval returns the expected evidence and whether answer behavior stays grounded in that evidence.
 
@@ -34,8 +34,8 @@ The current dataset is intentionally small and deterministic.
 
 It contains:
 
-- two positive Project 1 streaming event cases
-- one negative Project 4 insufficient-evidence case
+- two positive Real-time-personalization-pipeline streaming event cases
+- one negative ML-Pipeline-Anomaly-Detection insufficient-evidence case
 
 Each case records:
 
@@ -126,7 +126,7 @@ The current implementation is deterministic Python code with unit tests.
 
 `evaluation/datasets/labelled/` and `evaluation/datasets/holdout/` hold labelled
 questions for the answer path. They were written against the index built from
-Project 4 and Project 1 data, so most of them need that index; on the committed
+the anomaly platform and Real-time-personalization-pipeline data, so most of them need that index; on the committed
 sample index only the questions about the two sample events have a record.
 
 | File | Cases | Label |
@@ -143,11 +143,11 @@ Each line is one case: `case_id`, `split`, `label`, `query` and `expected`.
 `source_record_id`, or a `source_entity` with `text_contains` fragments that
 must all occur in the record text. An `off_topic` case expects no record.
 
-What the files hold besides the questions: record IDs of Project 4 model,
-rollback and prediction records, three Project 1 user IDs, the IDs of the two
-committed sample events, and short field fragments copied from Project 4
+What the files hold besides the questions: record IDs of ML-Pipeline-Anomaly-Detection model,
+rollback and prediction records, three Real-time-personalization-pipeline user IDs, the IDs of the two
+committed sample events, and short field fragments copied from the anomaly platform
 records, such as an entity type or a subject name. They hold no name, no
-address, no credential and no path. The Project 1 user IDs and the Project 4
+address, no credential and no path. The Real-time-personalization-pipeline user IDs and the ML-Pipeline-Anomaly-Detection
 entity IDs in the case files are identifiers of generated data, not of people.
 
 2026-11-21: after the 4 lakh scale run, nine tuning cases were re-pointed to `isolation_forest:v006`, the production model since that run (ON1, NEW-ON1, V-ON3, QI1 to QI6), and five were given a new question and record (NEW-ON2, NEW-ON4, ENT-ON10, ENT-ON11, V-ON13), because their records were online predictions, which are no longer read.
@@ -263,7 +263,7 @@ RAG evaluation protects the retrieval-first architecture.
 
 The LLM is not the database. Retrieval is the evidence layer. Evaluation checks whether that evidence layer returns the expected source records and whether the answer layer behaves correctly when evidence is present or absent.
 
-This keeps Project 5 aligned with the platform rule:
+This keeps AI-Decision-Intelligence-Layer aligned with the platform rule:
 
 ```text
 retrieve first

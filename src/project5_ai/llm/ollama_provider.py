@@ -3,7 +3,7 @@
 This provider targets a local Ollama runtime. It is optional and must not be
 required by CI. Tests should use local HTTP mocks, not a live Ollama service.
 
-Default Project 5 model decision:
+Default AI-Decision-Intelligence-Layer model decision:
 - primary: llama3.2:3b
 - fallback: llama3.2:1b
 - evaluation candidate: qwen3:4b

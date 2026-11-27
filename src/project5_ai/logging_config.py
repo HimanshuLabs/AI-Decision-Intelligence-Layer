@@ -1,4 +1,4 @@
-"""Structured logging configuration for Project 5."""
+"""Structured logging configuration for AI-Decision-Intelligence-Layer."""
 
 from __future__ import annotations
 

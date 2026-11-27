@@ -1,10 +1,10 @@
-# Project 5 Data Sources
+# AI-Decision-Intelligence-Layer Data Sources
 
 ## Purpose
 
-This document defines the expected source inventory for Project 5: the AI Decision Intelligence Layer.
+This document defines the expected source inventory for this repository: the AI Decision Intelligence Layer.
 
-Project 5 must not invent source state. Every upstream source from Projects 1-4 must be treated as unavailable until it is verified locally. These contracts define what Project 5 expects, how each source should be checked, and how missing data should be handled.
+This repository must not invent source state. Every source of the upstream repositories (Real-time-personalization-pipeline, Batch-Lakehouse-Marketing-Analytics and ML-Pipeline-Anomaly-Detection) must be treated as unavailable until it is verified locally. These contracts define what this repository expects, how each source should be checked, and how missing data should be handled.
 
 This checkpoint documents source boundaries only. It does not implement connectors, ingestion, chunking, embeddings, vector indexing, retrieval, or LLM generation.
 
@@ -14,9 +14,9 @@ Implemented now:
 
 - Source inventory package shell: `src/project5_ai/sources/`
 - Source contract registry: `src/project5_ai/sources/inventory.py`
-- Project 1 source contract: `contracts/project1_sources.yaml`
-- Project 2/3 source contract: `contracts/project2_project3_sources.yaml`
-- Project 4 source contract: `contracts/project4_sources.yaml`
+- Real-time-personalization-pipeline source contract: `contracts/project1_sources.yaml`
+- Batch-Lakehouse-Marketing-Analytics source contract: `contracts/project2_project3_sources.yaml`
+- ML-Pipeline-Anomaly-Detection source contract: `contracts/project4_sources.yaml`
 - Contract tests: `tests/test_source_contracts.py`
 - This documentation file
 
@@ -37,9 +37,9 @@ Current local boundaries:
 
 Not implemented now:
 
-- No Project 1 ingestion by default. The user features can be read on request through the Project 1 feature API with `--mode project1`; the live run of 2026-11-27 is recorded in `contracts/project1_sources.yaml` under `verification`.
-- No Project 2/3 ingestion
-- No Project 4 ingestion by default. The three integration views can be read on request with `--mode project4`; the live run of 2026-11-27 is recorded in `contracts/project4_sources.yaml` under `verification`.
+- No Real-time-personalization-pipeline ingestion by default. The user features can be read on request through the Real-time-personalization-pipeline feature API with `--mode project1`; the live run of 2026-11-27 is recorded in `contracts/project1_sources.yaml` under `verification`.
+- No Batch-Lakehouse-Marketing-Analytics ingestion
+- No ML-Pipeline-Anomaly-Detection ingestion by default. The three integration views can be read on request with `--mode project4`; the live run of 2026-11-27 is recorded in `contracts/project4_sources.yaml` under `verification`.
 - No production indexing
 - No LLM answer generation
 - No claim that any upstream service is currently running
@@ -57,11 +57,11 @@ availability: unverified
 
 A source may only move from `unverified` to available after a local validation check proves it exists.
 
-If a source is missing, stopped, corrupted, or not restored on the current machine, Project 5 must label it unavailable. It must not fabricate records to hide missing upstream data.
+If a source is missing, stopped, corrupted, or not restored on the current machine, this repository must label it unavailable. It must not fabricate records to hide missing upstream data.
 
 ## Required RAG metadata
 
-Every future Project 5 document or chunk derived from these sources must carry lineage metadata.
+Every future AI-Decision-Intelligence-Layer document or chunk derived from these sources must carry lineage metadata.
 
 Common required fields:
 
@@ -83,17 +83,17 @@ These fields are required so a future answer can be traced back from:
 answer -> retrieved chunk -> generated document -> source record -> source project
 ```
 
-The LLM is not the source of truth. Retrieval is the source of truth. If retrieval has no relevant evidence, Project 5 must return insufficient evidence.
+The LLM is not the source of truth. Retrieval is the source of truth. If retrieval has no relevant evidence, this repository must return insufficient evidence.
 
-## Project 1 sources
+## Real-time-personalization-pipeline sources
 
-Project 1 is the real-time personalization pipeline.
+It is the real-time personalization pipeline.
 
 Expected local assumptions:
 
 | Source area | Expected value |
 |---|---|
-| Repository hint | `$HOME/Desktop/Project-1- Real time suggestions` |
+| Repository hint | `Real-time-personalization-pipeline` |
 | Kafka port | `9092` |
 | PostgreSQL host | `127.0.0.1` |
 | PostgreSQL port | `5433` |
@@ -103,9 +103,9 @@ Expected local assumptions:
 | Prometheus port | `9090` |
 | Grafana port | `3000` |
 
-Project 1 does not define a read-only role for consumers yet. Project 5 holds no
-identity for the Project 1 database and only checks that the port is reachable.
-Project 5 never uses Project 1's owner role.
+The feature pipeline does not define a read-only role for consumers yet. This repository holds no
+identity for the Real-time-personalization-pipeline database and only checks that the port is reachable.
+This repository never uses the feature pipeline's owner role.
 
 Expected source categories:
 
@@ -113,12 +113,12 @@ Expected source categories:
 |---|---|---|---|
 | `project1.kafka.user_events` | Kafka stream | planned, unverified | Raw user behavior stream |
 | `project1.kafka.user_events_dlq` | Kafka stream | planned, unverified | Failed event and replay evidence |
-| `project1.postgres.user_features` | PostgreSQL table, not read by Project 5 | planned, unverified | Serving feature context |
+| `project1.postgres.user_features` | PostgreSQL table, not read by AI-Decision-Intelligence-Layer | planned, unverified | Serving feature context |
 | `project1.files.bronze_silver_gold` | Local parquet dataset | planned, unverified | Historical stream-processing evidence |
 | `project1.api.features` | FastAPI source, read with `--mode project1` | verified 2026-11-27 | Per-user feature context |
 | `project1.files.events_sample` | Committed JSONL sample, read with `--mode sample` | sample (2 records) | Deterministic sample context |
 
-Project 1 validation requirements:
+Real-time-personalization-pipeline validation requirements:
 
 - Check Kafka port `9092` before stream ingestion.
 - Check topic availability before consuming events.
@@ -130,59 +130,59 @@ Project 1 validation requirements:
 ### Reading the feature API
 
 `--mode project1` on `scripts/extract_sources.py` and `scripts/run_local_pipeline.py`
-reads the first 1,000 users, by ascending `user_id`, through the Project 1 API on
+reads the first 1,000 users, by ascending `user_id`, through the Real-time-personalization-pipeline API on
 `127.0.0.1:8000` and nothing else. It sends `GET /health` once and then one
-`GET /features` request with `limit=1000`. It opens no connection to the Project 1
-database or broker and does not probe or read Project 2 or Project 4.
+`GET /features` request with `limit=1000`. It opens no connection to the Real-time-personalization-pipeline
+database or broker and does not probe or read the lakehouse or the anomaly platform.
 
 - The host is fixed to `127.0.0.1`; no proxy is used and a redirect is an error.
 - Every request has a 5 second timeout and nothing is retried.
 - A walk is not a snapshot: every row must carry the same `features_computed_at`.
-  If Project 1 publishes during the walk, the read fails; run it again.
+  If the feature pipeline publishes during the walk, the read fails; run it again.
 - A row must hold exactly the 17 contract fields. A row with any other field,
   such as `user_name` or `membership_tier`, stops the read.
 - `user_id` must be an integer and strictly increasing. Nothing assumes that
   the ids are contiguous or that the first one is 1.
 - The read is a bounded slice, fixed in code: the first 1,000 users and nothing
-  after them. When Project 1 holds more users the read is not refused; it is
+  after them. When the feature pipeline holds more users the read is not refused; it is
   reported as truncated. That is decided from `next_after_user_id` of the page:
-  Project 1 sets it only when a later user exists. No extra request is sent and
+  the feature pipeline sets it only when a later user exists. No extra request is sent and
   no row after the slice is requested.
 - A response over 2,000,000 bytes or slower than the timeout still fails the
   read. Those are hard stops; they never shorten a read.
 - If any part of the read fails, the extract stage exits non-zero and the
   previous extract file is left untouched.
 - One document is written per user. `recency_hours` and `features_computed_at`
-  change on every Project 1 publish, so they are kept with the extract and left
+  change on every Real-time-personalization-pipeline publish, so they are kept with the extract and left
   out of the document; an unchanged user is not re-indexed.
 - The source was verified on 2026-11-27 with unauthenticated GET requests: the
   read took 1,000 users, user ids 5 to 1054, and was truncated, and one pipeline
   run indexed them. The evidence is recorded in `contracts/project1_sources.yaml`
   under `verification`.
-- Verified does not mean that Project 1 is running now, that its data is correct,
+- Verified does not mean that the feature pipeline is running now, that its data is correct,
   or that a walk is a database snapshot. The reader checks the health endpoint
   and every row again on each read.
-- The Project 1 Kafka, PostgreSQL and file sources stay `planned, unverified`.
+- The Real-time-personalization-pipeline Kafka, PostgreSQL and file sources stay `planned, unverified`.
 
-## Project 2 and Project 3 sources
+## Batch-Lakehouse-Marketing-Analytics sources (with its warehouse layer)
 
-Project 2 is the batch lakehouse and marketing analytics platform. Project 3 is merged into Project 2 as the warehouse, marts, SCD2, dbt, reporting, and BI layer.
+Batch-Lakehouse-Marketing-Analytics is the batch lakehouse and marketing analytics platform. Its warehouse, marts, SCD2, dbt, reporting, and BI layer is part of the same repository.
 
 Expected local assumptions:
 
 | Source area | Expected value |
 |---|---|
-| Repository hint | `$HOME/Desktop/Project-2-Batch-Lakehouse-Marketing-Analytics` |
+| Repository hint | `Batch-Lakehouse-Marketing-Analytics` |
 | PostgreSQL host | `127.0.0.1` |
 | PostgreSQL port | `5434` |
 | PostgreSQL database | `marketing_analytics` |
 | PostgreSQL role | `p2_reader` (read-only) |
 | Expected schemas | `warehouse`, `marts`, `audit` |
 
-Project 5 identifies itself to Project 2 as `p2_reader`, the read-only role
-Project 2 provides for consumers. That role can read `warehouse`, `marts`, and
-`audit`. It cannot read `staging`, so `staging` is not a Project 5 source, and
-Project 5 does not ask Project 2 to widen its grants.
+This repository identifies itself to the lakehouse as `p2_reader`, the read-only role
+the lakehouse provides for consumers. That role can read `warehouse`, `marts`, and
+`audit`. It cannot read `staging`, so `staging` is not an AI-Decision-Intelligence-Layer source, and
+this repository does not ask the lakehouse to widen its grants.
 
 Expected source categories:
 
@@ -194,24 +194,24 @@ Expected source categories:
 | `project3.dbt.artifacts` | dbt metadata artifacts | planned, unverified | Transformation lineage and test evidence |
 | `project3.reporting.powerbi` | Report context | planned, unverified | Business-facing semantic context only |
 
-Project 2/3 validation requirements:
+Batch-Lakehouse-Marketing-Analytics validation requirements:
 
 - Check PostgreSQL port `5434` before warehouse ingestion.
 - Check database `marketing_analytics` before reading schemas.
 - Check schemas `warehouse`, `marts`, and `audit`.
-- Check local Project 2 repository path before file ingestion.
+- Check local Batch-Lakehouse-Marketing-Analytics repository path before file ingestion.
 - Check dbt `dbt/target/` artifacts before lineage ingestion.
 - Treat warehouse/mart records as stronger evidence than exported reports.
 
-## Project 4 sources
+## ML-Pipeline-Anomaly-Detection sources
 
-Project 4 is the ML pipeline and anomaly detection platform.
+It is the ML pipeline and anomaly detection platform.
 
 Expected local assumptions:
 
 | Source area | Expected value |
 |---|---|
-| Repository hint | `$HOME/Desktop/Project-4-ML-Pipeline-Anomaly-Detection` |
+| Repository hint | `ML-Pipeline-Anomaly-Detection` |
 | PostgreSQL host | `127.0.0.1` |
 | PostgreSQL port | `5435` |
 | PostgreSQL database | `project4_ml` |
@@ -220,13 +220,13 @@ Expected local assumptions:
 | Kubernetes forwarded API port | `8015` |
 | Grafana port | `3004` |
 
-Project 5 connects to Project 4 only as `project5_reader`. The role name comes
+This repository connects to the anomaly platform only as `project5_reader`. The role name comes
 from `PROJECT5_P4_PG_USER`, which may be unset, empty, or exactly
-`project5_reader`; any other value is rejected. Project 5 has no password
-variable for Project 4. libpq reads the password from a pgpass file outside
+`project5_reader`; any other value is rejected. This repository has no password
+variable for the anomaly platform. libpq reads the password from a pgpass file outside
 this repository, named by `PGPASSFILE` (mode `0600`). The host field in that
 file must be `127.0.0.1`, not `localhost`, so that it matches the address
-Project 5 uses.
+this repository uses.
 
 Expected source categories:
 
@@ -239,21 +239,21 @@ Expected source categories:
 | `project4.api.metrics` | Metrics endpoint | planned, unverified | API/model observability signals |
 | `project4.files.docs_reports` | Markdown/JSON artifacts | planned, unverified | Validation docs and operational runbooks |
 
-Project 4 validation requirements:
+ML-Pipeline-Anomaly-Detection validation requirements:
 
 - Check PostgreSQL port `5435` before ML metadata ingestion.
 - Check database `project4_ml` before reading the `integration` views.
-- Check API health on `127.0.0.1:8014` (or `8015` during a Project 4 kind run) before API probing.
+- Check API health on `127.0.0.1:8014` (or `8015` during an ML-Pipeline-Anomaly-Detection kind run) before API probing.
 - Check `/model/active` before using active-model context.
 - Check `/metrics` before metrics ingestion.
-- Check local Project 4 repository path before documentation ingestion.
+- Check local ML-Pipeline-Anomaly-Detection repository path before documentation ingestion.
 - Treat database records and validation artifacts as stronger evidence than point-in-time API probes.
 
 ### Reading the integration views
 
 `--mode project4` on `scripts/extract_sources.py` and `scripts/run_local_pipeline.py`
 reads the three `integration` views through the read-only reader and nothing else.
-It does not probe or read Project 1 or Project 2.
+It does not probe or read the feature pipeline or the lakehouse.
 
 - `model_metadata`: every row. More than 5,000 rows is refused, never cut.
 - `prediction_outputs`: a bounded slice, fixed in code. Only rows where
@@ -263,7 +263,7 @@ It does not probe or read Project 1 or Project 2.
   They have no `batch_run_id`, so they belong to no batch run and are not read.
   The read records the run it took: `batch_run_id` and `selection_row_count`
   (the anomalies of that run before the 2,000 limit) are written next to
-  `records_read`, `slice_limit` and `truncated` for this source. When Project 4
+  `records_read`, `slice_limit` and `truncated` for this source. When the anomaly platform
   holds no batch run, the read gives no rows, is not truncated and records a
   null `batch_run_id`. Inside each `entity_type` the anomalies are
   ranked from the lowest `anomaly_score`, which is the most anomalous; the
@@ -286,9 +286,9 @@ It does not probe or read Project 1 or Project 2.
   0cbe4b79-5fd9-4628-bb01-b7eeaf918cf7, and the drift view (262 rows). The evidence is recorded in `contracts/project4_sources.yaml` under
   `verification`.
 - A signature covers column names, types and order, not the rows. Verified does
-  not mean that Project 4 is running now or that its data is correct. The
+  not mean that the anomaly platform is running now or that its data is correct. The
   reader checks the signatures again before every read.
-- The Project 4 API, metrics and file sources stay `planned, unverified`.
+- The ML-Pipeline-Anomaly-Detection API, metrics and file sources stay `planned, unverified`.
 
 ## Fallback sample data policy
 
@@ -297,17 +297,17 @@ Fallback sample data is allowed only for deterministic tests.
 Rules:
 
 - Sample data must be explicitly labeled `sample`.
-- Sample data must never be presented as real Project 1-4 data.
+- Sample data must never be presented as real upstream data.
 - Sample data must not be indexed into a production vector store.
-- The local index under `data/generated/` is not a production vector store. It may hold sample documents next to Project 4 documents; each document carries its `source_project`.
+- The local index under `data/generated/` is not a production vector store. It may hold sample documents next to ML-Pipeline-Anomaly-Detection documents; each document carries its `source_project`.
 - Sample data must not be used to claim source availability.
 - Sample data may be used to test validators, parsers, chunking rules, and deterministic embedding providers.
 
-If real upstream data is missing, Project 5 should say the source is unavailable or insufficient evidence exists.
+If real upstream data is missing, this repository should say the source is unavailable or insufficient evidence exists.
 
 ## Retrieval and generation boundary
 
-Project 5 is not a chatbot over vibes. It is a retrieval-first data platform layer.
+This repository is not a chatbot over vibes. It is a retrieval-first data platform layer.
 
 Correct future flow:
 

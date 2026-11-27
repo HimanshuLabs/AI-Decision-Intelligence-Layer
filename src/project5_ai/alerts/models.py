@@ -61,7 +61,7 @@ def _require_timezone_aware(value: datetime, field_name: str) -> datetime:
 
 @dataclass(frozen=True, slots=True)
 class AlertEvent:
-    """A local alert event emitted by Project 5 observability checks."""
+    """A local alert event emitted by AI-Decision-Intelligence-Layer observability checks."""
 
     alert_id: str
     alert_type: AlertType

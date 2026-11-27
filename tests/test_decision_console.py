@@ -42,7 +42,7 @@ def test_console_route_returns_operator_console_html() -> None:
 
     text = response.text
 
-    assert "<title>Project 5 — Decision Intelligence Console</title>" in text
+    assert "<title>AI-Decision-Intelligence-Layer — Decision Intelligence Console</title>" in text
     assert 'id="retrieval-form"' in text
     assert 'id="query"' in text
     assert 'id="mode"' in text

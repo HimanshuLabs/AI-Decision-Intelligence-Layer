@@ -1,4 +1,4 @@
-"""Read-only reader for the three Project 4 integration views.
+"""Read-only reader for the three ML-Pipeline-Anomaly-Detection integration views.
 
 The reader returns rows from the views listed in project4_views.py and from
 nothing else. Every statement it can issue is built in this module from the
@@ -6,7 +6,7 @@ identifiers of that specification. Callers cannot pass SQL or identifiers.
 
 Safety properties:
 
-- It connects only as the Project 4 reader role and refuses any other identity.
+- It connects only as the ML-Pipeline-Anomaly-Detection reader role and refuses any other identity.
 - It refuses to connect while PGPASSWORD is present in the environment. The
   password is never handled here: libpq reads it from the pgpass file named by
   PGPASSFILE.
@@ -25,7 +25,7 @@ Safety properties:
   truncated = True. The slices are fixed choices in this module.
 - The prediction read records the run it took: batch_run_id and the
   recorded_at of that run, both read in the same snapshot as the rows. Every
-  row read must carry that batch_run_id. When Project 4 holds no batch run the
+  row read must carry that batch_run_id. When the anomaly platform holds no batch run the
   read gives no rows, is not truncated and records no run.
 - model_metadata is read in full. More than max_rows_per_view rows there is
   refused, never cut: a registry with a missing version would mislead.
@@ -58,7 +58,7 @@ from project5_ai.sources.project4_views import (
 DRIVER_EXTRA: Final[str] = "project4"
 SOURCE_PROJECT: Final[str] = "project4"
 ANOMALY_FLAG_COLUMN: Final[str] = "is_anomaly"
-# A batch run is named by batch_run_id. Project 4 writes one run in one
+# A batch run is named by batch_run_id. The anomaly platform writes one run in one
 # transaction, so every row of a run has the same recorded_at, and the latest
 # run is the one whose rows were recorded last. Online predictions have no
 # batch_run_id and belong to no run.
@@ -90,7 +90,7 @@ CATALOG_STATEMENT: Final[str] = (
 
 
 class Project4ReaderError(RuntimeError):
-    """A Project 4 read was refused or failed. The message is safe to log."""
+    """An ML-Pipeline-Anomaly-Detection read was refused or failed. The message is safe to log."""
 
 
 class Project4DriverMissingError(Project4ReaderError):
@@ -130,7 +130,7 @@ class Project4ReadSettings:
 class Project4BatchRun:
     """The batch run a prediction read took, or the fact that there was none.
 
-    batch_run_id and recorded_at are both None when Project 4 holds no batch
+    batch_run_id and recorded_at are both None when the anomaly platform holds no batch
     run. recorded_at is the greatest recorded_at of the run's rows.
     """
 
@@ -211,7 +211,7 @@ def build_latest_run_record_statement() -> str:
     """Return the statement that gives the latest batch run and its recorded_at.
 
     It picks the same row as build_latest_run_statement, so it names the same
-    run. It returns no row when Project 4 holds no batch run.
+    run. It returns no row when the anomaly platform holds no batch run.
     """
     return _latest_run_query(
         f"{quote_identifier(RUN_ID_COLUMN)}, {quote_identifier(RUN_ORDER_COLUMN)}"
@@ -308,7 +308,8 @@ def require_password_variable_is_absent() -> None:
     if FORBIDDEN_ENVIRONMENT_VARIABLE in os.environ:
         raise Project4ReaderError(
             f"{FORBIDDEN_ENVIRONMENT_VARIABLE} is present in the environment. Refusing to "
-            "connect: the Project 4 password must come from the pgpass file named by "
+            "connect: the ML-Pipeline-Anomaly-Detection password must come from the pgpass "
+            "file named by "
             f"{PGPASS_FILE_VARIABLE}. Unset {FORBIDDEN_ENVIRONMENT_VARIABLE} and run again."
         )
 
@@ -327,7 +328,7 @@ def connect_with_psycopg(
         import psycopg
     except ImportError:
         raise Project4DriverMissingError(
-            "The Project 4 reader needs the optional database driver. "
+            "The ML-Pipeline-Anomaly-Detection reader needs the optional database driver. "
             f'Install it with: pip install ".[{DRIVER_EXTRA}]"'
         ) from None
 
@@ -349,7 +350,8 @@ def connect_with_psycopg(
 def _require_contract_view(view: Project4ViewSpec) -> None:
     if not any(view is known_view for known_view in PROJECT4_VIEWS):
         raise Project4ReaderError(
-            "Only the three Project 4 integration views in the contract can be read."
+            "Only the three ML-Pipeline-Anomaly-Detection integration views in the contract "
+            "can be read."
         )
 
 
@@ -360,13 +362,14 @@ def _require_reader_identity(config: PostgresConnectionConfig) -> None:
         )
     if config.username != PROJECT4_READER_ROLE:
         raise Project4ReaderError(
-            "Project 4 is read only through its read-only reader role. Refusing to connect."
+            "ML-Pipeline-Anomaly-Detection is read only through its read-only reader role. "
+            "Refusing to connect."
         )
 
 
 @dataclass(frozen=True, slots=True, repr=False)
 class Project4ViewReader:
-    """Reads the Project 4 integration views. It has no method that writes."""
+    """Reads the ML-Pipeline-Anomaly-Detection integration views. It has no method that writes."""
 
     config: PostgresConnectionConfig
     settings: Project4ReadSettings = field(default_factory=Project4ReadSettings)
@@ -412,7 +415,8 @@ class Project4ViewReader:
             state = getattr(error, "sqlstate", None)
             suffix = f", SQLSTATE {state}" if isinstance(state, str) and state else ""
             raise Project4ReaderError(
-                f"Project 4 read failed during {step} for {self.config.checked_value} "
+                f"ML-Pipeline-Anomaly-Detection read failed during {step} "
+                f"for {self.config.checked_value} "
                 f"({type(error).__name__}{suffix})."
             ) from None
 
@@ -440,14 +444,17 @@ class Project4ViewReader:
     def _fetch_value(self, connection: Any, step: str, statement: str) -> Any:
         rows = self._fetch_all(connection, step, statement)
         if len(rows) != 1 or len(rows[0]) != 1:
-            raise Project4ReaderError(f"Project 4 read failed during {step}: unexpected result.")
+            raise Project4ReaderError(
+                f"ML-Pipeline-Anomaly-Detection read failed during {step}: unexpected result."
+            )
         return rows[0][0]
 
     def _verify_session(self, connection: Any) -> None:
         role = self._fetch_value(connection, "session check", SESSION_ROLE_STATEMENT)
         if role != PROJECT4_READER_ROLE:
             raise Project4ReaderError(
-                "The session is not running as the Project 4 reader role. Refusing to read."
+                "The session is not running as the ML-Pipeline-Anomaly-Detection reader role. "
+                "Refusing to read."
             )
 
         read_only = self._fetch_value(connection, "session check", SESSION_READ_ONLY_STATEMENT)
@@ -479,7 +486,7 @@ class Project4ViewReader:
                 f"{view.qualified_name} has column signature {found_signature} "
                 f"({len(found_columns)} columns), but the contract records "
                 f"{view.signature} ({view.column_count} columns). Nothing was read. "
-                "Review the change in Project 4 and update the contract first."
+                "Review the change in ML-Pipeline-Anomaly-Detection and update the contract first."
             )
 
     def _slice_limit(self, view: Project4ViewSpec) -> int | None:
@@ -496,10 +503,14 @@ class Project4ViewReader:
         if not rows:
             return Project4BatchRun(batch_run_id=None, recorded_at=None)
         if len(rows) != 1 or len(rows[0]) != 2:
-            raise Project4ReaderError("Project 4 read failed during run check: unexpected result.")
+            raise Project4ReaderError(
+                "ML-Pipeline-Anomaly-Detection read failed during run check: unexpected result."
+            )
         run_id, recorded_at = rows[0]
         if run_id is None or not isinstance(recorded_at, datetime):
-            raise Project4ReaderError("Project 4 read failed during run check: unexpected result.")
+            raise Project4ReaderError(
+                "ML-Pipeline-Anomaly-Detection read failed during run check: unexpected result."
+            )
         return Project4BatchRun(batch_run_id=str(run_id), recorded_at=recorded_at)
 
     def _read_rows(self, connection: Any, view: Project4ViewSpec) -> Project4ViewRead:
