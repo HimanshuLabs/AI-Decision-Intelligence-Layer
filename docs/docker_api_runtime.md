@@ -96,7 +96,10 @@ environment files.
 
 ## Run
 
-Start the API container:
+Start the API container. Compose builds the image when it does not exist yet;
+after a change to `src/`, `scripts/search_vector_index.py`, `config/prompts.yaml`,
+`pyproject.toml` or `README.md`, build it again first (above). The index is not
+in the image, so a new index needs only a restart (`up -d --force-recreate api`).
 
     docker compose -f docker-compose.api.yml up -d api
 
@@ -120,17 +123,19 @@ Open the Decision Intelligence Console:
 
 ## Smoke checks
 
+`jq` only formats the JSON; drop it to see the raw body.
+
 Health:
 
-    curl -fsS http://127.0.0.1:8005/health | python -m json.tool
+    curl -fsS http://127.0.0.1:8005/health | jq .
 
 Index status:
 
-    curl -fsS http://127.0.0.1:8005/index/status | python -m json.tool
+    curl -fsS http://127.0.0.1:8005/index/status | jq .
 
 Safe index summary:
 
-    curl -fsS http://127.0.0.1:8005/index/summary | python -m json.tool
+    curl -fsS http://127.0.0.1:8005/index/summary | jq .
 
 Metrics:
 
@@ -147,7 +152,7 @@ Retrieval:
         "filters": {
           "source_project": "project1"
         }
-      }' | python -m json.tool
+      }' | jq .
 
 Grounded answer with the mock provider:
 
@@ -158,7 +163,7 @@ Grounded answer with the mock provider:
         "mode": "hybrid",
         "top_k": 2,
         "llm_provider": "mock"
-      }' | python -m json.tool
+      }' | jq .
 
 Expected behavior:
 
@@ -185,11 +190,12 @@ Confirm port release:
 
 ### Missing vector index
 
-If data/generated/vector_index is missing or empty, /index/status may report an
-empty index and retrieval may fail or return no usable evidence.
+If data/generated/vector_index is missing, `GET /ready` answers 503 with reason
+`index_missing`, `/index/status` reports status `empty`, and a search fails. An
+index with no documents gives reason `index_empty`.
 
-Regenerate local artifacts with the existing local pipeline before running the
-API container.
+Build the index with the local pipeline (`docs/operations_runbook.md`) and start
+the container again.
 
 ### Missing scripts/search_vector_index.py
 

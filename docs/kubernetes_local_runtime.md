@@ -40,11 +40,14 @@ data/generated/vector_index/
   documents.jsonl
   vectors.npy
   term_statistics.json   (when the manifest names it)
+```
 
 The transient ConfigMap is named project5-vector-index-local and is mounted
 read-only at:
 
+```text
 /app/data/generated/vector_index
+```
 
 The ConfigMap must hold every file the manifest names. An index whose manifest
 names `term_statistics.json` and that is mounted without it is refused as
@@ -55,74 +58,87 @@ as a production artifact-distribution design.
 
 The generated index files remain ignored by Git under data/generated/.
 
-Validated API behavior
+## Validated API behavior
 
 Using a temporary local port-forward from 127.0.0.1:8006 to the ClusterIP
 Service, the following behavior was validated:
 
-GET /health returned 200.
-GET /metrics returned Prometheus text format.
-GET /index/status returned 200.
-With the local-only index overlay, /index/status reported two indexed
-documents using the local NumPy backend.
-POST /retrieve returned Project 1 evidence chunks with source metadata,
-chunk lineage, citations, scores, and reranking diagnostics.
-POST /answer returned 200 with the deterministic mock provider after
-retrieval and grounding validation.
-Prometheus metrics recorded retrieval requests, answer requests, retrieval
-latency, answer-generation latency, and mock-provider selection.
+- GET /health returned 200.
+- GET /metrics returned Prometheus text format.
+- GET /index/status returned 200.
+- With the local-only index overlay, /index/status reported two indexed
+  documents using the local NumPy backend.
+- POST /retrieve returned Project 1 evidence chunks with source metadata,
+  chunk lineage, citations, scores, and reranking diagnostics.
+- POST /answer returned 200 with the deterministic mock provider after
+  retrieval and grounding validation.
+- Prometheus metrics recorded retrieval requests, answer requests, retrieval
+  latency, answer-generation latency, and mock-provider selection.
+
+This API's port on the platform is 8005; to repeat the check, stop the compose API and forward 127.0.0.1:8005.
 
 The mock provider validates retrieval-to-generation wiring and grounding
 contracts. It is a deterministic test double, not evidence of production-quality
 answer generation.
 
-Local validation workflow
+## Local validation workflow
 
 Build and load the API image:
 
+```bash
 docker compose -f docker-compose.api.yml build api
 kind load docker-image project5-rag-api:local --name project5-local
+```
 
 Render the portable manifest base:
 
+```bash
 kubectl kustomize k8s/base
+```
 
 Apply the portable base:
 
+```bash
 kubectl apply --context kind-project5-local -k k8s/base
 kubectl rollout status \
   --context kind-project5-local \
   --namespace project5-ai \
   deployment/project5-rag-api \
   --timeout=150s
+```
 
 The local-only index overlay is intentionally created from ignored local files.
 Do not add generated index content to Git, the portable base manifests, or the
 container image.
 
-Not implemented
+## Not implemented
 
 The following are not implemented by this local runtime:
 
-Cloud Kubernetes deployment.
-Container image registry publishing.
-Ingress, public networking, TLS, or DNS.
-Horizontal Pod Autoscaling.
-PersistentVolume-backed vector-index storage.
-Managed vector database or pgvector.
-Production artifact-distribution or index-refresh workflow.
-Kubernetes Secrets, external secret management, or enterprise authentication.
-NetworkPolicy, workload identity, or production RBAC design.
-Production observability stack deployment inside Kubernetes.
-Production LLM quality evaluation or real-provider reliability validation.
-Cleanup
+- Cloud Kubernetes deployment.
+- Container image registry publishing.
+- Ingress, public networking, TLS, or DNS.
+- Horizontal Pod Autoscaling.
+- PersistentVolume-backed vector-index storage.
+- Managed vector database or pgvector.
+- Production artifact-distribution or index-refresh workflow.
+- Kubernetes Secrets, external secret management, or enterprise authentication.
+- NetworkPolicy, workload identity, or production RBAC design.
+- Production observability stack deployment inside Kubernetes.
+- Production LLM quality evaluation or real-provider reliability validation.
+
+## Cleanup
 
 Delete local Project 5 resources:
 
+```bash
 kubectl delete --context kind-project5-local -k k8s/base
+```
 
 Delete the local kind cluster when it is no longer needed:
 
+```bash
 kind delete cluster --name project5-local
+```
 
 These cleanup commands affect only the local kind runtime.

@@ -96,14 +96,14 @@ disposable `python:3.14-slim` container, matching the CI Python version. Do not 
 From the repository root:
 
 ```bash
-docker run --rm -v "$PWD":/src:ro python:3.14-slim sh -c 'mkdir /w && tar -C /src --exclude=./.venv --exclude=./.git --exclude=./data/generated -cf - . | tar -C /w -xf - && cd /w && pip install -q pip==25.3 && pip install -q -e ".[dev]" && python -m pytest -q -p no:cacheprovider && python -m ruff check .'
+docker run --rm -v "$PWD":/src:ro python:3.14-slim sh -c 'mkdir /w && tar -C /src --exclude=./.venv --exclude=./.git --exclude=./data/generated --exclude=./.venv-airflow --exclude=./.airflow-local -cf - . | tar -C /w -xf - && cd /w && pip install -q pip==25.3 && pip install -q -e ".[dev]" && python -m pytest -q -p no:cacheprovider && python -m ruff check .'
 ```
 
 The recipe:
 
 - mounts the repository read-only and copies it into the container, so no
   caches, egg-info, or generated files are written back to the working tree
-- excludes `.venv/`, `.git/`, and `data/generated/`; the test suite does not
+- excludes `.venv/`, `.git/`, `data/generated/`, `.venv-airflow/` and `.airflow-local/`; the test suite does not
   need generated artifacts
 - uses the default Docker bridge network, so host services on `127.0.0.1`
   (including the Projects 1–4 PostgreSQL ports) are not reachable from tests

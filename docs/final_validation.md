@@ -98,7 +98,7 @@ Validated locally:
 - `project5_local_rag_pipeline` was registered;
 - `airflow dags test` completed successfully;
 - evaluation, alert, and pipeline-status tasks completed successfully;
-- the local pipeline dry run reported all ten stages as planned.
+- the local pipeline dry run reported every stage as planned.
 
 The Airflow UI was not relaunched during final validation. Prior local UI
 validation is documented for `127.0.0.1:8085`.

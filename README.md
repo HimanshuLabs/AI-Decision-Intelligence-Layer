@@ -41,11 +41,14 @@ insufficient-evidence outcome rather than inventing an answer.
 | Project 3      | Warehouse, marts, SCD2, and reporting context within the Project 2 platform |
 | Project 4      | Model-version, anomaly, drift, rollback, and ML operations context          |
 
-The validated local corpus currently contains two deterministic Project 1
-streaming-event chunks for `evt_sample_001` and `evt_sample_002`. It is a
-small local proof corpus, not comprehensive Projects 1–4 runtime ingestion.
-Project 2, Project 3, and Project 4 source contracts and retrieval metadata
-are represented, but their runtime evidence is not currently indexed.
+The sample corpus, built with `--mode sample` and used by CI and the tests,
+contains two deterministic Project 1 streaming-event chunks for
+`evt_sample_001` and `evt_sample_002`. It is a small local proof corpus,
+not comprehensive Projects 1–4 runtime ingestion.
+The local index built on 2026-11-27 also holds bounded reads of
+[ML-Pipeline-Anomaly-Detection] and [Real-time-personalization-pipeline]:
+3,271 documents in all (see `docs/data_sources.md`).
+[Batch-Lakehouse-Marketing-Analytics] runtime evidence is not currently indexed.
 
 ## Implemented locally
 
@@ -113,7 +116,7 @@ Project 5 does not use Project 1's Airflow port `8080`.
 Activate the Project 5 application environment:
 
 ```bash
-cd "$HOME/Desktop/Project-5-AI-Decision-Intelligence-Layer"
+cd AI-Decision-Intelligence-Layer
 source .venv/bin/activate
 ```
 
@@ -164,6 +167,7 @@ http://127.0.0.1:8005/docs
 | ------------------------ | ------------------------------------------ |
 | `GET /console`           | Evidence-first local operator console      |
 | `GET /health`            | API process and local runtime identity     |
+| `GET /ready`             | Whether the index can answer a search (200 or 503) |
 | `GET /index/status`      | Local vector-index presence and metadata   |
 | `GET /index/summary`     | Safe index, embedding, and freshness view  |
 | `GET /metrics`           | Prometheus text metrics                    |
@@ -254,3 +258,7 @@ The validated local corpus is intentionally small and deterministic. It proves
 pipeline, retrieval, grounding, and operator-control behavior; it does not
 prove comprehensive live ingestion, production scale, production SLA, or
 production resilience.
+
+[ML-Pipeline-Anomaly-Detection]: https://github.com/HimanshuLabs/ML-Pipeline-Anomaly-Detection
+[Real-time-personalization-pipeline]: https://github.com/HimanshuLabs/Real-time-personalization-pipeline
+[Batch-Lakehouse-Marketing-Analytics]: https://github.com/HimanshuLabs/Batch-Lakehouse-Marketing-Analytics

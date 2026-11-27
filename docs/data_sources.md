@@ -37,9 +37,9 @@ Current local boundaries:
 
 Not implemented now:
 
-- No Project 1 ingestion by default. The user features can be read on request through the Project 1 feature API with `--mode project1`; the live run of 2026-11-17 is recorded in `contracts/project1_sources.yaml` under `verification`.
+- No Project 1 ingestion by default. The user features can be read on request through the Project 1 feature API with `--mode project1`; the live run of 2026-11-27 is recorded in `contracts/project1_sources.yaml` under `verification`.
 - No Project 2/3 ingestion
-- No Project 4 ingestion by default. The three integration views can be read on request with `--mode project4`; the live run of 2026-11-16 is recorded in `contracts/project4_sources.yaml` under `verification`.
+- No Project 4 ingestion by default. The three integration views can be read on request with `--mode project4`; the live run of 2026-11-27 is recorded in `contracts/project4_sources.yaml` under `verification`.
 - No production indexing
 - No LLM answer generation
 - No claim that any upstream service is currently running
@@ -115,7 +115,7 @@ Expected source categories:
 | `project1.kafka.user_events_dlq` | Kafka stream | planned, unverified | Failed event and replay evidence |
 | `project1.postgres.user_features` | PostgreSQL table, not read by Project 5 | planned, unverified | Serving feature context |
 | `project1.files.bronze_silver_gold` | Local parquet dataset | planned, unverified | Historical stream-processing evidence |
-| `project1.api.features` | FastAPI source, read with `--mode project1` | verified 2026-11-17 | Per-user feature context |
+| `project1.api.features` | FastAPI source, read with `--mode project1` | verified 2026-11-27 | Per-user feature context |
 | `project1.files.events_sample` | Committed JSONL sample, read with `--mode sample` | sample (2 records) | Deterministic sample context |
 
 Project 1 validation requirements:
@@ -155,9 +155,9 @@ database or broker and does not probe or read Project 2 or Project 4.
 - One document is written per user. `recency_hours` and `features_computed_at`
   change on every Project 1 publish, so they are kept with the extract and left
   out of the document; an unchanged user is not re-indexed.
-- The source was verified on 2026-11-17 with unauthenticated GET requests: a
-  walk read 397 users in 4 pages, and two pipeline runs indexed them (397
-  upserted, then 0). The evidence is recorded in `contracts/project1_sources.yaml`
+- The source was verified on 2026-11-27 with unauthenticated GET requests: the
+  read took 1,000 users, user ids 5 to 1054, and was truncated, and one pipeline
+  run indexed them. The evidence is recorded in `contracts/project1_sources.yaml`
   under `verification`.
 - Verified does not mean that Project 1 is running now, that its data is correct,
   or that a walk is a database snapshot. The reader checks the health endpoint
@@ -232,9 +232,9 @@ Expected source categories:
 
 | Source ID | Type | Status now | Purpose |
 |---|---|---|---|
-| `project4.postgres.model_metadata` | PostgreSQL view in schema `integration` | verified 2026-11-16 | Model registry and active-model context |
-| `project4.postgres.prediction_outputs` | PostgreSQL view in schema `integration` | verified 2026-11-16 | Anomaly labels and scores |
-| `project4.postgres.drift_validation_rollback` | PostgreSQL view in schema `integration` | verified 2026-11-16 | Drift, validation, and rollback evidence |
+| `project4.postgres.model_metadata` | PostgreSQL view in schema `integration` | verified 2026-11-27 | Model registry and active-model context |
+| `project4.postgres.prediction_outputs` | PostgreSQL view in schema `integration` | verified 2026-11-27 | Anomaly labels and scores |
+| `project4.postgres.drift_validation_rollback` | PostgreSQL view in schema `integration` | verified 2026-11-27 | Drift, validation, and rollback evidence |
 | `project4.api.inference_service` | FastAPI source | planned, unverified | Runtime inference and model-operation context |
 | `project4.api.metrics` | Metrics endpoint | planned, unverified | API/model observability signals |
 | `project4.files.docs_reports` | Markdown/JSON artifacts | planned, unverified | Validation docs and operational runbooks |
@@ -271,15 +271,19 @@ It does not probe or read Project 1 or Project 2.
   `entity_type` is taken whole and the large ones share the rest equally.
 - `drift_validation_rollback`: a bounded slice, fixed in code: the newest 1,000
   rows by `event_timestamp`.
+- In the index built on 2026-11-27 the drift view held 262 rows, all read: for
+  v004, 174 drift rows and 1 rollback row; for v007, 87 drift rows. v006 has
+  none.
 - The database orders and cuts both slices, so the reader never fetches more
   rows than a slice holds. A slice that leaves rows behind is reported as
   truncated; it is not refused.
 - If any part of the read fails, the extract stage exits non-zero and the
   previous extract file is left untouched.
 - Timestamps are written in UTC, decimals as fixed-point text, UUIDs as text.
-- The three views were verified on 2026-11-16 as `project5_reader`: their
-  column signatures matched and a full `--mode project4` run indexed 1,323
-  records. The evidence is recorded in `contracts/project4_sources.yaml` under
+- The three views were verified on 2026-11-27 as `project5_reader`: their
+  column signatures matched, and a full `--mode project4` run indexed the
+  registry (7 records), 2,000 of the 59,255 anomalies of batch run
+  0cbe4b79-5fd9-4628-bb01-b7eeaf918cf7, and the drift view (262 rows). The evidence is recorded in `contracts/project4_sources.yaml` under
   `verification`.
 - A signature covers column names, types and order, not the rows. Verified does
   not mean that Project 4 is running now or that its data is correct. The

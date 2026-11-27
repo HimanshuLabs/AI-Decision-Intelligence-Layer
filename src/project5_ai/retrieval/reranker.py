@@ -14,8 +14,8 @@ question. Whether a record may be used for an answer is decided by the
 relevance gate of POST /answer, not by min_score.
 
 With the reranker off, the score is the raw score of the search mode, and the
-three modes have three different scales. Measured over the top five results of
-the labelled on-topic questions on the 1,722-document index: a fused rank score
+three modes have three different scales. Measured on 2026-11-18 over the top five
+results of the labelled on-topic questions, on an earlier and smaller index: a fused rank score
 in hybrid mode, 0.015 to 0.033; a cosine similarity in vector mode, 0.09 to
 0.63; a keyword score with no upper bound in keyword mode, 0.0005 to 22.6.
 

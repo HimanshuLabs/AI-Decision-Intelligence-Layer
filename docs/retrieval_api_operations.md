@@ -56,11 +56,14 @@ Not implemented yet:
 
 ## Current sample corpus boundary
 
-The currently validated local index contains two deterministic Project 1
+The sample index (`--mode sample`) contains two deterministic Project 1
 streaming-event chunks for `evt_sample_001` and `evt_sample_002`.
 
-Project 2, Project 3, and Project 4 source contracts and retrieval metadata are
-represented in Project 5, but their runtime evidence is not currently indexed.
+The local index built on 2026-11-27 also holds bounded reads of
+[ML-Pipeline-Anomaly-Detection] and [Real-time-personalization-pipeline], 3,271
+documents in all (see `docs/data_sources.md`). Source contracts and retrieval
+metadata are represented for Project 2, Project 3, and Project 4; for the batch
+lakehouse, runtime evidence is not currently indexed.
 A Project 2, Project 3, or Project 4 question must not be presented as evidence
 from those projects unless the relevant documents have been extracted, chunked,
 embedded, and indexed.
@@ -141,9 +144,9 @@ Purpose:
 - Excludes local filesystem paths, source input paths, raw vectors, raw index
   files, prompt content, and full generated artifact payloads.
 
-Example:
+Example (`jq` only formats the JSON; drop it to see the raw body):
 
-    curl -s http://127.0.0.1:8005/index/summary | python -m json.tool
+    curl -s http://127.0.0.1:8005/index/summary | jq .
 
 ### `GET /health`
 
@@ -237,7 +240,7 @@ Two limits are fixed in the code and are not settings:
 Example:
 
 ```bash
-curl -s http://127.0.0.1:8005/health | python -m json.tool
+curl -s http://127.0.0.1:8005/health | jq .
 ```
 
 Expected shape:
@@ -277,7 +280,7 @@ The body has the same three fields in both cases. `reason` is a fixed code and
 Example:
 
 ```bash
-curl -s http://127.0.0.1:8005/ready | python -m json.tool
+curl -s http://127.0.0.1:8005/ready | jq .
 ```
 
 `GET /ready`, `GET /index/status`, `GET /index/summary` and the two index gauges
@@ -304,7 +307,7 @@ Purpose:
 Example:
 
 ```bash
-curl -s http://127.0.0.1:8005/index/status | python -m json.tool
+curl -s http://127.0.0.1:8005/index/status | jq .
 ```
 
 Expected local shape after the current sample index exists:
@@ -350,7 +353,7 @@ curl -s -X POST http://127.0.0.1:8005/documents/search \
     "filters": {
       "source_project": "project1"
     }
-  }' | python -m json.tool
+  }' | jq .
 ```
 
 Expected behavior with the current local sample index:
@@ -380,7 +383,7 @@ curl -s -X POST http://127.0.0.1:8005/documents/search \
     "filters": {
       "source_project": "project4"
     }
-  }' | python -m json.tool
+  }' | jq .
 ```
 
 Expected behavior with the current local sample index:
@@ -421,7 +424,7 @@ curl -s -X POST http://127.0.0.1:8005/retrieve \
     "filters": {
       "source_project": "project1"
     }
-  }' | python -m json.tool
+  }' | jq .
 ```
 
 Expected behavior with the current local sample index:
@@ -454,7 +457,7 @@ curl -s -X POST http://127.0.0.1:8005/retrieve \
     "filters": {
       "source_project": "project1"
     }
-  }' | python -m json.tool
+  }' | jq .
 ```
 
 Expected behavior with the current local sample index:
@@ -496,8 +499,9 @@ Read that score with three things in mind:
   of `POST /answer`, not by `min_score`. `min_score` only trims a result list.
 
 With `rerank` false, `score` is the raw score of the mode. The three modes have
-three different scales. The ranges below were measured over the top five
-results of the labelled on-topic questions on the 1,722-document index:
+three different scales. The ranges below were measured on 2026-11-18 over the
+top five results of the labelled on-topic questions, on an earlier and smaller
+index:
 
 | Mode | Raw score | Measured range |
 | --- | --- | --- |
@@ -525,6 +529,7 @@ Purpose:
 - Allows optional local Ollama generation with `llm_provider="ollama"`.
 - Returns answer text, citations, provider metadata, usage counters, latency, and retrieved evidence.
 - Returns insufficient evidence when retrieval returns no usable context.
+- When the records an answer kept come from a bounded read (the predictions of one batch run, or the first users of the feature API), an `ok` answer ends with one sentence that names the read, and `answer_metadata.read_limit` holds it. The total number of users is not known to the index and is not stated.
 
 This endpoint is the answer-generation boundary. It does not make the LLM the source of truth.
 
@@ -546,7 +551,7 @@ curl -s -X POST http://127.0.0.1:8005/answer \
     "filters": {
       "source_project": "project1"
     }
-  }' | python -m json.tool
+  }' | jq .
 ```
 
 Expected behavior with the current local sample index:
@@ -579,7 +584,7 @@ curl -s -X POST http://127.0.0.1:8005/answer \
     "filters": {
       "source_project": "project1"
     }
-  }' | python -m json.tool
+  }' | jq .
 ```
 
 Runtime prerequisites for `llm_provider="ollama"`:
@@ -587,7 +592,7 @@ Runtime prerequisites for `llm_provider="ollama"`:
 ```bash
 ollama --version
 ollama list
-curl -s http://127.0.0.1:11434/api/tags | python -m json.tool
+curl -s http://127.0.0.1:11434/api/tags | jq .
 ```
 
 Expected local model:
@@ -633,7 +638,7 @@ curl -s -X POST http://127.0.0.1:8005/answer \
     "mode": "hybrid",
     "llm_provider": "mock",
     "include_evidence": false
-  }' | python -m json.tool
+  }' | jq .
 ```
 
 Expected behavior:
@@ -658,7 +663,7 @@ curl -s -X POST http://127.0.0.1:8005/answer \
     "filters": {
       "source_project": "project9"
     }
-  }' | python -m json.tool
+  }' | jq .
 ```
 
 Expected behavior:
@@ -700,6 +705,8 @@ Supported API filter fields currently include:
 - `security_classification`
 - `event_timestamp_start`
 - `event_timestamp_end`
+
+`event_timestamp_start` and `event_timestamp_end` must carry a timezone offset. They are compared with a record's `event_timestamp` as instants, so any offset gives the same result for the same instant.
 
 The API maps `source_entity` to the local search CLI's `--source-table` argument because earlier CLI naming used table terminology.
 
@@ -810,9 +817,9 @@ python -m uvicorn project5_ai.api.app:app \
 In another terminal:
 
 ```bash
-curl -s http://127.0.0.1:8005/health | python -m json.tool
+curl -s http://127.0.0.1:8005/health | jq .
 
-curl -s http://127.0.0.1:8005/index/status | python -m json.tool
+curl -s http://127.0.0.1:8005/index/status | jq .
 
 curl -s -X POST http://127.0.0.1:8005/documents/search \
   -H 'Content-Type: application/json' \
@@ -827,7 +834,7 @@ curl -s -X POST http://127.0.0.1:8005/documents/search \
     "filters": {
       "source_project": "project1"
     }
-  }' | python -m json.tool
+  }' | jq .
 ```
 
 Expected current local result:
@@ -856,7 +863,7 @@ curl -s -X POST http://127.0.0.1:8005/retrieve \
     "filters": {
       "source_project": "project1"
     }
-  }' | python -m json.tool
+  }' | jq .
 ```
 
 For unmatched filters:
@@ -867,15 +874,15 @@ curl -s -X POST http://127.0.0.1:8005/documents/search \
   -H 'X-Request-ID: req_smoke_empty_001' \
   -H 'X-Trace-ID: trace_smoke_empty_001' \
   -d '{
-    "query": "show Project 4 anomalies",
+    "query": "show campaign revenue",
     "top_k": 5,
     "mode": "hybrid",
     "rerank": true,
     "debug": true,
     "filters": {
-      "source_project": "project4"
+      "source_project": "project2"
     }
-  }' | python -m json.tool
+  }' | jq .
 ```
 
 Expected current local result:
@@ -1111,3 +1118,6 @@ Current limits:
 - PostgreSQL persistence for answer audit events is not implemented yet.
 - Trace ID is included in audit event payloads, but the logging context currently binds only `request_id`.
 - Log output is suitable for local replay/debugging, not yet a durable audit store.
+
+[ML-Pipeline-Anomaly-Detection]: https://github.com/HimanshuLabs/ML-Pipeline-Anomaly-Detection
+[Real-time-personalization-pipeline]: https://github.com/HimanshuLabs/Real-time-personalization-pipeline

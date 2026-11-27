@@ -64,37 +64,21 @@ tests; it is not presented as a production semantic embedding model.
 
 ## Retrieval trace and citations
 
-Every retrieval response includes trace metadata used to inspect why evidence was
-returned.
-
-The trace records:
-
-```text
-trace ID
-query embedding provider
-query embedding model and version
-embedding dimension
-vector backend
-collection name
-requested top-k
-filters
-minimum score
-started and completed timestamps
-embedding latency
-vector-search latency
-total retrieval latency
-```
+With `debug: true`, an API search or answer response includes `debug_trace`:
+`request_id`, `trace_id`, `route`, `search_mode`, `reranked`, `latency_ms` and
+`details` (`implementation`, `filters`, `top_k`, `result_count`, and for
+`/answer` the `relevance_gate` counts). Without `debug`, `debug_trace` is null.
+The in-process retrieval engine (`project5_ai.retrieval.engine`, used by tests,
+not by the API) keeps a richer trace of its own.
 
 Each retrieved chunk exposes a citation built from source metadata and chunk
 lineage. Citation details preserve document identity, rank, score, source
 project, source system, source entity, source record ID, event timestamp,
 schema version, and chunk hash.
 
-The local retrieval response states are:
-
-* `success` when usable chunks are returned;
-* `empty` when no usable chunks remain after retrieval and filtering;
-* `failed` when the API maps a retrieval execution failure.
+The API response `status` is `ok` when results are returned, `empty` when none
+remain after retrieval and filtering, and `error` in an error body. (`success`,
+`empty` and `failed` are the states of the in-process engine only.)
 
 ## Current local boundaries
 
@@ -105,6 +89,18 @@ The local implementation does not include:
 * authentication or authorization;
 * a direct in-process API retrieval service replacing the CLI adapter;
 * external vector databases or paid retrieval providers.
+
+## Known limits
+
+- **Registry questions.** A question whose words are in every registry record, such as "Which model version is active in production?", is not guaranteed to rank the active record first, because no word of the question separates it. With more than five versions it can fall out of the five kept results.
+- **Near-duplicates.** Records of one entity type share one template, so for a question about a type they fill the five kept results by design. Results with equal fused scores are ordered by document id.
+- **Words the records do not use.** A question that uses a word found in no record (flagged, anomalous, use) together with only common index words is refused by the relevance gate. The gate cannot tell it from an off-topic question dressed in index words.
+- **The gate depends on the index.** Coverage weighs words by how many documents hold them, so the same question and record can score differently on another index.
+- **Embeddings.** The deterministic 64-bucket hash embedding tests the retrieval path; it is weak at meaning, and hybrid search leans on the keyword side.
+- **Data trust.** A record is indexed as its source wrote it. A forged record in an upstream source is indexed as true.
+- **Injected text.** Evidence is delimited in the prompt, but delimiting cannot stop a real model from obeying text written inside a record or a question.
+- **Repeatability.** With a real model, answers to the same question are not perfectly repeatable; the mock provider is.
+- **User records.** A user-feature document shows that user's activity counts, spend and timestamps to anyone who can query the index.
 
 ## Metadata filtering
 
@@ -220,6 +216,8 @@ It uses the existing local vector index snapshot files:
 
 The keyword index is built from the readable chunk text already preserved in `documents.jsonl`. The vector path uses the existing deterministic query embedding and local NumPy vector store.
 
+Keyword search folds plurals the way the coverage rule does, so `products` meets `product`. Identifiers such as `isolation_forest:v004` and words ending in -ss, -us, -is or -as are not changed.
+
 Hybrid results expose traceable scoring fields:
 
     fused_score
@@ -308,13 +306,11 @@ Project 5 supports deterministic local reranking after vector, keyword, or
 hybrid retrieval. Reranking is a post-retrieval step only. It does not replace
 metadata filtering, hybrid fusion, source lineage, or controlled routing.
 
-The local reranker scores each retrieved candidate using:
-
-* original retrieval similarity or fused retrieval score;
-* keyword overlap between the query and candidate text;
-* metadata freshness from event or ingestion timestamps;
-* controlled-route alignment;
-* source-project priority.
+The local reranker scores each candidate from its retrieval score relative to
+the best candidate, its keyword overlap with the question, and whether it fits
+the route of the question. Freshness and source priority exist as parts of the
+formula but weigh 0 by default, so the score uses neither the clock nor a fixed
+order of sources.
 
 The CLI exposes reranking through `--rerank`:
 
@@ -330,7 +326,8 @@ python scripts/search_vector_index.py \
 When reranking is enabled, each result includes the original retrieval score,
 rerank score, rerank rank, inferred route, and explanation metadata. The
 explanation records similarity, keyword overlap, freshness, route match,
-source priority, matched keywords, and weighting components.
+source priority, matched keywords, and weighting components. Freshness and
+source priority are recorded as 0 unless a configuration gives them a weight.
 
 Route matching uses route-relevant metadata such as source project, source
 entity, source record ID, domain tag, pipeline run ID, and security
