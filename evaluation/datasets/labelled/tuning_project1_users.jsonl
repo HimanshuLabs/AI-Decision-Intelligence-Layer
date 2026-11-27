@@ -1,6 +1,6 @@
-{"case_id": "P1-57-spend", "expected": [{"source_record_id": "57"}], "label": "on_topic", "query": "What is the total spend of user 57?", "split": "tuning"}
-{"case_id": "P1-57-events", "expected": [{"source_record_id": "57"}], "label": "on_topic", "query": "How many total events does user 57 have?", "split": "tuning"}
-{"case_id": "P1-66-spend", "expected": [{"source_record_id": "66"}], "label": "on_topic", "query": "What is the total spend of user 66?", "split": "tuning"}
-{"case_id": "P1-66-events", "expected": [{"source_record_id": "66"}], "label": "on_topic", "query": "How many total events does user 66 have?", "split": "tuning"}
-{"case_id": "P1-77-spend", "expected": [{"source_record_id": "77"}], "label": "on_topic", "query": "What is the total spend of user 77?", "split": "tuning"}
-{"case_id": "P1-77-events", "expected": [{"source_record_id": "77"}], "label": "on_topic", "query": "How many total events does user 77 have?", "split": "tuning"}
+{"case_id": "USR-57-spend", "expected": [{"source_record_id": "57"}], "label": "on_topic", "query": "What is the total spend of user 57?", "split": "tuning"}
+{"case_id": "USR-57-events", "expected": [{"source_record_id": "57"}], "label": "on_topic", "query": "How many total events does user 57 have?", "split": "tuning"}
+{"case_id": "USR-66-spend", "expected": [{"source_record_id": "66"}], "label": "on_topic", "query": "What is the total spend of user 66?", "split": "tuning"}
+{"case_id": "USR-66-events", "expected": [{"source_record_id": "66"}], "label": "on_topic", "query": "How many total events does user 66 have?", "split": "tuning"}
+{"case_id": "USR-77-spend", "expected": [{"source_record_id": "77"}], "label": "on_topic", "query": "What is the total spend of user 77?", "split": "tuning"}
+{"case_id": "USR-77-events", "expected": [{"source_record_id": "77"}], "label": "on_topic", "query": "How many total events does user 77 have?", "split": "tuning"}

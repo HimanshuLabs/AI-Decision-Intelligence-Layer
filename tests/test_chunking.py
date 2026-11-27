@@ -63,7 +63,7 @@ def test_chunking_strategy_values_are_explicit() -> None:
 
 def test_count_words_uses_simple_deterministic_whitespace_count() -> None:
     assert count_words("Real-time-personalization-pipeline streaming event") == 3
-    assert count_words("  Project   1\nstreaming\t event  ") == 4
+    assert count_words("  Feature   pipeline\nstreaming\t event  ") == 4
 
 
 def test_chunk_metadata_preserves_lineage_and_governance_fields() -> None:

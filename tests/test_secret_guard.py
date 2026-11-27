@@ -166,11 +166,11 @@ def test_known_findings_are_exactly_the_recorded_open_findings() -> None:
         (
             "scripts/start_airflow_local.sh",
             "AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS",
-        ): "P5-37",
+        ): "FINDING-37",
         (
             "docs/airflow_local_runtime.md",
             "AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS",
-        ): "P5-37",
+        ): "FINDING-37",
     }
 
 
