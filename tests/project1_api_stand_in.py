@@ -9,6 +9,7 @@ attributes of the server object. Every request it receives is recorded.
 from __future__ import annotations
 
 import json
+import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -62,6 +63,12 @@ class StandInServer(ThreadingHTTPServer):
         self.redirect_to: str | None = None
         self.raw_features_body: bytes | None = None
         self.change_page: Callable[[dict[str, Any], int], dict[str, Any]] | None = None
+
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        """A client that closes the connection early is not an error of the stand-in."""
+        if isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError)):
+            return
+        super().handle_error(request, client_address)
 
     @property
     def port(self) -> int:
