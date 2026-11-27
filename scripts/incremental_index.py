@@ -74,6 +74,10 @@ from project5_ai.indexing.indexer import (  # noqa: E402
     plan_stale_chunk_deletions,
     reconcile_state_with_index,
 )
+from project5_ai.indexing.source_reads import (  # noqa: E402
+    RUN_READ_FIELDS,
+    checked_source_read,
+)
 from project5_ai.indexing.watermarks import (  # noqa: E402
     FileWatermarkStore,
     WatermarkState,
@@ -83,8 +87,6 @@ from project5_ai.vector_store import VectorDocument  # noqa: E402
 DEFAULT_COLLECTION_NAME = "project5_local"
 DEFAULT_INDEX_VERSION = "local-index-v001"
 SOURCE_READS_KEY = "source_reads"
-SOURCE_READ_FIELDS = ("records_read", "slice_limit", "truncated")
-RUN_READ_FIELDS = ("batch_run_id", "selection_row_count")
 
 
 def current_utc_isoformat() -> str:
@@ -317,45 +319,6 @@ def load_documents(path: Path) -> list[dict[str, Any]]:
             documents.append(payload)
 
     return documents
-
-
-def _is_count(value: Any, *, minimum: int) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool) and value >= minimum
-
-
-def checked_source_read(entry: Any) -> dict[str, Any] | None:
-    """Return one source read with exactly its fields, or None when it is malformed.
-
-    A source read has the three SOURCE_READ_FIELDS, or those and the two
-    RUN_READ_FIELDS when it was read from one batch run.
-    """
-    if not isinstance(entry, dict):
-        return None
-    fields = SOURCE_READ_FIELDS
-    if set(entry) == set(SOURCE_READ_FIELDS + RUN_READ_FIELDS):
-        fields = SOURCE_READ_FIELDS + RUN_READ_FIELDS
-    elif set(entry) != set(SOURCE_READ_FIELDS):
-        return None
-    records_read = entry["records_read"]
-    limit = entry["slice_limit"]
-    if not _is_count(records_read, minimum=0):
-        return None
-    if limit is not None and not _is_count(limit, minimum=1):
-        return None
-    if not isinstance(entry["truncated"], bool) or (entry["truncated"] and limit is None):
-        return None
-    if fields is not SOURCE_READ_FIELDS:
-        run_id = entry["batch_run_id"]
-        selection = entry["selection_row_count"]
-        if run_id is not None and (not isinstance(run_id, str) or not run_id.strip()):
-            return None
-        if not _is_count(selection, minimum=records_read):
-            return None
-        if entry["truncated"] != (selection > records_read):
-            return None
-        if run_id is None and selection != 0:
-            return None
-    return {name: entry[name] for name in fields}
 
 
 def load_source_reads(path: Path) -> dict[str, dict[str, Any]]:

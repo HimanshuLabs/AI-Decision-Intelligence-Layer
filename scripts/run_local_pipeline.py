@@ -22,6 +22,16 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+SRC_ROOT = PROJECT_ROOT / "src"
+if str(SRC_ROOT) not in sys.path:
+    sys.path.insert(0, str(SRC_ROOT))
+
+from project5_ai.indexing.source_reads import (  # noqa: E402
+    RUN_READ_FIELDS,
+    checked_source_read,
+)
+
 
 @dataclass(frozen=True, slots=True)
 class PipelineStageResult:
@@ -333,14 +343,13 @@ def run_stage(
     )
 
 
-RUN_READ_FIELDS = ("batch_run_id", "selection_row_count")
-
-
 def read_source_reads(summary_path: Path) -> dict[str, dict[str, Any]]:
     """Return, per source of an extraction summary, what its read took.
 
     A summary that cannot be read gives an empty object: the report then says
-    nothing about the reads instead of guessing.
+    nothing about the reads instead of guessing. Each read passes the index
+    builder's own check (checked_source_read); an item that does not is left
+    out, so the report says nothing about that source.
     """
     try:
         payload = json.loads(summary_path.read_text(encoding="utf-8"))
@@ -355,14 +364,17 @@ def read_source_reads(summary_path: Path) -> dict[str, dict[str, Any]]:
         if not isinstance(item, dict) or item.get("status") != "success":
             continue
         source_id = item.get("source_id")
-        if not isinstance(source_id, str) or not isinstance(item.get("truncated"), bool):
-            continue
-        reads[source_id] = {
+        candidate = {
             "records_read": item.get("record_count"),
             "slice_limit": item.get("slice_limit"),
-            "truncated": item["truncated"],
-            **{name: item.get(name) for name in RUN_READ_FIELDS if name in item},
+            "truncated": item.get("truncated"),
         }
+        if any(name in item for name in RUN_READ_FIELDS):
+            candidate.update({name: item.get(name) for name in RUN_READ_FIELDS})
+        read = checked_source_read(candidate)
+        if not isinstance(source_id, str) or not source_id or read is None:
+            continue
+        reads[source_id] = read
     return reads
 
 
