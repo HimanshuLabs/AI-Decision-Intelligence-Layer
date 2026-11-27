@@ -5,6 +5,10 @@ deterministic, and independent of external search engines.
 
 It does not call an LLM. It is meant to complement vector retrieval in the
 hybrid retrieval checkpoint.
+
+Plurals are folded for scoring, as the coverage rule does: a query word and a
+document word count as the same term when fold_plural gives them one form, so
+"products" meets "product". The tokens themselves are not changed.
 """
 
 from __future__ import annotations
@@ -16,6 +20,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from project5_ai.retrieval.coverage import fold_plural
 from project5_ai.retrieval.stopwords import QUERY_STOPWORDS
 
 # A token starts and ends with a letter, digit or underscore. The characters
@@ -181,7 +186,11 @@ class KeywordSearchResult:
 
 
 class LocalKeywordIndex:
-    """Small local BM25-style keyword index."""
+    """Small local BM25-style keyword index.
+
+    Term counts are keyed by the folded token (fold_plural); a document's length
+    is still its number of tokens, so folding changes no length.
+    """
 
     def __init__(
         self,
@@ -198,13 +207,13 @@ class LocalKeywordIndex:
         self._documents = tuple(documents)
         self._k1 = float(k1)
         self._b = float(b)
+        tokens_per_document = tuple(
+            tokenize_keyword_text(document.text) for document in self._documents
+        )
         self._term_frequencies = tuple(
-            Counter(tokenize_keyword_text(document.text))
-            for document in self._documents
+            Counter(fold_plural(token) for token in tokens) for tokens in tokens_per_document
         )
-        self._document_lengths = tuple(
-            sum(frequencies.values()) for frequencies in self._term_frequencies
-        )
+        self._document_lengths = tuple(len(tokens) for tokens in tokens_per_document)
         self._average_document_length = (
             sum(self._document_lengths) / len(self._document_lengths)
             if self._document_lengths
@@ -223,10 +232,17 @@ class LocalKeywordIndex:
         return self._average_document_length
 
     def search(self, request: KeywordSearchRequest) -> list[KeywordSearchResult]:
-        """Search documents with BM25-style sparse scoring."""
-        query_terms = keyword_query_terms(request.query)
-        if not query_terms:
+        """Search documents with BM25-style sparse scoring.
+
+        Each query term is scored under its folded form, once. matched_terms and
+        term_frequencies name the first query word that gave that form.
+        """
+        query_word_of_key: dict[str, str] = {}
+        for term in keyword_query_terms(request.query):
+            query_word_of_key.setdefault(fold_plural(term), term)
+        if not query_word_of_key:
             return []
+        query_terms = tuple(query_word_of_key)
 
         scored_results: list[
             tuple[
@@ -254,10 +270,11 @@ class LocalKeywordIndex:
             if score <= 0:
                 continue
 
-            matched_terms = tuple(term for term in query_terms if frequencies.get(term, 0) > 0)
+            matched_keys = tuple(term for term in query_terms if frequencies.get(term, 0) > 0)
+            matched_terms = tuple(query_word_of_key[key] for key in matched_keys)
             term_frequency_trace = {
-                term: int(frequencies[term])
-                for term in matched_terms
+                query_word_of_key[key]: int(frequencies[key])
+                for key in matched_keys
             }
             scored_results.append(
                 (

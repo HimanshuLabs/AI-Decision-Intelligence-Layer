@@ -227,3 +227,98 @@ def test_search_script_drops_stopwords_from_the_keyword_query(real_index: Path) 
     assert [item["matched_terms"] for item in mixed["results"]] == [["sku_001"]]
     assert hybrid["result_count"] == 2
     assert all(item["matched_channels"] == ["vector"] for item in hybrid["results"])
+
+
+def single_result(index: LocalKeywordIndex, query: str):
+    results = index.search(KeywordSearchRequest(query=query, top_k=5))
+    assert len(results) == 1
+    return results[0]
+
+
+def test_a_plural_query_word_matches_a_singular_document_word() -> None:
+    index = build_index(
+        {"product": "Entity type: product.", "customer": "Entity type: customer."}
+    )
+
+    result = single_result(index, "products")
+
+    assert result.document_id == "product"
+    assert result.matched_terms == ("products",)
+    assert result.term_frequencies == {"products": 1}
+
+
+def test_a_singular_query_word_matches_a_plural_document_word() -> None:
+    index = build_index(
+        {"user": "Unique products interacted: 2.", "other": "Unique events: 3."}
+    )
+
+    result = single_result(index, "product")
+
+    assert result.document_id == "user"
+    assert result.matched_terms == ("product",)
+    assert result.term_frequencies == {"product": 1}
+
+
+def test_anomalies_matches_anomaly() -> None:
+    index = build_index({"prediction": "Anomaly score: 0.1.", "drift": "Drift status: normal."})
+
+    result = single_result(index, "anomalies")
+
+    assert result.document_id == "prediction"
+    assert result.matched_terms == ("anomalies",)
+
+
+@pytest.mark.parametrize(
+    ("word", "without_s"),
+    [
+        ("status", "statu"),
+        ("class", "clas"),
+        ("bonus", "bonu"),
+        ("analysis", "analysi"),
+        ("roas", "roa"),
+        ("ids", "id"),
+        ("v004s", "v004"),
+        ("sku_009s", "sku_009"),
+        ("isolation_forest:v004s", "isolation_forest:v004"),
+    ],
+)
+def test_words_that_fold_plural_keeps_are_not_folded(word: str, without_s: str) -> None:
+    index = build_index({"exact": f"Value: {word}.", "shorter": f"Value: {without_s}."})
+
+    assert search_ids(index, word) == ["exact"]
+    assert search_ids(index, without_s) == ["shorter"]
+
+
+@pytest.mark.parametrize("token", ["v004", "isolation_forest:v004", "sku_009", "status", "roas"])
+def test_identifiers_and_kept_endings_still_match_themselves(token: str) -> None:
+    index = build_index({"holder": f"Record {token} here.", "other": "Record elsewhere."})
+
+    result = single_result(index, token)
+
+    assert result.document_id == "holder"
+    assert result.matched_terms == (token,)
+    assert result.term_frequencies == {token: 1}
+
+
+def test_two_query_words_with_one_folded_form_count_once() -> None:
+    index = build_index({"product": "One product here.", "other": "Other text here."})
+
+    both = single_result(index, "products product")
+    plural_only = single_result(index, "products")
+
+    assert both.matched_terms == ("products",)
+    assert both.term_frequencies == {"products": 1}
+    assert both.score == plural_only.score
+
+
+def test_folding_does_not_change_document_lengths() -> None:
+    texts = {
+        "plurals": "products product anomalies anomaly",
+        "kept": "status statuses roas v004s",
+        "plain": "one two",
+    }
+    index = build_index(texts)
+
+    token_counts = [len(tokenize_keyword_text(text)) for text in texts.values()]
+    assert token_counts == [4, 4, 2]
+    assert index.average_document_length == sum(token_counts) / len(token_counts)
