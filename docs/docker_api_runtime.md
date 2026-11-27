@@ -84,7 +84,7 @@ Only 8005 is used by docker-compose.api.yml.
 
 From the repository root:
 
-    docker compose -f docker-compose.api.yml build api
+    docker compose -f docker-compose.api.yml build --build-arg REVISION="$(git rev-parse --short HEAD)" api
 
 Expected result:
 

@@ -23,8 +23,8 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
   "httpx>=0.28.0,<1.0.0",
-  "pytest>=8.0.0",
-  "ruff>=0.6.0"
+  "pytest==9.2.0",
+  "ruff==0.17.6"
 ]
 project4 = [
   "psycopg[binary]>=3.3.9,<4.0.0"
