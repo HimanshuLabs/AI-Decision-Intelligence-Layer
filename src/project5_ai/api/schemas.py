@@ -27,7 +27,7 @@ def _normalize_non_empty(value: str, field_name: str) -> str:
 
 QUERY_MAX_LENGTH = 2000
 _SPACE_LIKE_CHARACTERS = frozenset("\t\n\r\x0b\x0c\u2028\u2029")
-_REFUSED_CATEGORIES = frozenset({"Cc", "Cs"})
+_REFUSED_CATEGORIES = frozenset({"Cc", "Cs", "Cf"})
 
 
 def _reject_surrogates(value: str, field_name: str) -> str:
@@ -37,7 +37,12 @@ def _reject_surrogates(value: str, field_name: str) -> str:
 
 
 def _reject_control_characters(value: str, field_name: str) -> str:
-    """Refuse control characters (category Cc) and surrogate code points (Cs)."""
+    """Refuse control characters (Cc), surrogate code points (Cs) and format characters (Cf).
+
+    A format character is invisible: a zero-width space, a joiner, a bidirectional
+    mark or override, a soft hyphen. Inside a word it silently splits the search
+    terms, and a bidirectional override can make the text display differently.
+    """
     if any(unicodedata.category(character) in _REFUSED_CATEGORIES for character in value):
         raise ValueError(f"{field_name} must not contain control characters.")
     return value
