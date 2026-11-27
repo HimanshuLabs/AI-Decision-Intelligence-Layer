@@ -243,7 +243,7 @@ def test_controlled_tool_stubs_return_non_executing_payloads() -> None:
             classify_query("show anomalies detected by ML pipeline"),
             execute_anomaly_search_tool,
             "anomaly_search",
-            "project4_anomaly_records",
+            "project4_integration_views",
         ),
         (
             classify_query("summarize retrieval latency metrics p95"),

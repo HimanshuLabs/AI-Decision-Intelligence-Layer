@@ -1,6 +1,8 @@
 """Controlled anomaly search tool boundary.
 
-Checkpoint 18D defines the tool contract only. It does not query Project 4.
+Checkpoint 18D defines the tool contract only. It does not query the
+anomaly-detection pipeline; when executed it would read its three integration
+views as project5_reader.
 """
 
 from __future__ import annotations
@@ -23,7 +25,7 @@ def execute_anomaly_search_tool(decision: QueryRouteDecision) -> dict[str, Any]:
         "query": decision.query,
         "route": decision.route.value,
         "reason": "Anomaly search execution is not implemented in this checkpoint.",
-        "requires_backend": "project4_anomaly_records",
+        "requires_backend": "project4_integration_views",
         "filters": dict(decision.filters),
         "trace": [step.to_dict() for step in decision.trace],
     }
