@@ -175,7 +175,7 @@ def test_insufficient_evidence_case_rejects_expected_evidence() -> None:
     with pytest.raises(ValueError, match="must not define expected_evidence"):
         RagEvalCase(
             eval_case_id="bad_insufficient_case",
-            query="Find Project 4 anomaly.",
+            query="Find ML-Pipeline-Anomaly-Detection anomaly.",
             expected_answer_status=RagEvalAnswerStatus.INSUFFICIENT_EVIDENCE,
             expected_citation_expectation=RagEvalCitationExpectation.NOT_EXPECTED,
             expected_evidence=(
@@ -192,7 +192,7 @@ def test_insufficient_evidence_case_cannot_require_citations() -> None:
     with pytest.raises(ValueError, match="must not require citations"):
         RagEvalCase(
             eval_case_id="bad_citation_case",
-            query="Find Project 4 anomaly.",
+            query="Find ML-Pipeline-Anomaly-Detection anomaly.",
             expected_answer_status=RagEvalAnswerStatus.INSUFFICIENT_EVIDENCE,
             expected_citation_expectation=RagEvalCitationExpectation.REQUIRED,
         )

@@ -20,7 +20,7 @@ from project5_ai.documents.hashing import (
 
 def build_generated_document_payload(**overrides) -> dict:
     payload = {
-        "content_hash": "2014a1abb1e9a9c9e196051b94538ec0bea93fb075b9f852393e3eed5b4fe7aa",
+        "content_hash": "a6ad309e4a170afe0a456b8aa4be5e55c8b12a9760f187f8fc61aa5a9841062b",
         "document_id": "ragdoc_project1_events_sample_evt_sample_001",
         "generated_at": "2026-06-17T13:05:46.221833+00:00",
         "metadata": {
@@ -30,7 +30,8 @@ def build_generated_document_payload(**overrides) -> dict:
             "event_timestamp": "2026-06-17T08:30:00+00:00",
             "extra": {
                 "source_text": (
-                    "User user_001 viewed product sku_001 in the Project 1 "
+                    "User user_001 viewed product sku_001 in the "
+                    "Real-time-personalization-pipeline "
                     "streaming event sample."
                 )
             },
@@ -48,7 +49,8 @@ def build_generated_document_payload(**overrides) -> dict:
         },
         "status": "generated",
         "text": (
-            "Project 1 streaming event record evt_sample_001 from events_sample. "
+            "Real-time-personalization-pipeline streaming event record evt_sample_001 from "
+            "events_sample. "
             "Domain tag: streaming_events. Event timestamp: "
             "2026-06-17T08:30:00+00:00. User user_001 performed event "
             "product_view for product sku_001."

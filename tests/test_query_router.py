@@ -230,7 +230,7 @@ def test_classify_query_falls_back_to_vector_search_for_semantic_queries() -> No
 
 
 def test_classify_query_preserves_original_query_text() -> None:
-    query = "  Show Project 4 rollback anomalies  "
+    query = "  Show ML-Pipeline-Anomaly-Detection rollback anomalies  "
 
     decision = classify_query(query)
 

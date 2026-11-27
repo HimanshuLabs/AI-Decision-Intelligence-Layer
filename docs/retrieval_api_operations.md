@@ -345,7 +345,7 @@ curl -s -X POST http://127.0.0.1:8005/documents/search \
   -H 'X-Request-ID: req_manual_001' \
   -H 'X-Trace-ID: trace_manual_001' \
   -d '{
-    "query": "show Project 1 streaming events",
+    "query": "show Real-time-personalization-pipeline streaming events",
     "top_k": 5,
     "mode": "hybrid",
     "rerank": true,
@@ -375,7 +375,7 @@ curl -s -X POST http://127.0.0.1:8005/documents/search \
   -H 'X-Request-ID: req_manual_empty_001' \
   -H 'X-Trace-ID: trace_manual_empty_001' \
   -d '{
-    "query": "show Project 4 anomalies",
+    "query": "show ML-Pipeline-Anomaly-Detection anomalies",
     "top_k": 5,
     "mode": "hybrid",
     "rerank": true,
@@ -415,7 +415,7 @@ curl -s -X POST http://127.0.0.1:8005/retrieve \
   -H 'X-Request-ID: req_retrieve_manual_001' \
   -H 'X-Trace-ID: trace_retrieve_manual_001' \
   -d '{
-    "query": "show Project 1 streaming events",
+    "query": "show Real-time-personalization-pipeline streaming events",
     "top_k": 5,
     "mode": "hybrid",
     "rerank": true,
@@ -448,7 +448,7 @@ curl -s -X POST http://127.0.0.1:8005/retrieve \
   -H 'X-Request-ID: req_retrieve_empty_manual_001' \
   -H 'X-Trace-ID: trace_retrieve_empty_manual_001' \
   -d '{
-    "query": "show Project 1 streaming events",
+    "query": "show Real-time-personalization-pipeline streaming events",
     "top_k": 5,
     "mode": "hybrid",
     "rerank": true,
@@ -541,7 +541,7 @@ curl -s -X POST http://127.0.0.1:8005/answer \
   -H 'X-Request-ID: req_answer_mock_manual_001' \
   -H 'X-Trace-ID: trace_answer_mock_manual_001' \
   -d '{
-    "query": "show Project 1 streaming events",
+    "query": "show Real-time-personalization-pipeline streaming events",
     "top_k": 2,
     "mode": "hybrid",
     "rerank": true,
@@ -574,7 +574,7 @@ curl -s -X POST http://127.0.0.1:8005/answer \
   -H 'X-Request-ID: req_answer_ollama_manual_001' \
   -H 'X-Trace-ID: trace_answer_ollama_manual_001' \
   -d '{
-    "query": "show Project 1 streaming events",
+    "query": "show Real-time-personalization-pipeline streaming events",
     "top_k": 2,
     "mode": "hybrid",
     "rerank": true,
@@ -633,7 +633,7 @@ curl -s -X POST http://127.0.0.1:8005/answer \
   -H 'X-Request-ID: req_answer_hidden_manual_001' \
   -H 'X-Trace-ID: trace_answer_hidden_manual_001' \
   -d '{
-    "query": "show Project 1 streaming events",
+    "query": "show Real-time-personalization-pipeline streaming events",
     "top_k": 2,
     "mode": "hybrid",
     "llm_provider": "mock",
@@ -826,7 +826,7 @@ curl -s -X POST http://127.0.0.1:8005/documents/search \
   -H 'X-Request-ID: req_smoke_001' \
   -H 'X-Trace-ID: trace_smoke_001' \
   -d '{
-    "query": "show Project 1 streaming events",
+    "query": "show Real-time-personalization-pipeline streaming events",
     "top_k": 5,
     "mode": "hybrid",
     "rerank": true,
@@ -854,7 +854,7 @@ curl -s -X POST http://127.0.0.1:8005/retrieve \
   -H 'X-Request-ID: req_retrieve_smoke_001' \
   -H 'X-Trace-ID: trace_retrieve_smoke_001' \
   -d '{
-    "query": "show Project 1 streaming events",
+    "query": "show Real-time-personalization-pipeline streaming events",
     "top_k": 5,
     "mode": "hybrid",
     "rerank": true,

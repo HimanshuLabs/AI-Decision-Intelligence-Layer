@@ -17,7 +17,9 @@ def build_evidence(
     *,
     citation: str = "[1]",
     document_id: str = "chunk_ragdoc_project1_events_sample_evt_sample_001_0000",
-    text: str = "Project 1 streaming event record evt_sample_001 for sku_001.",
+    text: str = (
+        "Real-time-personalization-pipeline streaming event record evt_sample_001 for sku_001."
+    ),
 ) -> RetrievedEvidenceForPrompt:
     return RetrievedEvidenceForPrompt(
         document_id=document_id,
@@ -42,7 +44,8 @@ def test_extract_citation_labels_preserves_order_and_deduplicates() -> None:
 
 def test_validate_generated_answer_accepts_cited_supported_answer() -> None:
     result = validate_generated_answer(
-        answer="According to [1], Project 1 recorded evt_sample_001 for sku_001.",
+        answer="According to [1], Real-time-personalization-pipeline recorded evt_sample_001 for "
+            "sku_001.",
         evidence=(build_evidence(),),
     )
 
@@ -55,7 +58,7 @@ def test_validate_generated_answer_accepts_cited_supported_answer() -> None:
 
 def test_validate_generated_answer_rejects_missing_citation() -> None:
     result = validate_generated_answer(
-        answer="Project 1 recorded evt_sample_001 for sku_001.",
+        answer="Real-time-personalization-pipeline recorded evt_sample_001 for sku_001.",
         evidence=(build_evidence(),),
     )
 
@@ -65,7 +68,8 @@ def test_validate_generated_answer_rejects_missing_citation() -> None:
 
 def test_validate_generated_answer_rejects_unknown_citation() -> None:
     result = validate_generated_answer(
-        answer="According to [2], Project 1 recorded evt_sample_001 for sku_001.",
+        answer="According to [2], Real-time-personalization-pipeline recorded evt_sample_001 for "
+            "sku_001.",
         evidence=(build_evidence(),),
     )
 

@@ -434,7 +434,7 @@ def build_project1_feature_records(
                 domain_tag=PROJECT1_FEATURES_DOMAIN_TAG,
                 schema_version=PROJECT1_FEATURES_SCHEMA_VERSION,
                 payload={name: row[name] for name in PAYLOAD_FIELDS},
-                text=f"Project 1 user_features row {user_id}",
+                text=f"Real-time-personalization-pipeline user_features row {user_id}",
                 event_timestamp=row[EVENT_TIMESTAMP_FIELD],
                 pipeline_run_id=pipeline_run_id,
                 extraction_metadata={name: row[name] for name in PER_PUBLISH_FIELDS},

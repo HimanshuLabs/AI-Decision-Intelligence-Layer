@@ -107,7 +107,8 @@ def test_generate_documents_file_writes_rag_documents_jsonl(tmp_path: Path) -> N
     assert documents[0]["metadata"]["source_project"] == "project1"
     assert documents[0]["metadata"]["embedding_model"] == "not_embedded"
     assert documents[0]["metadata"]["embedding_model_version"] == "not_embedded"
-    assert documents[0]["text"].startswith("Project 1 streaming event record")
+    assert documents[0]["text"].startswith("Real-time-personalization-pipeline streaming event "
+        "record")
 
 
 def test_main_generates_documents_and_prints_summary(

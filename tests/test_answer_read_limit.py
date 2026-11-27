@@ -45,7 +45,7 @@ MANIFEST = {
 PREDICTION_CLAUSE = f"2,000 of the 59,255 anomalies of batch run {RUN_ID}"
 USER_CLAUSE = "the first 1,000 users the feature API returned (it holds more)"
 SENTENCE_END = "so a count or comparison here describes those records, not the whole source."
-ANSWER_TEXT = "According to [1], Project 1 recorded evt_sample_001."
+ANSWER_TEXT = "According to [1], Real-time-personalization-pipeline recorded evt_sample_001."
 
 
 def sentence(clauses: str) -> str:
@@ -145,7 +145,7 @@ class StaticProvider(LlmProvider):
 def search_record(*, source_id: str, coverage: float = 1.0) -> dict[str, Any]:
     return {
         "document_id": "chunk_ragdoc_project1_events_sample_evt_sample_001_0000",
-        "text": "Project 1 streaming event record evt_sample_001.",
+        "text": "Real-time-personalization-pipeline streaming event record evt_sample_001.",
         "score": 0.91,
         "query_term_coverage": coverage,
         "metadata": {
@@ -173,7 +173,7 @@ def answer(
         return SearchCommandResult(returncode=0, stdout=output, stderr="")
 
     return answer_with_local_index(
-        request=AnswerRequest(query="show Project 1 streaming events"),
+        request=AnswerRequest(query="show Real-time-personalization-pipeline streaming events"),
         context=ApiRequestContext(request_id="req_read_limit", trace_id="trace_read_limit"),
         index_path=index_dir,
         command_runner=fake_runner,

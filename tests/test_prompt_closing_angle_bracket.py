@@ -18,9 +18,10 @@ from project5_ai.llm.prompts import (
 
 PROMPT_CONFIG_PATH = Path(__file__).resolve().parents[1] / "config" / "prompts.yaml"
 QUESTION = "What was the subject of the rollback event?"
-EVENT_TEXT = "Project 1 streaming event record evt_sample_001."
+EVENT_TEXT = "Real-time-personalization-pipeline streaming event record evt_sample_001."
 ROLLBACK_TEXT = (
-    "Project 4 observability event rollback_0001 from drift_validation_rollback. "
+    "ML-Pipeline-Anomaly-Detection observability event rollback_0001 from "
+    "drift_validation_rollback. "
     "Event type: rollback. Status: applied. Subject: v005 -> v004. "
     "Message: first rollback v005 -> v004."
 )

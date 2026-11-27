@@ -1,35 +1,35 @@
 contract_version: 1
 source_project: project1
-source_project_name: "Project 1 - Real-Time Personalization Pipeline"
+source_project_name: "Real-time-personalization-pipeline"
 contract_status: api_features_verified
 runtime_availability: unverified
-availability_policy: "Project 5 must verify Project 1 services and files locally before ingestion. Missing sources must be marked unavailable, not fabricated."
+availability_policy: "AI-Decision-Intelligence-Layer must verify Real-time-personalization-pipeline services and files locally before ingestion. Missing sources must be marked unavailable, not fabricated."
 
 description: >
-  Project 1 is the real-time personalization source system. It is expected to provide
+  Real-time-personalization-pipeline is the real-time personalization source system. It is expected to provide
   streaming user events, processed feature outputs, PostgreSQL feature records, API
   responses, and monitoring signals. The feature API source was verified on the
   date recorded under verification. The Kafka, PostgreSQL and file sources are
-  expected boundaries only. Nothing here proves that Project 1 is currently
+  expected boundaries only. Nothing here proves that Real-time-personalization-pipeline is currently
   running.
 
 verification:
   scope: "The source project1.api.features listed under sources. No other source in this file."
   verified_on: "2026-11-27"
-  read_with: "Unauthenticated GET requests. Project 5 holds no Project 1 database identity and used no credential."
-  verified_against: "http://127.0.0.1:8000, with Project 1 at commit fad69ef"
+  read_with: "Unauthenticated GET requests. AI-Decision-Intelligence-Layer holds no Real-time-personalization-pipeline database identity and used no credential."
+  verified_against: "http://127.0.0.1:8000, with Real-time-personalization-pipeline at commit fad69ef"
   what_was_verified:
     - "GET /health answered with status healthy."
-    - "A read of GET /features with --mode project1 read 1,000 users in 1 page of 1,000, user ids 5 to 1054, and was truncated: Project 1 held later users. Every row held exactly the 17 contract fields, user_id was an increasing integer, and every row carried the same features_computed_at: 2026-11-25T18:45:34.214822+00:00."
+    - "A read of GET /features with --mode project1 read 1,000 users in 1 page of 1,000, user ids 5 to 1054, and was truncated: Real-time-personalization-pipeline held later users. Every row held exactly the 17 contract fields, user_id was an increasing integer, and every row carried the same features_computed_at: 2026-11-25T18:45:34.214822+00:00."
     - "One pipeline run read the API, into an index built in a new, empty directory. It upserted 1,000 and deleted 0, taking that index from 2,271 to 3,271 documents."
     - "No file written by that run contains the field names user_name or membership_tier."
   what_a_walk_covers: "The rows the API returned page by page at that time. Not a database snapshot. The user count above is what that walk read; it is not checked again."
   not_asserted:
-    - "That Project 1 is running or reachable now. The reader checks the health endpoint and every row again on each read."
-    - "That the data in Project 1 is correct or complete."
-    - "That a walk is a database snapshot. Project 1 replaces its table when it publishes; the reader only refuses a walk that shows two publish timestamps."
-    - "Anything about the Kafka, PostgreSQL or file sources of Project 1."
-    - "Anything about Project 2, Project 3 or Project 4."
+    - "That Real-time-personalization-pipeline is running or reachable now. The reader checks the health endpoint and every row again on each read."
+    - "That the data in Real-time-personalization-pipeline is correct or complete."
+    - "That a walk is a database snapshot. Real-time-personalization-pipeline replaces its table when it publishes; the reader only refuses a walk that shows two publish timestamps."
+    - "Anything about the Kafka, PostgreSQL or file sources of Real-time-personalization-pipeline."
+    - "Anything about Batch-Lakehouse-Marketing-Analytics (with its warehouse layer) or ML-Pipeline-Anomaly-Detection."
 
 local_assumptions:
   repository_hint: "Real-time-personalization-pipeline"
@@ -50,7 +50,7 @@ sources:
     domain_tag: real_time_personalization
     expected_port: 9092
     expected_identifier: user_events
-    description: "Primary Project 1 user event stream expected from Kafka."
+    description: "Primary Real-time-personalization-pipeline user event stream expected from Kafka."
     ingestion_mode: planned_incremental
     rag_role: "Raw behavioral event context for downstream document generation."
     required_metadata:
@@ -75,7 +75,7 @@ sources:
     domain_tag: data_quality
     expected_port: 9092
     expected_identifier: user_events_dlq
-    description: "Dead-letter queue for malformed or failed Project 1 user events."
+    description: "Dead-letter queue for malformed or failed Real-time-personalization-pipeline user events."
     ingestion_mode: planned_incremental
     rag_role: "Failure and replay evidence for operational decision intelligence."
     required_metadata:
@@ -102,7 +102,7 @@ sources:
     expected_port: 5433
     expected_database: personalization_db
     expected_identifier: user_features
-    description: "Serving feature table of the Project 1 personalization database. Project 5 does not read this table and holds no identity for the database; it reads the same rows through project1.api.features."
+    description: "Serving feature table of the Real-time-personalization-pipeline personalization database. AI-Decision-Intelligence-Layer does not read this table and holds no identity for the database; it reads the same rows through project1.api.features."
     ingestion_mode: planned_snapshot_or_incremental
     rag_role: "Structured customer feature context for retrieval and explanation."
     required_metadata:
@@ -126,7 +126,7 @@ sources:
     availability: unverified
     domain_tag: streaming_lakehouse
     expected_path_hint: "Real-time-personalization-pipeline/data"
-    description: "Expected local parquet outputs from Project 1 streaming processing layers."
+    description: "Expected local parquet outputs from Real-time-personalization-pipeline streaming processing layers."
     ingestion_mode: planned_batch_scan
     rag_role: "Historical stream-processing evidence for semantic retrieval."
     required_metadata:
@@ -152,10 +152,10 @@ sources:
     domain_tag: feature_store
     schema_version: project1.features_api.v1
     expected_url_hint: "http://127.0.0.1:8000"
-    description: "User-level features served by the Project 1 FastAPI service. The only way Project 5 reads Project 1."
+    description: "User-level features served by the Real-time-personalization-pipeline FastAPI service. The only way AI-Decision-Intelligence-Layer reads Real-time-personalization-pipeline."
     ingestion_mode: snapshot_on_request
     rag_role: "Structured per-user feature context for retrieval and explanation."
-    # The only requests Project 5 sends to Project 1. Both are GET.
+    # The only requests AI-Decision-Intelligence-Layer sends to Real-time-personalization-pipeline. Both are GET.
     endpoints_read:
       - "/health"
       - "/features"
@@ -165,7 +165,7 @@ sources:
     pagination: "Keyset by integer user_id: after_user_id and limit (1 to 1000); the response holds items, count and next_after_user_id, which is null on the last page."
     snapshot_rule: "A walk is not a snapshot. Every row of one walk must carry the same features_computed_at, or the read fails and nothing is written."
     # A read is a bounded slice: the first slice_limit users by ascending
-    # user_id. With these values one page holds the whole slice. When Project 1
+    # user_id. With these values one page holds the whole slice. When Real-time-personalization-pipeline
     # holds more users the read is reported as truncated; it is never refused
     # for that. timeout_seconds and the response size are hard stops.
     read_limits:
@@ -196,7 +196,7 @@ sources:
     fields_never_accepted:
       - user_name
       - membership_tier
-    # These two change on every Project 1 publish for every user. They are kept
+    # These two change on every Real-time-personalization-pipeline publish for every user. They are kept
     # with the extract and left out of the document, so an unchanged user gives
     # an unchanged document.
     fields_not_in_documents:
@@ -216,8 +216,8 @@ sources:
       - domain_tag
 
 # The committed sample that --mode sample reads. It is a file of this
-# repository, labelled sample: it is not read from Project 1 and says nothing
-# about Project 1.
+# repository, labelled sample: it is not read from Real-time-personalization-pipeline and says nothing
+# about Real-time-personalization-pipeline.
 sample_sources:
   - source_id: project1.files.events_sample
     source_system: local_file
@@ -247,14 +247,14 @@ sample_sources:
 
 validation:
   required_behavior:
-    - "Do not ingest Project 1 data unless the source is locally verified."
+    - "Do not ingest Real-time-personalization-pipeline data unless the source is locally verified."
     - "If Kafka, PostgreSQL, files, or API are unavailable, mark the source unavailable."
-    - "Do not synthesize Project 1 records for production indexing."
+    - "Do not synthesize Real-time-personalization-pipeline records for production indexing."
     - "Sample fallback data may be used only for deterministic tests and must be labeled sample."
   suggested_local_checks:
     - "Check Kafka port 9092 before stream ingestion."
     - "Check PostgreSQL port 5433 and database personalization_db before table ingestion."
-    - "Check local Project 1 repository path before file ingestion."
+    - "Check local Real-time-personalization-pipeline repository path before file ingestion."
     - "Check FastAPI health endpoint before API probing."
 
 checkpoint_notes:

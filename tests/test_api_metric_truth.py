@@ -91,7 +91,7 @@ QUERY = "Which event shows user_001 viewed sku_001?"
 FABRICATED_ANSWER = "Event evt_sample_001 was a zzrefund of 0.4242 by Zanzibar [1]."
 DECLINED_ANSWER = "Insufficient evidence: nothing here answers that."
 RECORD_TEXT = (
-    "Project 1 streaming event record evt_sample_001 from events_sample. "
+    "Real-time-personalization-pipeline streaming event record evt_sample_001 from events_sample. "
     "User user_001 performed event product_view for product sku_001."
 )
 AUDIT_LOGGER_NAME = "project5_ai.api.answer_audit"

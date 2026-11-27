@@ -70,7 +70,8 @@ def test_generate_rag_document_uses_project1_template_text() -> None:
     document = generate_rag_document(build_source_record())
 
     assert document.text == (
-        "Project 1 streaming event record evt_sample_001 from events_sample. "
+        "Real-time-personalization-pipeline streaming event record evt_sample_001 from "
+        "events_sample. "
         "Domain tag: streaming_events. "
         "Event timestamp: 2026-06-17T08:30:00+00:00. "
         "User user_001 performed event product_view for product sku_001."

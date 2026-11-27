@@ -31,7 +31,8 @@ def build_request(**overrides: object) -> LlmGenerationRequest:
             ),
             LlmMessage(
                 role=LlmRole.USER,
-                content="Question: summarize Project 1 streaming evidence.",
+                content="Question: summarize Real-time-personalization-pipeline streaming "
+                    "evidence.",
             ),
         ),
         "metadata": {
@@ -108,8 +109,10 @@ def test_mock_provider_generates_deterministic_grounded_response() -> None:
         "evt_sample_001 from project1. [1]"
     )
     assert "Answer only from retrieved evidence." not in result.content
-    assert "Question: summarize Project 1 streaming evidence." not in result.content
-    assert result.usage.input_tokens == 11
+    assert (
+        "Question: summarize Real-time-personalization-pipeline streaming evidence."
+    ) not in result.content
+    assert result.usage.input_tokens == 10
     assert result.usage.output_tokens == estimate_token_count(result.content)
     assert result.usage.total_tokens == result.usage.input_tokens + result.usage.output_tokens
     assert result.latency_ms is not None

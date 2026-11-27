@@ -49,7 +49,7 @@ def build_metadata(**overrides) -> dict[str, object]:
 
 def build_request(**overrides) -> RetrievalRequest:
     values = {
-        "query": "show Project 1 streaming events",
+        "query": "show Real-time-personalization-pipeline streaming events",
         "top_k": 5,
         "filters": {"source_project": "project1"},
         "min_score": 0.2,
@@ -66,7 +66,8 @@ def build_chunk(**overrides) -> RetrievedChunk:
         "score": 0.492624702408,
         "rank": 1,
         "text": (
-            "Project 1 streaming event record evt_sample_001 from events_sample. "
+            "Real-time-personalization-pipeline streaming event record evt_sample_001 from "
+            "events_sample. "
             "User user_001 performed event product_view for product sku_001."
         ),
         "metadata": build_metadata(),
@@ -108,7 +109,7 @@ def test_retrieval_request_serializes_filters_and_trace_defaults() -> None:
 
     payload = request.to_dict()
 
-    assert payload["query"] == "show Project 1 streaming events"
+    assert payload["query"] == "show Real-time-personalization-pipeline streaming events"
     assert payload["top_k"] == 5
     assert payload["filters"] == {"source_project": "project1"}
     assert payload["metadata_filters"] == {}
@@ -182,7 +183,7 @@ def test_retrieved_chunk_preserves_score_text_metadata_and_citation() -> None:
     assert payload["document_id"] == "chunk_ragdoc_project1_events_sample_evt_sample_001_0000"
     assert payload["rank"] == 1
     assert payload["score"] == 0.492624702408
-    assert payload["text"].startswith("Project 1 streaming event record")
+    assert payload["text"].startswith("Real-time-personalization-pipeline streaming event record")
     assert payload["metadata"]["source_record_id"] == "evt_sample_001"
     assert citation.source_project == "project1"
     assert citation.source_entity == "events_sample"
@@ -293,14 +294,14 @@ def build_engine() -> RetrievalEngine:
     provider = DeterministicEmbeddingProvider()
     store = LocalNumpyVectorStore(collection_name="project5_local")
 
-    query = "show Project 1 streaming events"
+    query = "show Real-time-personalization-pipeline streaming events"
     exact_vector = deterministic_text_embedding(query, dimension=provider.dimension)
     related_vector = deterministic_text_embedding(
-        "Project 1 user clicked product event",
+        "Real-time-personalization-pipeline user clicked product event",
         dimension=provider.dimension,
     )
     unrelated_vector = deterministic_text_embedding(
-        "Project 4 anomaly prediction drift report",
+        "ML-Pipeline-Anomaly-Detection anomaly prediction drift report",
         dimension=provider.dimension,
     )
 
@@ -309,19 +310,19 @@ def build_engine() -> RetrievalEngine:
             VectorDocument(
                 document_id="chunk_project1_exact",
                 vector=exact_vector,
-                text="Project 1 streaming event exact evidence.",
+                text="Real-time-personalization-pipeline streaming event exact evidence.",
                 metadata=build_metadata(source_record_id="evt_exact"),
             ),
             VectorDocument(
                 document_id="chunk_project1_related",
                 vector=related_vector,
-                text="Project 1 streaming event related evidence.",
+                text="Real-time-personalization-pipeline streaming event related evidence.",
                 metadata=build_metadata(source_record_id="evt_related"),
             ),
             VectorDocument(
                 document_id="chunk_project4_unrelated",
                 vector=unrelated_vector,
-                text="Project 4 anomaly evidence.",
+                text="ML-Pipeline-Anomaly-Detection anomaly evidence.",
                 metadata=build_metadata(
                     source_project="project4",
                     source_entity="anomaly_predictions",
@@ -341,7 +342,7 @@ def build_engine() -> RetrievalEngine:
 def test_retrieval_engine_embeds_query_and_returns_ranked_evidence() -> None:
     engine = build_engine()
     request = RetrievalRequest(
-        query="show Project 1 streaming events",
+        query="show Real-time-personalization-pipeline streaming events",
         top_k=2,
         filters={"source_project": "project1"},
         trace_id="retrieval_engine_trace_001",
@@ -381,7 +382,7 @@ def test_retrieval_engine_embeds_query_and_returns_ranked_evidence() -> None:
 def test_retrieval_engine_applies_min_score_after_vector_search() -> None:
     engine = build_engine()
     request = RetrievalRequest(
-        query="show Project 1 streaming events",
+        query="show Real-time-personalization-pipeline streaming events",
         top_k=5,
         filters={"source_project": "project1"},
         min_score=0.999,
@@ -400,7 +401,7 @@ def test_retrieval_engine_applies_min_score_after_vector_search() -> None:
 def test_retrieval_engine_returns_empty_response_when_filters_match_nothing() -> None:
     engine = build_engine()
     request = RetrievalRequest(
-        query="show Project 1 streaming events",
+        query="show Real-time-personalization-pipeline streaming events",
         top_k=5,
         filters={"source_project": "project2"},
         trace_id="retrieval_engine_trace_003",
@@ -420,7 +421,7 @@ def test_retrieval_engine_returns_empty_response_when_filters_match_nothing() ->
 def test_retrieval_engine_applies_typed_metadata_filters() -> None:
     engine = build_engine()
     request = RetrievalRequest(
-        query="Project 4 anomaly prediction drift report",
+        query="ML-Pipeline-Anomaly-Detection anomaly prediction drift report",
         top_k=5,
         filters={},
         metadata_filters=RetrievalMetadataFilters(
@@ -449,7 +450,7 @@ def test_retrieval_engine_applies_typed_metadata_filters() -> None:
 def test_retrieval_engine_skips_results_without_text() -> None:
     provider = DeterministicEmbeddingProvider()
     store = LocalNumpyVectorStore(collection_name="project5_local")
-    query = "show Project 1 streaming events"
+    query = "show Real-time-personalization-pipeline streaming events"
 
     store.upsert(
         [

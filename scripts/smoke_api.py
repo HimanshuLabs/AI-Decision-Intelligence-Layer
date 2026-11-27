@@ -59,7 +59,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--query",
-        default="show Project 1 streaming events",
+        default="show Real-time-personalization-pipeline streaming events",
         help="Retrieval/answer query used for smoke requests.",
     )
     parser.add_argument(

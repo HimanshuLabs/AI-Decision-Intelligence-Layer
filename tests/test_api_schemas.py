@@ -39,7 +39,7 @@ def build_citation() -> ApiCitation:
 def build_retrieved_document() -> RetrievedDocument:
     return RetrievedDocument(
         document_id="chunk_ragdoc_project1_events_sample_evt_sample_001_0000",
-        text="Project 1 streaming event record evt_sample_001.",
+        text="Real-time-personalization-pipeline streaming event record evt_sample_001.",
         score=0.91,
         metadata={"source_project": "project1", "domain_tag": "streaming_events"},
         citation=build_citation(),
@@ -49,9 +49,10 @@ def build_retrieved_document() -> RetrievedDocument:
 
 
 def test_document_search_request_defaults_are_local_first() -> None:
-    request = DocumentSearchRequest(query=" show Project 1 streaming events ")
+    request = DocumentSearchRequest(query=" show Real-time-personalization-pipeline streaming "
+        "events ")
 
-    assert request.query == "show Project 1 streaming events"
+    assert request.query == "show Real-time-personalization-pipeline streaming events"
     assert request.top_k == 5
     assert request.mode == "hybrid"
     assert request.filters == ApiMetadataFilters()
@@ -108,7 +109,9 @@ def test_retrieved_document_requires_text_and_citation() -> None:
     document = build_retrieved_document()
 
     assert document.document_id == "chunk_ragdoc_project1_events_sample_evt_sample_001_0000"
-    assert document.text == "Project 1 streaming event record evt_sample_001."
+    assert document.text == (
+        "Real-time-personalization-pipeline streaming event record evt_sample_001."
+    )
     assert document.score == 0.91
     assert document.citation.source_record_id == "evt_sample_001"
     assert document.rerank_score == 0.95
@@ -127,7 +130,7 @@ def test_retrieved_document_rejects_blank_text() -> None:
 def test_document_search_response_serializes_evidence_and_trace() -> None:
     response = DocumentSearchResponse(
         status="ok",
-        query="show Project 1 streaming events",
+        query="show Real-time-personalization-pipeline streaming events",
         request_id="req_001",
         trace_id="trace_001",
         total_results=1,
@@ -169,12 +172,12 @@ def test_retrieve_response_can_represent_empty_evidence() -> None:
 
 def test_answer_request_defaults_to_mock_provider_and_inherits_retrieval_fields() -> None:
     request = AnswerRequest(
-        query=" show Project 1 streaming events ",
+        query=" show Real-time-personalization-pipeline streaming events ",
         top_k=10,
         min_score=0.25,
     )
 
-    assert request.query == "show Project 1 streaming events"
+    assert request.query == "show Real-time-personalization-pipeline streaming events"
     assert request.top_k == 10
     assert request.mode == "hybrid"
     assert request.rerank is True
@@ -185,7 +188,7 @@ def test_answer_request_defaults_to_mock_provider_and_inherits_retrieval_fields(
 
 def test_answer_request_accepts_ollama_provider_without_requiring_runtime() -> None:
     request = AnswerRequest(
-        query="show Project 4 anomaly evidence",
+        query="show ML-Pipeline-Anomaly-Detection anomaly evidence",
         llm_provider="ollama",
         include_evidence=False,
     )
@@ -197,7 +200,7 @@ def test_answer_request_accepts_ollama_provider_without_requiring_runtime() -> N
 def test_answer_request_rejects_unknown_provider() -> None:
     with pytest.raises(ValidationError):
         AnswerRequest(
-            query="show Project 1 streaming events",
+            query="show Real-time-personalization-pipeline streaming events",
             llm_provider="openai",  # type: ignore[arg-type]
         )
 
@@ -205,13 +208,13 @@ def test_answer_request_rejects_unknown_provider() -> None:
 def test_answer_response_serializes_answer_evidence_and_generation_metadata() -> None:
     response = AnswerResponse(
         status="ok",
-        query="show Project 1 streaming events",
+        query="show Real-time-personalization-pipeline streaming events",
         request_id="req_answer_001",
         trace_id="trace_answer_001",
         total_results=1,
         results=[build_retrieved_document()],
         answer_status="ok",
-        answer="According to [1], Project 1 recorded evt_sample_001.",
+        answer="According to [1], Real-time-personalization-pipeline recorded evt_sample_001.",
         evidence_count=1,
         citations=["[1]"],
         provider_name="mock",
@@ -235,7 +238,9 @@ def test_answer_response_serializes_answer_evidence_and_generation_metadata() ->
 
     assert payload["status"] == "ok"
     assert payload["answer_status"] == "ok"
-    assert payload["answer"] == "According to [1], Project 1 recorded evt_sample_001."
+    assert payload["answer"] == (
+        "According to [1], Real-time-personalization-pipeline recorded evt_sample_001."
+    )
     assert payload["evidence_count"] == 1
     assert payload["citations"] == ["[1]"]
     assert payload["provider_name"] == "mock"
@@ -293,13 +298,13 @@ def test_answer_response_rejects_invalid_answer_payload(
 ) -> None:
     payload = {
         "status": "ok",
-        "query": "show Project 1 streaming events",
+        "query": "show Real-time-personalization-pipeline streaming events",
         "request_id": "req_answer_invalid",
         "trace_id": "trace_answer_invalid",
         "total_results": 1,
         "results": [build_retrieved_document()],
         "answer_status": "ok",
-        "answer": "According to [1], Project 1 has evidence.",
+        "answer": "According to [1], Real-time-personalization-pipeline has evidence.",
         "evidence_count": 1,
         "citations": ["[1]"],
     }

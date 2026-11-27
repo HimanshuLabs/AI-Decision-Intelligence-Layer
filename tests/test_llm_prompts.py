@@ -49,7 +49,7 @@ def build_template(**overrides) -> PromptTemplate:
 def build_evidence(**overrides) -> RetrievedEvidenceForPrompt:
     values = {
         "document_id": "chunk_project1_evt_sample_001",
-        "text": "Project 1 streaming event evt_sample_001 viewed sku_001.",
+        "text": "Real-time-personalization-pipeline streaming event evt_sample_001 viewed sku_001.",
         "citation": "[1]",
         "score": 0.91,
         "metadata": {
@@ -117,7 +117,8 @@ def test_retrieved_evidence_context_block_preserves_lineage() -> None:
         "source_project: \"project1\"",
         "source_entity: \"events_sample\"",
         "source_record_id: \"evt_sample_001\"",
-        "text: \"Project 1 streaming event evt_sample_001 viewed sku_001.\"",
+        "text: \"Real-time-personalization-pipeline streaming event evt_sample_001 viewed "
+        "sku_001.\"",
         "</evidence>",
     ]
 
@@ -156,7 +157,7 @@ def test_build_grounded_prompt_with_evidence_creates_system_and_user_messages() 
     prompt = build_grounded_prompt(
         template=template,
         request_id="req_prompt_001",
-        question="What happened in Project 1?",
+        question="What happened in Real-time-personalization-pipeline?",
         evidence=evidence,
         trace_id="trace_prompt_001",
     )
@@ -171,9 +172,9 @@ def test_build_grounded_prompt_with_evidence_creates_system_and_user_messages() 
     assert prompt.messages[0].role is LlmRole.SYSTEM
     assert prompt.messages[1].role is LlmRole.USER
     assert "Use retrieved evidence only" in prompt.messages[0].content
-    assert "What happened in Project 1?" in prompt.messages[1].content
+    assert "What happened in Real-time-personalization-pipeline?" in prompt.messages[1].content
     assert "evt_sample_001" in prompt.messages[1].content
-    assert "Project 1 streaming event" in prompt.messages[1].content
+    assert "Real-time-personalization-pipeline streaming event" in prompt.messages[1].content
 
 
 def test_build_grounded_prompt_without_evidence_carries_insufficient_evidence_policy() -> None:
@@ -182,7 +183,7 @@ def test_build_grounded_prompt_without_evidence_carries_insufficient_evidence_po
     prompt = build_grounded_prompt(
         template=template,
         request_id="req_prompt_empty",
-        question="What caused Project 4 drift?",
+        question="What caused ML-Pipeline-Anomaly-Detection drift?",
         evidence=(),
     )
 
@@ -271,18 +272,22 @@ def test_loaded_project_prompt_builds_context_only_generation_request() -> None:
     prompt = build_grounded_prompt(
         template=template,
         request_id="req_loaded_prompt_001",
-        question="Show Project 1 streaming events.",
+        question="Show Real-time-personalization-pipeline streaming events.",
         evidence=(build_evidence(),),
     )
     request = prompt.to_generation_request()
 
     assert request.temperature == 0.0
     assert request.max_output_tokens == 512
-    assert request.prompt_version == "grounded_answer_v004"
+    assert request.prompt_version == "grounded_answer_v005"
     assert "Retrieval is the source of truth" in request.messages[0].content
     assert "Do not use outside knowledge" in request.messages[0].content
-    assert "Show Project 1 streaming events." in request.messages[1].content
-    assert "Project 1 streaming event evt_sample_001" in request.messages[1].content
+    assert (
+        "Show Real-time-personalization-pipeline streaming events."
+    ) in request.messages[1].content
+    assert (
+        "Real-time-personalization-pipeline streaming event evt_sample_001"
+    ) in request.messages[1].content
 
 
 def test_load_prompt_template_rejects_missing_file(tmp_path: Path) -> None:

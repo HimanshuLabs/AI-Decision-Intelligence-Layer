@@ -51,7 +51,7 @@ from project5_ai.llm.base import (
 )
 
 DEFAULT_PROMPT_TEMPLATE_NAME = "grounded_answer"
-DEFAULT_PROMPT_VERSION = "grounded_answer_v004"
+DEFAULT_PROMPT_VERSION = "grounded_answer_v005"
 DEFAULT_MAX_CONTEXT_CHARS = 8_000
 DEFAULT_INSUFFICIENT_EVIDENCE_MESSAGE = (
     "Insufficient evidence: retrieval returned no usable context for this question."

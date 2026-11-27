@@ -25,7 +25,7 @@ from project5_ai.retrieval.search_protocol import build_search_output
 def build_record(**overrides: Any) -> dict[str, Any]:
     record = {
         "document_id": "chunk_ragdoc_project1_events_sample_evt_sample_001_0000",
-        "text": "Project 1 streaming event record evt_sample_001.",
+        "text": "Real-time-personalization-pipeline streaming event record evt_sample_001.",
         "score": 0.299,
         "query_term_coverage": 1.0,
         "rerank_score": 0.299,
@@ -49,7 +49,7 @@ def build_record(**overrides: Any) -> dict[str, Any]:
 
 def test_build_search_command_maps_request_fields_to_cli_args() -> None:
     request = DocumentSearchRequest(
-        query="show Project 1 streaming events",
+        query="show Real-time-personalization-pipeline streaming events",
         top_k=7,
         mode="hybrid",
         rerank=True,
@@ -73,7 +73,7 @@ def test_build_search_command_maps_request_fields_to_cli_args() -> None:
 
     assert command[:3] == [sys.executable, "scripts/search_vector_index.py", "--json"]
     assert "--index-dir=data/generated/vector_index" in command
-    assert "--query=show Project 1 streaming events" in command
+    assert "--query=show Real-time-personalization-pipeline streaming events" in command
     assert "--top-k=7" in command
     assert "--mode=hybrid" in command
     assert "--rerank" in command
@@ -85,12 +85,12 @@ def test_build_search_command_maps_request_fields_to_cli_args() -> None:
     assert "--security-classification=internal" in command
     assert "--event-timestamp-start=2026-06-01T00:00:00+00:00" in command
     assert "--event-timestamp-end=2026-06-30T23:59:59+00:00" in command
-    assert "show Project 1 streaming events" not in command
+    assert "show Real-time-personalization-pipeline streaming events" not in command
 
 
 def test_build_search_command_omits_rerank_when_disabled() -> None:
     request = DocumentSearchRequest(
-        query="show Project 1 streaming events",
+        query="show Real-time-personalization-pipeline streaming events",
         rerank=False,
     )
 
@@ -109,7 +109,9 @@ def test_record_to_retrieved_document_maps_citation_and_scores() -> None:
     document = record_to_retrieved_document(build_record())
 
     assert document.document_id == "chunk_ragdoc_project1_events_sample_evt_sample_001_0000"
-    assert document.text == "Project 1 streaming event record evt_sample_001."
+    assert document.text == (
+        "Real-time-personalization-pipeline streaming event record evt_sample_001."
+    )
     assert document.score == 0.299
     assert document.rerank_score == 0.299
     assert document.citation.source_project == "project1"
@@ -147,7 +149,7 @@ def test_search_documents_with_local_index_returns_retrieved_documents() -> None
 
     response = search_documents_with_local_index(
         request=DocumentSearchRequest(
-            query="show Project 1 streaming events",
+            query="show Real-time-personalization-pipeline streaming events",
             debug=True,
         ),
         context=ApiRequestContext(
@@ -158,7 +160,7 @@ def test_search_documents_with_local_index_returns_retrieved_documents() -> None
     )
 
     assert response.status == "ok"
-    assert response.query == "show Project 1 streaming events"
+    assert response.query == "show Real-time-personalization-pipeline streaming events"
     assert response.request_id == "req_001"
     assert response.trace_id == "trace_001"
     assert response.total_results == 1
@@ -177,7 +179,7 @@ def test_search_documents_with_local_index_returns_empty_when_no_records() -> No
         )
 
     response = search_documents_with_local_index(
-        request=DocumentSearchRequest(query="show Project 4 anomalies"),
+        request=DocumentSearchRequest(query="show ML-Pipeline-Anomaly-Detection anomalies"),
         context=ApiRequestContext(
             request_id="req_empty",
             trace_id="trace_empty",
@@ -201,7 +203,9 @@ def test_search_documents_with_local_index_raises_on_command_failure() -> None:
 
     with pytest.raises(DocumentSearchServiceError) as raised:
         search_documents_with_local_index(
-            request=DocumentSearchRequest(query="show Project 1 streaming events"),
+            request=DocumentSearchRequest(
+                query="show Real-time-personalization-pipeline streaming events"
+            ),
             context=ApiRequestContext(
                 request_id="req_error",
                 trace_id="trace_error",

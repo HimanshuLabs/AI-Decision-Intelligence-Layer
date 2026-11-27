@@ -99,7 +99,7 @@ def test_metrics_endpoint_exposes_recorded_retrieve_samples() -> None:
         app,
         "/retrieve",
         json={
-            "query": "show Project 1 streaming events",
+            "query": "show Real-time-personalization-pipeline streaming events",
             "top_k": 5,
             "mode": "hybrid",
         },

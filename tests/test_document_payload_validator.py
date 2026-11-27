@@ -19,7 +19,8 @@ def build_payload(**overrides: Any) -> dict[str, Any]:
             "event_timestamp": "2026-06-17T08:30:00+00:00",
             "extra": {
                 "source_text": (
-                    "User user_001 viewed product sku_001 in the Project 1 "
+                    "User user_001 viewed product sku_001 in the "
+                    "Real-time-personalization-pipeline "
                     "streaming event sample."
                 )
             },
@@ -37,7 +38,8 @@ def build_payload(**overrides: Any) -> dict[str, Any]:
         },
         "status": "generated",
         "text": (
-            "Project 1 streaming event record evt_sample_001 from events_sample. "
+            "Real-time-personalization-pipeline streaming event record evt_sample_001 from "
+            "events_sample. "
             "Domain tag: streaming_events. Event timestamp: "
             "2026-06-17T08:30:00+00:00. User user_001 performed event "
             "product_view for product sku_001."

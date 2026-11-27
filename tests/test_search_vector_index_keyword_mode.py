@@ -41,7 +41,7 @@ def write_keyword_mode_index(index_dir: Path) -> None:
         {
             "document_id": "chunk_evt_sample_001",
             "text": (
-                "Project 1 streaming event evt_sample_001 product_view "
+                "Real-time-personalization-pipeline streaming event evt_sample_001 product_view "
                 "for product sku_001."
             ),
             "metadata": {
@@ -52,7 +52,7 @@ def write_keyword_mode_index(index_dir: Path) -> None:
         {
             "document_id": "chunk_model_v002_rollback",
             "text": (
-                "Project 4 anomaly model version v002 rollback validation "
+                "ML-Pipeline-Anomaly-Detection anomaly model version v002 rollback validation "
                 "for production model safety."
             ),
             "metadata": {

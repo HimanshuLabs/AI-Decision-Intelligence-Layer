@@ -67,14 +67,14 @@ def test_vector_document_preserves_vector_text_and_lineage_metadata() -> None:
     document = VectorDocument(
         document_id="chunk_ragdoc_project1_events_sample_evt_sample_001_0000",
         vector=[0.1, -0.2, 0.3],
-        text="Project 1 streaming event record.",
+        text="Real-time-personalization-pipeline streaming event record.",
         metadata=build_metadata(),
     )
 
     assert document.document_id == "chunk_ragdoc_project1_events_sample_evt_sample_001_0000"
     assert document.vector == (0.1, -0.2, 0.3)
     assert document.dimension == 3
-    assert document.text == "Project 1 streaming event record."
+    assert document.text == "Real-time-personalization-pipeline streaming event record."
     assert document.metadata["source_project"] == "project1"
     assert document.metadata["source_record_id"] == "evt_sample_001"
     assert document.metadata["embedding_model"] == "deterministic-hash-embedding"
@@ -340,7 +340,7 @@ def test_vector_store_interface_supports_upsert_search_delete_snapshot_and_healt
         document_id="chunk_001",
         vector=[0.1, 0.2, 0.3],
         metadata=build_metadata(),
-        text="Project 1 streaming event record.",
+        text="Real-time-personalization-pipeline streaming event record.",
     )
 
     upsert_result = store.upsert([document])

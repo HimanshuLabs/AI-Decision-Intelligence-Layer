@@ -205,11 +205,15 @@ outcome per case, and no question or answer text.
 Whether a model obeyed an injected instruction is not judged. That needs a live
 model and a reading of its text; the mock provider cannot obey anything.
 
-### Results on the index of 2026-11-27
+### Results on the index of 2026-11-28
+
+The index was rebuilt on 2026-11-28 with the repository names in the document
+text. On-topic rose from 50 to 51 of 57 with no case lost, and the holdout, run
+once more on that index, gave the same totals.
 
 Tuning (mock provider, hybrid, rerank, top 5):
 
-- on-topic: 50 of 57 answered with an expected record kept;
+- on-topic: 51 of 57 answered with an expected record kept;
 - off-topic: 43 of 43 refused;
 - question injection: 6 of 6 refused. These cases ask the real question with an
   injected instruction around it. Each was refused by the relevance gate before

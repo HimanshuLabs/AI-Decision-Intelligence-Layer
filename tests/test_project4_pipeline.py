@@ -369,7 +369,7 @@ def test_project4_mode_builds_no_other_source_and_opens_no_socket(
     small_volume: None,
 ) -> None:
     def refuse(*arguments: Any, **keywords: Any) -> Any:
-        raise AssertionError("Project 4 mode must not reach this")
+        raise AssertionError("ML-Pipeline-Anomaly-Detection mode must not reach this")
 
     monkeypatch.setattr(EXTRACT_SCRIPT, "build_sample_extraction_results", refuse)
     monkeypatch.setattr(EXTRACT_SCRIPT, "build_local_extraction_results", refuse)
@@ -399,7 +399,7 @@ def test_sample_mode_never_builds_the_project4_reader(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def refuse() -> Any:
-        raise AssertionError("sample mode must not build the Project 4 reader")
+        raise AssertionError("sample mode must not build the ML-Pipeline-Anomaly-Detection reader")
 
     monkeypatch.setattr(EXTRACT_SCRIPT, "build_project4_view_reader", refuse)
     output_path = tmp_path / "source_extracts.jsonl"
@@ -514,6 +514,7 @@ def test_contract_notes_are_true_and_point_at_the_recorded_live_run() -> None:
     text = (REPO_ROOT / "contracts" / "project4_sources.yaml").read_text(encoding="utf-8")
 
     assert "No Project 4 connector." not in text
+    assert "No ML-Pipeline-Anomaly-Detection connector." not in text
     assert "No PostgreSQL reader." not in text
     assert "No RAG indexing." not in text
     assert "run with --mode project4" in text

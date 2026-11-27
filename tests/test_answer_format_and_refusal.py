@@ -35,7 +35,8 @@ from project5_ai.llm.prompts import DEFAULT_INSUFFICIENT_EVIDENCE_MESSAGE
 PROMPT_CONFIG_PATH = Path(__file__).resolve().parents[1] / "config" / "prompts.yaml"
 REFUSAL = DEFAULT_INSUFFICIENT_EVIDENCE_MESSAGE
 MODEL_TEXT = (
-    "Project 4 model registry record isolation_forest:v004 from model_metadata. "
+    "ML-Pipeline-Anomaly-Detection model registry record isolation_forest:v004 from "
+    "model_metadata. "
     "Domain tag: ml_model_registry. Model isolation_forest version v004. "
     "Algorithm: IsolationForest. Status: production. Active: true. "
     "Baseline anomaly rate: 0.0507. Promoted at: 2026-11-16T04:18:54+00:00. "
@@ -43,7 +44,7 @@ MODEL_TEXT = (
 )
 PREDICTION_ID = "59ccde72-986e-4d22-a3d1-2c0397a4b63a"
 PREDICTION_TEXT = (
-    f"Project 4 prediction record {PREDICTION_ID} from prediction_outputs. "
+    f"ML-Pipeline-Anomaly-Detection prediction record {PREDICTION_ID} from prediction_outputs. "
     "Domain tag: anomaly_predictions. Entity type: product. Entity id: 32. "
     "Anomaly score: -0.0116. Anomaly flag: true."
 )

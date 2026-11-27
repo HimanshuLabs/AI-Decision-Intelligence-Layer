@@ -27,7 +27,7 @@ def write_dataset(path: Path) -> None:
     rows = [
         {
             "eval_case_id": "positive_case",
-            "query": "Which Project 1 event mentions sku_001?",
+            "query": "Which Real-time-personalization-pipeline event mentions sku_001?",
             "expected_answer_status": "answered",
             "expected_citation_expectation": "required",
             "expected_evidence": [
@@ -47,7 +47,7 @@ def write_dataset(path: Path) -> None:
         },
         {
             "eval_case_id": "negative_case",
-            "query": "Show unavailable Project 4 anomaly evidence.",
+            "query": "Show unavailable ML-Pipeline-Anomaly-Detection anomaly evidence.",
             "expected_answer_status": "insufficient_evidence",
             "expected_citation_expectation": "not_expected",
             "expected_evidence": [],

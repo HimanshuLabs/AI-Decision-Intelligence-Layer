@@ -64,7 +64,7 @@ def test_tokenize_rerank_text_removes_stopwords_and_preserves_ids() -> None:
 def test_keyword_overlap_score_returns_query_coverage_and_matches() -> None:
     score, matched = keyword_overlap_score(
         "revenue anomaly campaign change",
-        "Project 4 anomaly detector found revenue change after campaign shift.",
+        "ML-Pipeline-Anomaly-Detection anomaly detector found revenue change after campaign shift.",
     )
 
     assert score == 1.0
@@ -75,7 +75,7 @@ def test_heuristic_reranker_promotes_route_and_keyword_match() -> None:
     anomaly_candidate = build_candidate(
         document_id="project4_anomaly_001",
         text=(
-            "Project 4 anomaly detector flagged revenue change after campaign "
+            "ML-Pipeline-Anomaly-Detection anomaly detector flagged revenue change after campaign "
             "rollout."
         ),
         score=0.62,
@@ -86,7 +86,7 @@ def test_heuristic_reranker_promotes_route_and_keyword_match() -> None:
     )
     generic_candidate = build_candidate(
         document_id="project2_campaign_001",
-        text="Project 2 campaign table contains historical budget rows.",
+        text="Batch-Lakehouse-Marketing-Analytics campaign table contains historical budget rows.",
         score=0.90,
         source_project="project2",
         domain_tag="marketing",
@@ -118,7 +118,7 @@ def test_heuristic_reranker_promotes_route_and_keyword_match() -> None:
 def test_heuristic_reranker_returns_top_k_with_explanation_payloads() -> None:
     first = build_candidate(
         document_id="project1_event_001",
-        text="Project 1 streaming event showed product_view for sku_001.",
+        text="Real-time-personalization-pipeline streaming event showed product_view for sku_001.",
         score=0.70,
         source_project="project1",
         domain_tag="streaming_events",
@@ -127,7 +127,7 @@ def test_heuristic_reranker_returns_top_k_with_explanation_payloads() -> None:
     )
     second = build_candidate(
         document_id="project4_metric_001",
-        text="Project 4 latency metric showed p95 model inference increase.",
+        text="ML-Pipeline-Anomaly-Detection latency metric showed p95 model inference increase.",
         score=0.69,
         source_project="project4",
         domain_tag="model_metrics",
@@ -407,7 +407,7 @@ def test_reranking_config_rejects_invalid_weights_and_priorities() -> None:
 def test_route_match_ignores_generic_embedding_metadata_noise() -> None:
     candidate = RerankCandidate(
         document_id="project1_event_with_embedding_metadata",
-        text="Project 1 streaming event for product sku_001.",
+        text="Real-time-personalization-pipeline streaming event for product sku_001.",
         score=0.8,
         metadata={
             "source_project": "project1",

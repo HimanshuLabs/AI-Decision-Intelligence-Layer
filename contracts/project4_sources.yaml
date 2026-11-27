@@ -1,17 +1,17 @@
 contract_version: 1
 source_project: project4
-source_project_name: "Project 4 - ML Pipeline and Anomaly Detection Platform"
+source_project_name: "ML-Pipeline-Anomaly-Detection"
 contract_status: views_verified
 runtime_availability: unverified
-availability_policy: "Project 5 must verify Project 4 database, API, metrics, files, and runtime artifacts locally before ingestion. Missing sources must be marked unavailable, not fabricated."
+availability_policy: "AI-Decision-Intelligence-Layer must verify ML-Pipeline-Anomaly-Detection database, API, metrics, files, and runtime artifacts locally before ingestion. Missing sources must be marked unavailable, not fabricated."
 
 description: >
-  Project 4 is the ML and anomaly detection platform. It is expected to provide
+  ML-Pipeline-Anomaly-Detection is the ML and anomaly detection platform. It is expected to provide
   model metadata, prediction outputs, drift checks, rollback evidence, validation
   reports, API responses, and observability signals. The three integration
   views were verified on the date recorded under verification. The API, metrics
   and file sources are expected boundaries only. Nothing here proves that
-  Project 4 is currently running or locally restored.
+  ML-Pipeline-Anomaly-Detection is currently running or locally restored.
 
 verification:
   scope: "The three views of schema integration listed under sources. No other source in this file."
@@ -21,14 +21,14 @@ verification:
   what_was_verified:
     - "Each view is readable by the reader role, and its column names, types and order give the column_signature_md5 recorded for it."
     - "The reader role is denied the ml schema."
-    - "A run with --mode project4, with Project 4 at commit c8957d7, read and indexed 2,269 records: 7 from model_metadata, 2,000 from prediction_outputs (a truncated slice of the 59,255 anomalies of batch run 0cbe4b79-5fd9-4628-bb01-b7eeaf918cf7, the latest, out of 2,388,413 rows in the view), 262 from drift_validation_rollback (all of its rows). A repeat run upserted 0 and skipped 2,269."
+    - "A run with --mode project4, with ML-Pipeline-Anomaly-Detection at commit c8957d7, read and indexed 2,269 records: 7 from model_metadata, 2,000 from prediction_outputs (a truncated slice of the 59,255 anomalies of batch run 0cbe4b79-5fd9-4628-bb01-b7eeaf918cf7, the latest, out of 2,388,413 rows in the view), 262 from drift_validation_rollback (all of its rows). A repeat run upserted 0 and skipped 2,269."
     - "The index was built in a new, empty directory, so it holds no prediction of an earlier batch run."
   what_a_signature_covers: "Column names, data types and their order. Not the rows. The row counts above are what that run read; they are not checked again."
   not_asserted:
-    - "That Project 4 is running or reachable now. The reader checks the signatures again before every read."
-    - "That the data in Project 4 is correct or complete."
-    - "Anything about the API, metrics or file sources of Project 4."
-    - "Anything about Project 1, Project 2 or Project 3."
+    - "That ML-Pipeline-Anomaly-Detection is running or reachable now. The reader checks the signatures again before every read."
+    - "That the data in ML-Pipeline-Anomaly-Detection is correct or complete."
+    - "Anything about the API, metrics or file sources of ML-Pipeline-Anomaly-Detection."
+    - "Anything about Real-time-personalization-pipeline or Batch-Lakehouse-Marketing-Analytics (with its warehouse layer)."
 
 local_assumptions:
   repository_hint: "ML-Pipeline-Anomaly-Detection"
@@ -59,7 +59,7 @@ sources:
     expected_host: 127.0.0.1
     expected_port: 5435
     expected_database: project4_ml
-    description: "Project 4 model versions, status, active model pointer, training run, and registry notes."
+    description: "ML-Pipeline-Anomaly-Detection model versions, status, active model pointer, training run, and registry notes."
     ingestion_mode: snapshot_on_request
     rag_role: "Model lineage and production model context for decision intelligence."
     column_count: 26
@@ -118,7 +118,7 @@ sources:
     expected_host: 127.0.0.1
     expected_port: 5435
     expected_database: project4_ml
-    description: "Project 4 online and batch prediction outputs with anomaly labels and scores."
+    description: "ML-Pipeline-Anomaly-Detection online and batch prediction outputs with anomaly labels and scores."
     ingestion_mode: snapshot_on_request
     rag_role: "Anomaly decision evidence for retrieval, explanation, and operational summaries."
     column_count: 23
@@ -174,7 +174,7 @@ sources:
     expected_host: 127.0.0.1
     expected_port: 5435
     expected_database: project4_ml
-    description: "Project 4 drift checks, validation outcomes, and rollback records."
+    description: "ML-Pipeline-Anomaly-Detection drift checks, validation outcomes, and rollback records."
     ingestion_mode: snapshot_on_request
     rag_role: "ML reliability and failure-mode context for production decision support."
     column_count: 22
@@ -229,12 +229,12 @@ sources:
       - "/health"
       - "/model/active"
       - "/metrics"
-    # Write endpoints are not sources. Project 5 never calls them.
+    # Write endpoints are not sources. AI-Decision-Intelligence-Layer never calls them.
     write_endpoints_never_called:
       - "/predict"
       - "/predict/batch"
       - "/admin/rollback"
-    description: "Expected Project 4 inference and model-operation API boundary."
+    description: "Expected ML-Pipeline-Anomaly-Detection inference and model-operation API boundary."
     ingestion_mode: planned_runtime_probe
     rag_role: "Runtime model-serving context; not a primary bulk ingestion source."
     required_metadata:
@@ -257,7 +257,7 @@ sources:
     availability: unverified
     domain_tag: ml_platform_observability
     expected_endpoint_hint: "/metrics"
-    description: "Expected Prometheus-style API metrics exposed by the Project 4 service."
+    description: "Expected Prometheus-style API metrics exposed by the ML-Pipeline-Anomaly-Detection service."
     ingestion_mode: planned_runtime_probe
     rag_role: "Latency, request volume, drift, rollback, and model-serving health context."
     required_metadata:
@@ -280,7 +280,7 @@ sources:
     availability: unverified
     domain_tag: ml_documentation
     expected_path_hint: "ML-Pipeline-Anomaly-Detection/docs"
-    description: "Expected Project 4 validation docs, latency reports, rollback runbooks, and model-analysis documents."
+    description: "Expected ML-Pipeline-Anomaly-Detection validation docs, latency reports, rollback runbooks, and model-analysis documents."
     ingestion_mode: planned_batch_scan
     rag_role: "Engineer-written operational and validation context for answer grounding."
     required_metadata:
@@ -297,9 +297,9 @@ sources:
 
 validation:
   required_behavior:
-    - "Do not ingest Project 4 data unless the source is locally verified."
+    - "Do not ingest ML-Pipeline-Anomaly-Detection data unless the source is locally verified."
     - "If PostgreSQL, API, metrics, files, or runtime artifacts are unavailable, mark the source unavailable."
-    - "Do not synthesize Project 4 records for production indexing."
+    - "Do not synthesize ML-Pipeline-Anomaly-Detection records for production indexing."
     - "Sample fallback data may be used only for deterministic tests and must be labeled sample."
     - "Treat database records and validation artifacts as stronger evidence than API probes."
     - "Treat runtime API responses as point-in-time evidence, not historical truth."
@@ -310,7 +310,7 @@ validation:
     - "Check API health on the Docker Compose or Kubernetes-forwarded port before API probing."
     - "Check /model/active before using active-model context."
     - "Check /metrics before metrics ingestion."
-    - "Check local Project 4 repository path before documentation ingestion."
+    - "Check local ML-Pipeline-Anomaly-Detection repository path before documentation ingestion."
 
 checkpoint_notes:
   implemented_now:

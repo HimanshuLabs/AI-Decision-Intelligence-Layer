@@ -75,12 +75,12 @@ def test_local_numpy_store_upserts_documents_and_reports_snapshot() -> None:
         build_document(
             "chunk_anomaly_001",
             [1.0, 0.0, 0.0],
-            "Project 4 detected an anomaly for user activity.",
+            "ML-Pipeline-Anomaly-Detection detected an anomaly for user activity.",
         ),
         build_document(
             "chunk_stream_001",
             [0.0, 1.0, 0.0],
-            "Project 1 captured a normal streaming event.",
+            "Real-time-personalization-pipeline captured a normal streaming event.",
             source_project="project1",
             domain_tag="streaming_events",
             source_record_id="evt_001",
@@ -107,7 +107,7 @@ def test_local_numpy_store_returns_top_k_cosine_results_in_score_order() -> None
             build_document(
                 "chunk_anomaly_exact",
                 [1.0, 0.0, 0.0],
-                "Exact anomaly match from Project 4.",
+                "Exact anomaly match from ML-Pipeline-Anomaly-Detection.",
             ),
             build_document(
                 "chunk_anomaly_related",
@@ -140,7 +140,7 @@ def test_local_numpy_store_returns_top_k_cosine_results_in_score_order() -> None
     ]
     assert results[0].score == pytest.approx(1.0)
     assert results[1].score == pytest.approx(0.70710678)
-    assert results[0].text == "Exact anomaly match from Project 4."
+    assert results[0].text == "Exact anomaly match from ML-Pipeline-Anomaly-Detection."
     assert results[0].vector is None
 
 
@@ -151,7 +151,7 @@ def test_local_numpy_store_can_include_vectors_in_search_results() -> None:
             build_document(
                 "chunk_anomaly_exact",
                 [1.0, 0.0, 0.0],
-                "Exact anomaly match from Project 4.",
+                "Exact anomaly match from ML-Pipeline-Anomaly-Detection.",
             )
         ]
     )
@@ -176,12 +176,12 @@ def test_local_numpy_store_applies_metadata_filters_before_ranking() -> None:
             build_document(
                 "chunk_anomaly_001",
                 [1.0, 0.0, 0.0],
-                "Project 4 anomaly context.",
+                "ML-Pipeline-Anomaly-Detection anomaly context.",
             ),
             build_document(
                 "chunk_stream_001",
                 [0.99, 0.01, 0.0],
-                "Project 1 streaming context with similar vector.",
+                "Real-time-personalization-pipeline streaming context with similar vector.",
                 source_project="project1",
                 domain_tag="streaming_events",
                 source_record_id="evt_001",
@@ -318,7 +318,7 @@ def test_local_numpy_store_rejects_query_dimension_mismatch() -> None:
             build_document(
                 "chunk_anomaly_001",
                 [1.0, 0.0, 0.0],
-                "Project 4 anomaly context.",
+                "ML-Pipeline-Anomaly-Detection anomaly context.",
             )
         ]
     )
@@ -334,7 +334,7 @@ def test_local_numpy_store_rejects_upsert_dimension_mismatch() -> None:
             build_document(
                 "chunk_anomaly_001",
                 [1.0, 0.0, 0.0],
-                "Project 4 anomaly context.",
+                "ML-Pipeline-Anomaly-Detection anomaly context.",
             )
         ]
     )
@@ -358,7 +358,7 @@ def test_local_numpy_store_rejects_unsupported_search_metric() -> None:
             build_document(
                 "chunk_anomaly_001",
                 [1.0, 0.0, 0.0],
-                "Project 4 anomaly context.",
+                "ML-Pipeline-Anomaly-Detection anomaly context.",
             )
         ]
     )

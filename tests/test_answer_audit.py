@@ -15,14 +15,14 @@ from project5_ai.api.schemas import AnswerRequest, AnswerResponse
 def build_answer_response() -> AnswerResponse:
     return AnswerResponse(
         status="ok",
-        query="show Project 1 streaming events",
+        query="show Real-time-personalization-pipeline streaming events",
         request_id="req_audit_001",
         trace_id="trace_audit_001",
         total_results=1,
         results=[],
         debug_trace=None,
         answer_status="ok",
-        answer="According to [1], Project 1 recorded evt_sample_001.",
+        answer="According to [1], Real-time-personalization-pipeline recorded evt_sample_001.",
         evidence_count=1,
         citations=["[1]"],
         provider_name="mock",
@@ -56,8 +56,8 @@ def test_answer_response_audit_payload_is_replayable_without_answer_text() -> No
         "event": ANSWER_AUDIT_SUCCESS_EVENT,
         "request_id": "req_audit_001",
         "trace_id": "trace_audit_001",
-        "query": "show Project 1 streaming events",
-        "query_length": 31,
+        "query": "show Real-time-personalization-pipeline streaming events",
+        "query_length": 56,
         "retrieval_status": "ok",
         "answer_status": "ok",
         "relevance_gate": None,
@@ -128,7 +128,7 @@ def test_answer_response_audit_payload_handles_insufficient_evidence() -> None:
 def test_answer_failure_audit_payload_is_traceable_without_evidence_text() -> None:
     payload = answer_failure_audit_payload(
         request=AnswerRequest(
-            query="show Project 1 streaming events",
+            query="show Real-time-personalization-pipeline streaming events",
             top_k=3,
             mode="hybrid",
             min_score=0.2,
@@ -148,8 +148,8 @@ def test_answer_failure_audit_payload_is_traceable_without_evidence_text() -> No
         "event": ANSWER_AUDIT_FAILURE_EVENT,
         "request_id": "req_failure_audit",
         "trace_id": "trace_failure_audit",
-        "query": "show Project 1 streaming events",
-        "query_length": 31,
+        "query": "show Real-time-personalization-pipeline streaming events",
+        "query_length": 56,
         "requested_provider": "ollama",
         "include_evidence": False,
         "top_k": 3,

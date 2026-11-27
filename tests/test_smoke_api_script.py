@@ -29,7 +29,7 @@ def build_args() -> argparse.Namespace:
     return argparse.Namespace(
         base_url="http://127.0.0.1:8005",
         timeout_seconds=5.0,
-        query="show Project 1 streaming events",
+        query="show Real-time-personalization-pipeline streaming events",
         top_k=5,
         mode="hybrid",
         min_score=0.1,

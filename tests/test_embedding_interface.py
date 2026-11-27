@@ -28,7 +28,7 @@ from project5_ai.embeddings.registry import (
 def build_request(**overrides) -> EmbeddingRequest:
     values = {
         "input_id": "chunk_ragdoc_project1_events_sample_evt_sample_001_0000",
-        "text": "Project 1 streaming event record evt_sample_001.",
+        "text": "Real-time-personalization-pipeline streaming event record evt_sample_001.",
         "metadata": {"source_project": "project1", "domain_tag": "streaming_events"},
     }
     values.update(overrides)
@@ -64,7 +64,9 @@ def test_embedding_request_serializes_with_stable_text_hash() -> None:
     payload = request.to_dict()
 
     assert payload["input_id"] == "chunk_ragdoc_project1_events_sample_evt_sample_001_0000"
-    assert payload["text"] == "Project 1 streaming event record evt_sample_001."
+    assert payload["text"] == (
+        "Real-time-personalization-pipeline streaming event record evt_sample_001."
+    )
     assert len(payload["text_hash"]) == 64
     assert request.text_hash == same.text_hash
     assert request.text_hash != changed.text_hash

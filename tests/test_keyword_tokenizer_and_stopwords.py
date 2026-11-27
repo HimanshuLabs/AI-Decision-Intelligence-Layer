@@ -31,15 +31,17 @@ STOPWORDS_TEXT = (
 )
 RECORD_TEXTS = {
     "model_v001": (
-        "Project 4 model registry record isolation_forest:v001 from model_metadata. "
+        "ML-Pipeline-Anomaly-Detection model registry record isolation_forest:v001 from "
+        "model_metadata. "
         "Status: retired. Notes: Promoted as the first active model."
     ),
     "model_v004": (
-        "Project 4 model registry record isolation_forest:v004 from model_metadata. "
+        "ML-Pipeline-Anomaly-Detection model registry record isolation_forest:v004 from "
+        "model_metadata. "
         "Status: production. Notes: One model per entity type."
     ),
     "prediction": (
-        f"Project 4 prediction record {PREDICTION_ID} from prediction_outputs. "
+        f"ML-Pipeline-Anomaly-Detection prediction record {PREDICTION_ID} from prediction_outputs. "
         "Entity type: user. Feature schema version: feature_schema_v003."
     ),
 }

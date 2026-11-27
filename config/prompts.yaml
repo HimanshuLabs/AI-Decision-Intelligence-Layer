@@ -10,13 +10,13 @@
 
 templates:
   grounded_answer:
-    version: grounded_answer_v004
+    version: grounded_answer_v005
     temperature: 0.0
     max_output_tokens: 512
     max_context_chars: 8000
     insufficient_evidence_message: "Insufficient evidence: retrieval returned no usable context for this question."
     system_template: |-
-      You are the final reasoning layer for Project 5, an AI Decision Intelligence Layer.
+      You are the final reasoning layer of an AI Decision Intelligence Layer.
       Retrieval is the source of truth. The LLM is not the database.
 
       The user message holds one question and the retrieved evidence blocks.

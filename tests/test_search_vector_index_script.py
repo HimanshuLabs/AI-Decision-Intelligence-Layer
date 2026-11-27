@@ -128,17 +128,18 @@ def test_search_vector_index_script_returns_ranked_json_results(tmp_path: Path) 
         documents=[
             {
                 "document_id": "chunk_anomaly_exact",
-                "text": "Project 4 detected an anomaly in the ML pipeline output.",
+                "text": "ML-Pipeline-Anomaly-Detection detected an anomaly in the ML pipeline "
+                    "output.",
                 "metadata": build_metadata(source_record_id="prediction_exact"),
             },
             {
                 "document_id": "chunk_anomaly_related",
-                "text": "Project 4 anomaly investigation context.",
+                "text": "ML-Pipeline-Anomaly-Detection anomaly investigation context.",
                 "metadata": build_metadata(source_record_id="prediction_related"),
             },
             {
                 "document_id": "chunk_stream_event",
-                "text": "Project 1 streaming event context.",
+                "text": "Real-time-personalization-pipeline streaming event context.",
                 "metadata": build_metadata(
                     source_project="project1",
                     source_entity="events_sample",
@@ -165,7 +166,9 @@ def test_search_vector_index_script_returns_ranked_json_results(tmp_path: Path) 
         "chunk_anomaly_related",
     ]
     assert results[0]["score"] == 1.0
-    assert results[0]["text"] == "Project 4 detected an anomaly in the ML pipeline output."
+    assert results[0]["text"] == (
+        "ML-Pipeline-Anomaly-Detection detected an anomaly in the ML pipeline output."
+    )
     assert results[0]["metadata"]["source_project"] == "project4"
     assert results[0]["metadata"]["source_record_id"] == "prediction_exact"
     assert "vector" not in results[0]
@@ -183,12 +186,12 @@ def test_search_vector_index_script_applies_metadata_filter(tmp_path: Path) -> N
         documents=[
             {
                 "document_id": "chunk_project4_anomaly",
-                "text": "Project 4 anomaly context.",
+                "text": "ML-Pipeline-Anomaly-Detection anomaly context.",
                 "metadata": build_metadata(source_project="project4"),
             },
             {
                 "document_id": "chunk_project1_event",
-                "text": "Project 1 streaming context.",
+                "text": "Real-time-personalization-pipeline streaming context.",
                 "metadata": build_metadata(
                     source_project="project1",
                     source_entity="events_sample",
@@ -229,7 +232,7 @@ def test_search_vector_index_script_returns_zero_results_for_unmatched_filter(
         documents=[
             {
                 "document_id": "chunk_project4_anomaly",
-                "text": "Project 4 anomaly context.",
+                "text": "ML-Pipeline-Anomaly-Detection anomaly context.",
                 "metadata": build_metadata(source_project="project4"),
             }
         ],
@@ -272,7 +275,7 @@ def test_search_vector_index_script_rejects_bad_filter_syntax(tmp_path: Path) ->
         documents=[
             {
                 "document_id": "chunk_project4_anomaly",
-                "text": "Project 4 anomaly context.",
+                "text": "ML-Pipeline-Anomaly-Detection anomaly context.",
                 "metadata": build_metadata(source_project="project4"),
             }
         ],
@@ -359,12 +362,12 @@ def test_search_vector_index_supports_typed_metadata_filter_flags(tmp_path) -> N
     documents = [
         {
             "document_id": "chunk_project4_anomaly",
-            "text": "Project 4 anomaly prediction evidence.",
+            "text": "ML-Pipeline-Anomaly-Detection anomaly prediction evidence.",
             "metadata": project4_metadata,
         },
         {
             "document_id": "chunk_project1_event",
-            "text": "Project 1 streaming event evidence.",
+            "text": "Real-time-personalization-pipeline streaming event evidence.",
             "metadata": project1_metadata,
         },
     ]

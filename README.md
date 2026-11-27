@@ -23,14 +23,16 @@ On 2026-11-27 the index was rebuilt from empty against the scaled platform.
 * the two committed sample events.
 
 That is 3,271 documents. 46 index checks passed on the new build, after a repeat
-run and on the live copy. On that index the labelled tuning questions gave
-on-topic 50 of 57, off-topic 43 of 43 refused and question injection 6 of 6
+run and on the live copy. On 2026-11-28 the index was rebuilt again from empty
+against the same upstream state, with the repository names in the document
+text, and passed the same checks. On that index the labelled tuning questions
+gave on-topic 51 of 57, off-topic 43 of 43 refused and question injection 6 of 6
 refused; the holdout, run once, gave on-topic 24 of 24 and off-topic 24 of 24
 refused. The evidence, as check names, counts and hashes, is in
 [`docs/scale_run_evidence.md`](docs/scale_run_evidence.md).
 
 Scope: synthetic data, one local machine (16 threads), not production. CI builds
-and tests the code on the two-record sample index (2052 tests); it does not
+and tests the code on the two-record sample index (2177 tests); it does not
 prove the scale. The scale evidence is this one local run.
 
 ### Running at scale

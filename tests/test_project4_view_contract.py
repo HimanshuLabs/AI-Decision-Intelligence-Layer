@@ -172,7 +172,7 @@ def test_verification_records_its_date_identity_target_and_evidence() -> None:
     assert "No other source in this file." in verification["scope"]
     assert "column_signature_md5" in evidence
     assert "denied the ml schema" in evidence
-    assert "with Project 4 at commit c8957d7" in evidence
+    assert "with ML-Pipeline-Anomaly-Detection at commit c8957d7" in evidence
     assert "2,269 records" in evidence
     assert "7 from model_metadata" in evidence
     assert "2,000 from prediction_outputs" in evidence
@@ -193,9 +193,21 @@ def test_verification_says_what_it_does_not_assert() -> None:
     assert "Not the rows." in verification["what_a_signature_covers"]
     assert "running or reachable now" in not_asserted
     assert "correct or complete" in not_asserted
-    assert "API, metrics or file sources of Project 4" in not_asserted
-    assert "Project 1, Project 2 or Project 3" in not_asserted
-    for other in ("Project 1", "Project 2", "Project 3", "project1", "project2", "project3"):
+    assert "API, metrics or file sources of ML-Pipeline-Anomaly-Detection" in not_asserted
+    assert (
+        "Real-time-personalization-pipeline or Batch-Lakehouse-Marketing-Analytics (with its "
+        "warehouse layer)"
+    ) in not_asserted
+    for other in (
+        "Project 1",
+        "Project 2",
+        "Project 3",
+        "project1",
+        "project2",
+        "project3",
+        "Real-time-personalization-pipeline",
+        "Batch-Lakehouse-Marketing-Analytics",
+    ):
         assert other not in asserted
     for claim in ("correct", "complete", "running", "available"):
         assert claim not in asserted

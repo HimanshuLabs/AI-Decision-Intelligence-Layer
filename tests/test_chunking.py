@@ -48,7 +48,8 @@ def build_metadata(**overrides) -> RagChunkMetadata:
 def build_chunk(**overrides) -> RagChunk:
     values = {
         "chunk_id": "chunk_ragdoc_project1_events_sample_evt_sample_001_0000",
-        "text": "Project 1 streaming event record evt_sample_001 from events_sample.",
+        "text": "Real-time-personalization-pipeline streaming event record evt_sample_001 from "
+            "events_sample.",
         "metadata": build_metadata(),
         "created_at": datetime(2026, 6, 17, 13, 30, tzinfo=UTC),
     }
@@ -61,7 +62,7 @@ def test_chunking_strategy_values_are_explicit() -> None:
 
 
 def test_count_words_uses_simple_deterministic_whitespace_count() -> None:
-    assert count_words("Project 1 streaming event") == 4
+    assert count_words("Real-time-personalization-pipeline streaming event") == 3
     assert count_words("  Project   1\nstreaming\t event  ") == 4
 
 
@@ -100,7 +101,7 @@ def test_chunk_serializes_with_stable_hash_and_word_count() -> None:
     assert payload["chunk_id"] == "chunk_ragdoc_project1_events_sample_evt_sample_001_0000"
     assert payload["chunk_hash"] == chunk.chunk_hash
     assert len(chunk.chunk_hash) == 64
-    assert payload["word_count"] == 8
+    assert payload["word_count"] == 7
     assert payload["metadata"]["chunk_index"] == 0
     assert payload["metadata"]["chunk_count"] == 1
 
@@ -184,7 +185,8 @@ def test_chunk_rejects_naive_created_at() -> None:
 
 def build_document_payload(text: str | None = None) -> dict[str, object]:
     document_text = text or (
-        "Project 1 streaming event record evt_sample_001 from events_sample. "
+        "Real-time-personalization-pipeline streaming event record evt_sample_001 from "
+        "events_sample. "
         "Domain tag: streaming_events. "
         "Event timestamp: 2026-06-17T08:30:00+00:00. "
         "User user_001 performed event product_view for product sku_001."

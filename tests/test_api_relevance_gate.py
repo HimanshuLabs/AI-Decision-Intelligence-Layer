@@ -68,7 +68,7 @@ AUDIT_LOGGER_NAME = "project5_ai.api.answer_audit"
 FAILURE_LOGGER_NAME = "project5_ai.api.failures"
 HEADERS = {"X-Request-ID": "req_gate", "X-Trace-ID": "trace_gate"}
 CONTEXT = ApiRequestContext(request_id="req_gate", trace_id="trace_gate")
-EVIDENCE_TEXT = "Project 1 streaming event record evt_sample_001."
+EVIDENCE_TEXT = "Real-time-personalization-pipeline streaming event record evt_sample_001."
 OFF_TOPIC_QUERY = "What is the capital of France?"
 ON_TOPIC_QUERY = "evt_sample_001"
 GATED_OUT_COUNTS = {
@@ -108,7 +108,7 @@ class SpyProvider(LlmProvider):
             model_name=self.model_name,
             model_version=self.model_version,
             prompt_version=request.prompt_version,
-            content="According to [1], Project 1 recorded evt_sample_001.",
+            content="According to [1], Real-time-personalization-pipeline recorded evt_sample_001.",
             finish_reason=LlmFinishReason.STOP,
             usage=LlmTokenUsage(input_tokens=25, output_tokens=8),
             latency_ms=4.5,
@@ -146,7 +146,9 @@ def answer(
     **request_fields: Any,
 ) -> AnswerResponse:
     return answer_with_local_index(
-        request=AnswerRequest(query="show Project 1 streaming events", **request_fields),
+        request=AnswerRequest(
+            query="show Real-time-personalization-pipeline streaming events", **request_fields
+        ),
         context=CONTEXT,
         command_runner=runner_for(records),
         provider=provider,
@@ -169,7 +171,7 @@ def document(number: int, coverage: float | None, **overrides: Any) -> Retrieved
 def retrieval(documents: list[RetrievedDocument]) -> RetrieveResponse:
     return RetrieveResponse(
         status="ok" if documents else "empty",
-        query="show Project 1 streaming events",
+        query="show Real-time-personalization-pipeline streaming events",
         request_id="req_gate",
         trace_id="trace_gate",
         total_results=len(documents),
@@ -415,7 +417,9 @@ def test_a_low_min_score_does_not_lower_the_gate() -> None:
 def test_a_request_has_no_field_that_reaches_the_gate() -> None:
     for name in ("relevance_gate", "min_query_term_coverage", "relevance_floor"):
         with pytest.raises(ValidationError):
-            AnswerRequest(query="show Project 1 streaming events", **{name: 0.0})
+            AnswerRequest(
+                query="show Real-time-personalization-pipeline streaming events", **{name: 0.0}
+            )
 
 
 def test_a_result_without_a_valid_coverage_is_malformed_search_output() -> None:
@@ -428,7 +432,8 @@ def test_a_result_without_a_valid_coverage_is_malformed_search_output() -> None:
     for bad_record in bad_records:
         with pytest.raises(DocumentSearchServiceError) as raised:
             search_documents_with_local_index(
-                request=DocumentSearchRequest(query="show Project 1 streaming events"),
+                request=DocumentSearchRequest(query="show Real-time-personalization-pipeline "
+                    "streaming events"),
                 context=CONTEXT,
                 command_runner=runner_for([record(2, 1.0), bad_record]),
             )
@@ -440,7 +445,9 @@ def test_a_result_without_a_valid_coverage_is_malformed_search_output() -> None:
 
 def test_coverage_at_both_ends_is_accepted() -> None:
     response = search_documents_with_local_index(
-        request=DocumentSearchRequest(query="show Project 1 streaming events"),
+        request=DocumentSearchRequest(
+            query="show Real-time-personalization-pipeline streaming events"
+        ),
         context=CONTEXT,
         command_runner=runner_for([record(1, 0), record(2, 1), record(3, 0.4)]),
     )
@@ -604,7 +611,7 @@ def test_evidence_the_prompt_model_rejects_is_a_service_error() -> None:
         generate_grounded_answer(retrieval_response=rejected, provider=provider)
     with pytest.raises(AnswerServiceError) as api_raised:
         answer_from_retrieval_response(
-            request=AnswerRequest(query="show Project 1 streaming events"),
+            request=AnswerRequest(query="show Real-time-personalization-pipeline streaming events"),
             retrieval_response=rejected,
             provider=provider,
         )

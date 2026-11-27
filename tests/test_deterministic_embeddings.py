@@ -22,7 +22,7 @@ def build_request(**overrides) -> EmbeddingRequest:
     values = {
         "input_id": "chunk_ragdoc_project1_events_sample_evt_sample_001_0000",
         "text": (
-            "Project 1 streaming event record evt_sample_001. "
+            "Real-time-personalization-pipeline streaming event record evt_sample_001. "
             "User user_001 performed product_view for product sku_001."
         ),
         "metadata": {
@@ -63,8 +63,10 @@ def test_deterministic_text_embedding_is_stable_for_same_text() -> None:
 
 
 def test_deterministic_text_embedding_changes_when_text_changes() -> None:
-    first = deterministic_text_embedding("Project 1 product view event.", dimension=16)
-    changed = deterministic_text_embedding("Project 4 anomaly event.", dimension=16)
+    first = deterministic_text_embedding("Real-time-personalization-pipeline product view "
+        "event.", dimension=16)
+    changed = deterministic_text_embedding("ML-Pipeline-Anomaly-Detection anomaly "
+        "event.", dimension=16)
 
     assert first != changed
 
@@ -109,8 +111,10 @@ def test_deterministic_provider_is_repeatable_for_same_request() -> None:
 def test_deterministic_provider_different_requests_produce_different_vectors() -> None:
     provider = DeterministicEmbeddingProvider(vector_dimension=32)
 
-    project1 = provider.embed(build_request(text="Project 1 product view event."))
-    project4 = provider.embed(build_request(text="Project 4 anomaly prediction event."))
+    project1 = provider.embed(build_request(text="Real-time-personalization-pipeline product view "
+        "event."))
+    project4 = provider.embed(build_request(text="ML-Pipeline-Anomaly-Detection anomaly prediction "
+        "event."))
 
     assert project1.vector != project4.vector
 
@@ -118,8 +122,8 @@ def test_deterministic_provider_different_requests_produce_different_vectors() -
 def test_deterministic_provider_batch_uses_base_contract() -> None:
     provider = DeterministicEmbeddingProvider(vector_dimension=8)
     requests = [
-        build_request(input_id="chunk_001", text="Project 1 event."),
-        build_request(input_id="chunk_002", text="Project 4 anomaly."),
+        build_request(input_id="chunk_001", text="Real-time-personalization-pipeline event."),
+        build_request(input_id="chunk_002", text="ML-Pipeline-Anomaly-Detection anomaly."),
     ]
 
     results = provider.embed_batch(requests)

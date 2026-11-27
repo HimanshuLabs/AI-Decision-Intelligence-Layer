@@ -40,7 +40,7 @@ def eval_case(
 ) -> RagEvalCase:
     return RagEvalCase(
         eval_case_id="case_001",
-        query="Which Project 1 event is relevant?",
+        query="Which Real-time-personalization-pipeline event is relevant?",
         expected_answer_status=RagEvalAnswerStatus(expected_status),
         expected_citation_expectation=RagEvalCitationExpectation(
             citation_expectation

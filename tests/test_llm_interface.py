@@ -63,7 +63,7 @@ def build_request(**overrides) -> LlmGenerationRequest:
             ),
             LlmMessage(
                 role=LlmRole.USER,
-                content="Question: what changed in Project 4?",
+                content="Question: what changed in ML-Pipeline-Anomaly-Detection?",
             ),
         ),
         "metadata": {"retrieval_status": "ok"},

@@ -86,7 +86,7 @@ MUST_NOT_FLAG = (
     ("x.py", '    features.extend(f"token:{token}" for token in tokens)'),
     ("x.py", "def connect(password: str, timeout: float = 1.0) -> None:"),
     ("x.py", "def tokenize_keyword_text(text: str) -> tuple[str, ...]:"),
-    ("x.md", "Never put the Project 4 password in this file or in .env."),
+    ("x.md", "Never put the ML-Pipeline-Anomaly-Detection password in this file or in .env."),
     ("x.md", "The role has no password variable: libpq reads a pgpass file."),
     ("x.sh", 'docker run --rm -v "$PWD":/src:ro python:3.14-slim'),
     ("x.yml", "      secretKeyRef:"),

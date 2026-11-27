@@ -44,7 +44,9 @@ def test_embed_chunks_script_preserves_chunk_text_in_embedding_records(
     input_path = tmp_path / "chunks.jsonl"
     output_path = tmp_path / "embeddings.jsonl"
 
-    chunk_text = "Project 1 captured a normal product view streaming event."
+    chunk_text = (
+        "Real-time-personalization-pipeline captured a normal product view streaming event."
+    )
 
     write_jsonl(
         input_path,

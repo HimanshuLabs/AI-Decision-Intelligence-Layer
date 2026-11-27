@@ -61,7 +61,8 @@ EXPECTED_FIELDS = (
     "features_computed_at",
 )
 EXPECTED_TEXT = (
-    "Project 1 user feature record 17 from user_features. Domain tag: feature_store. "
+    "Real-time-personalization-pipeline user feature record 17 from user_features. Domain tag: "
+    "feature_store. "
     "User id: 17. Last event timestamp: 2026-11-17T13:51:10.128874+00:00. "
     "Total events: 9. Page view count: 2. Product view count: 3. Add to cart count: 0. "
     "Purchase count: 1. Search count: 0. Average event price: 2660.21. "
@@ -572,12 +573,12 @@ def test_only_the_api_source_gets_the_user_feature_template(api: Any) -> None:
         templates.PROJECT1_USER_FEATURES_SOURCE_ENTITY,
     ) == (record.source_system, record.source_entity)
     assert templates.render_source_record_text(line).startswith(
-        "Project 1 user feature record 17 from user_features."
+        "Real-time-personalization-pipeline user feature record 17 from user_features."
     )
     for other in others:
         text = templates.render_source_record_text(other)
 
-        assert not text.startswith("Project 1 user feature record")
+        assert not text.startswith("Real-time-personalization-pipeline user feature record")
         assert text.startswith("Source record 17 from ")
         assert "Payload: {\"total_events\":9,\"user_id\":17}." in text
 
@@ -791,7 +792,8 @@ def test_other_modes_never_build_the_project1_reader(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def refuse() -> Any:
-        raise AssertionError("only project1 mode may build the Project 1 reader")
+        raise AssertionError("only project1 mode may build the Real-time-personalization-pipeline "
+            "reader")
 
     monkeypatch.setattr(EXTRACT_SCRIPT, "build_project1_features_reader", refuse)
 
@@ -951,15 +953,15 @@ def test_verification_records_its_date_method_target_and_evidence() -> None:
     assert "project1.api.features" in verification["scope"]
     assert "No other source in this file." in verification["scope"]
     assert "Unauthenticated GET requests." in verification["read_with"]
-    assert "no Project 1 database identity" in verification["read_with"]
+    assert "no Real-time-personalization-pipeline database identity" in verification["read_with"]
     assert "used no credential" in verification["read_with"]
     assert verification["verified_against"] == (
-        "http://127.0.0.1:8000, with Project 1 at commit fad69ef"
+        "http://127.0.0.1:8000, with Real-time-personalization-pipeline at commit fad69ef"
     )
     assert "GET /health answered with status healthy." in evidence
     assert "read 1,000 users in 1 page of 1,000" in evidence
     assert "user ids 5 to 1054" in evidence
-    assert "was truncated: Project 1 held later users" in evidence
+    assert "was truncated: Real-time-personalization-pipeline held later users" in evidence
     assert "exactly the 17 contract fields" in evidence
     assert "user_id was an increasing integer" in evidence
     assert "the same features_computed_at: 2026-11-25T18:45:34.214822+00:00" in evidence
@@ -986,9 +988,21 @@ def test_verification_says_what_it_does_not_assert() -> None:
     assert "running or reachable now" in not_asserted
     assert "correct or complete" in not_asserted
     assert "That a walk is a database snapshot." in not_asserted
-    assert "Kafka, PostgreSQL or file sources of Project 1" in not_asserted
-    assert "Project 2, Project 3 or Project 4" in not_asserted
-    for other in ("Project 2", "Project 3", "Project 4", "project2", "project3", "project4"):
+    assert "Kafka, PostgreSQL or file sources of Real-time-personalization-pipeline" in not_asserted
+    assert (
+        "Batch-Lakehouse-Marketing-Analytics (with its warehouse layer) or "
+        "ML-Pipeline-Anomaly-Detection"
+    ) in not_asserted
+    for other in (
+        "Project 2",
+        "Project 3",
+        "Project 4",
+        "project2",
+        "project3",
+        "project4",
+        "Batch-Lakehouse-Marketing-Analytics",
+        "ML-Pipeline-Anomaly-Detection",
+    ):
         assert other not in asserted
     for other in ("Kafka", "PostgreSQL", "parquet", "5433", "9092"):
         assert other not in asserted
@@ -1021,10 +1035,13 @@ def test_the_contract_describes_the_api_source() -> None:
         "timeout_seconds": settings.timeout_seconds,
         "retries": 0,
     }
-    assert "Project 5 does not read this table" in sources["project1.postgres.user_features"][
+    assert (
+        "AI-Decision-Intelligence-Layer does not read this table"
+    ) in sources["project1.postgres.user_features"][
         "description"
     ]
     assert "No Project 1 connector." not in text
+    assert "No Real-time-personalization-pipeline connector." not in text
     assert "No API probe." not in text
     assert "No RAG indexing." not in text
     assert "run with --mode project1" in text

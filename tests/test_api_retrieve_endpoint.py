@@ -80,7 +80,7 @@ def test_retrieve_returns_handler_response_without_answer_generation() -> None:
         app,
         "/retrieve",
         json={
-            "query": "show Project 1 streaming events",
+            "query": "show Real-time-personalization-pipeline streaming events",
             "top_k": 5,
             "mode": "hybrid",
             "min_score": 0.1,
@@ -94,7 +94,7 @@ def test_retrieve_returns_handler_response_without_answer_generation() -> None:
     assert response.status_code == 200
     assert response.json() == {
         "status": "empty",
-        "query": "show Project 1 streaming events",
+        "query": "show Real-time-personalization-pipeline streaming events",
         "request_id": "req_retrieve_001",
         "trace_id": "trace_retrieve_001",
         "total_results": 0,
@@ -130,7 +130,7 @@ def test_retrieve_passes_min_score_to_handler() -> None:
         app,
         "/retrieve",
         json={
-            "query": "show Project 1 streaming events",
+            "query": "show Real-time-personalization-pipeline streaming events",
             "top_k": 5,
             "mode": "hybrid",
             "min_score": 0.25,
@@ -145,7 +145,7 @@ def test_retrieve_passes_min_score_to_handler() -> None:
     )
 
     assert response.status_code == 200
-    assert seen["request"]["query"] == "show Project 1 streaming events"
+    assert seen["request"]["query"] == "show Real-time-personalization-pipeline streaming events"
     assert seen["request"]["min_score"] == 0.25
     assert seen["request"]["filters"]["source_project"] == "project1"
     assert seen["context"].request_id == "req_min_score_001"
@@ -165,7 +165,7 @@ def test_retrieve_rejects_invalid_request_body_before_handler() -> None:
         app,
         "/retrieve",
         json={
-            "query": "show Project 1 streaming events",
+            "query": "show Real-time-personalization-pipeline streaming events",
             "min_score": 2.0,
         },
     )
@@ -186,7 +186,7 @@ def test_retrieve_maps_service_error_to_503() -> None:
         app,
         "/retrieve",
         json={
-            "query": "show Project 1 streaming events",
+            "query": "show Real-time-personalization-pipeline streaming events",
         },
         headers={
             "X-Request-ID": "req_retrieve_error_001",
@@ -234,7 +234,7 @@ def build_retrieved_document():
 
     return RetrievedDocument(
         document_id="chunk_project1_events_evt_sample_001_000",
-        text="Project 1 streaming event sample evidence.",
+        text="Real-time-personalization-pipeline streaming event sample evidence.",
         score=0.91,
         metadata=metadata,
         citation=ApiCitation(
@@ -255,7 +255,7 @@ def build_retrieve_response(*, status: str, total_results: int, results: list):
 
     return RetrieveResponse(
         status=status,
-        query="show Project 1 streaming events",
+        query="show Real-time-personalization-pipeline streaming events",
         request_id="req_metrics_test",
         trace_id="trace_metrics_test",
         total_results=total_results,
@@ -322,7 +322,7 @@ def test_retrieve_endpoint_records_success_metrics() -> None:
         app,
         "/retrieve",
         {
-            "query": "show Project 1 streaming events",
+            "query": "show Real-time-personalization-pipeline streaming events",
             "top_k": 5,
             "mode": "hybrid",
         },
@@ -362,7 +362,7 @@ def test_retrieve_endpoint_records_empty_retrieval_metrics() -> None:
         app,
         "/retrieve",
         {
-            "query": "show Project 4 anomaly records",
+            "query": "show ML-Pipeline-Anomaly-Detection anomaly records",
             "top_k": 5,
             "mode": "vector",
         },
@@ -398,7 +398,7 @@ def test_retrieve_endpoint_records_error_metrics() -> None:
         app,
         "/retrieve",
         {
-            "query": "show Project 1 streaming events",
+            "query": "show Real-time-personalization-pipeline streaming events",
             "top_k": 5,
             "mode": "keyword",
         },

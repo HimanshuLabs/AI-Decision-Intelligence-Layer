@@ -37,7 +37,8 @@ DEFAULT_SMOKE_QUESTION = (
 DEFAULT_SMOKE_DOCUMENT_ID = "smoke_project1_evt_sample_001"
 DEFAULT_SMOKE_CITATION = "[1]"
 DEFAULT_SMOKE_EVIDENCE_TEXT = (
-    "Project 1 streaming event evt_sample_001 recorded that user smoke_user_001 "
+    "Real-time-personalization-pipeline streaming event evt_sample_001 recorded that user "
+    "smoke_user_001 "
     "viewed sku_001 in the real-time personalization pipeline."
 )
 

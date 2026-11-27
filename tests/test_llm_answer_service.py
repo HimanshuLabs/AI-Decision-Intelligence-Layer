@@ -70,7 +70,8 @@ class RecordingLlmProvider(LlmProvider):
             model_name=self.model_name,
             model_version=self.model_version,
             prompt_version=request.prompt_version,
-            content="According to [1], Project 1 recorded evt_sample_001 for sku_001.",
+            content="According to [1], Real-time-personalization-pipeline recorded evt_sample_001 "
+                "for sku_001.",
             finish_reason=LlmFinishReason.STOP,
             usage=LlmTokenUsage(input_tokens=101, output_tokens=12),
             latency_ms=12.5,
@@ -94,7 +95,8 @@ class UnsupportedClaimLlmProvider(RecordingLlmProvider):
             model_name=self.model_name,
             model_version=self.model_version,
             prompt_version=request.prompt_version,
-            content="According to [1], Project 5 is deployed on a managed cloud cluster.",
+            content="According to [1], AI-Decision-Intelligence-Layer is deployed on a managed "
+                "cloud cluster.",
             finish_reason=LlmFinishReason.STOP,
             usage=LlmTokenUsage(input_tokens=101, output_tokens=12),
             latency_ms=12.5,
@@ -105,7 +107,8 @@ class UnsupportedClaimLlmProvider(RecordingLlmProvider):
 def build_document(**overrides: Any) -> RetrievedDocument:
     payload = {
         "document_id": "chunk_ragdoc_project1_events_sample_evt_sample_001_0000",
-        "text": "Project 1 streaming event record evt_sample_001 for sku_001.",
+        "text": "Real-time-personalization-pipeline streaming event record evt_sample_001 for "
+            "sku_001.",
         "score": 0.91,
         "metadata": {
             "source_project": "project1",
@@ -141,7 +144,7 @@ def build_retrieval_response(
 
     return RetrieveResponse(
         status=status,
-        query="show Project 1 streaming events",
+        query="show Real-time-personalization-pipeline streaming events",
         request_id="req_answer_001",
         trace_id="trace_answer_001",
         total_results=len(documents),
@@ -212,7 +215,7 @@ def test_generate_grounded_answer_returns_insufficient_evidence_without_provider
     assert result.answer == DEFAULT_INSUFFICIENT_EVIDENCE_MESSAGE
     assert result.evidence_count == 0
     assert result.citations == ()
-    assert result.prompt_version == "grounded_answer_v004"
+    assert result.prompt_version == "grounded_answer_v005"
     assert result.metadata["provider_called"] is False
     assert result.metadata["reason"] == "empty_retrieval"
     assert provider.requests == []
@@ -229,16 +232,18 @@ def test_generate_grounded_answer_invokes_provider_with_retrieved_context() -> N
 
     assert result.status is GroundedAnswerStatus.OK
     assert result.has_answer is True
-    assert result.answer == "According to [1], Project 1 recorded evt_sample_001 for sku_001."
+    assert result.answer == (
+        "According to [1], Real-time-personalization-pipeline recorded evt_sample_001 for sku_001."
+    )
     assert result.request_id == "req_answer_001"
     assert result.trace_id == "trace_answer_001"
-    assert result.query == "show Project 1 streaming events"
+    assert result.query == "show Real-time-personalization-pipeline streaming events"
     assert result.evidence_count == 1
     assert result.citations == ("[1]",)
     assert result.provider_name == "recording"
     assert result.model_name == "recording-grounded-model"
     assert result.model_version == "test-v001"
-    assert result.prompt_version == "grounded_answer_v004"
+    assert result.prompt_version == "grounded_answer_v005"
     assert result.finish_reason == "stop"
     assert result.usage == {
         "input_tokens": 101,
@@ -255,7 +260,7 @@ def test_generate_grounded_answer_invokes_provider_with_retrieved_context() -> N
     assert len(provider.requests) == 1
     request = provider.requests[0]
     assert request.request_id == "req_answer_001"
-    assert request.prompt_version == "grounded_answer_v004"
+    assert request.prompt_version == "grounded_answer_v005"
     assert request.temperature == 0.0
     assert request.max_output_tokens == 512
     assert request.metadata["trace_id"] == "trace_answer_001"
@@ -335,7 +340,7 @@ def test_generate_grounded_answer_withholds_unsupported_provider_output() -> Non
     assert result.metadata["reason"] == "grounding_rejected"
     assert validation["is_supported"] is False
     assert validation["unsupported_reasons"] == [
-        "unsupported_number:[1]",
+        "unsupported_name:[1]",
         "no_specific_support:[1]",
     ]
     assert validation["matched_evidence_markers"] == []
@@ -346,9 +351,9 @@ def test_grounded_answer_result_serializes_traceable_payload() -> None:
     result = GroundedAnswerResult(
         request_id="req_result",
         trace_id="trace_result",
-        query="show Project 1 events",
+        query="show Real-time-personalization-pipeline events",
         status=GroundedAnswerStatus.OK,
-        answer="According to [1], Project 1 has evidence.",
+        answer="According to [1], Real-time-personalization-pipeline has evidence.",
         evidence_count=1,
         citations=("[1]",),
         provider_name="recording",
@@ -366,9 +371,9 @@ def test_grounded_answer_result_serializes_traceable_payload() -> None:
     assert payload == {
         "request_id": "req_result",
         "trace_id": "trace_result",
-        "query": "show Project 1 events",
+        "query": "show Real-time-personalization-pipeline events",
         "status": "ok",
-        "answer": "According to [1], Project 1 has evidence.",
+        "answer": "According to [1], Real-time-personalization-pipeline has evidence.",
         "evidence_count": 1,
         "citations": ["[1]"],
         "available_citations": [],
@@ -429,7 +434,8 @@ def test_generate_grounded_answer_returns_only_the_labels_the_answer_used() -> N
     second_id = "chunk_ragdoc_project1_events_sample_evt_sample_002_0000"
     second = build_document(
         document_id=second_id,
-        text="Project 1 streaming event record evt_sample_002 for sku_009.",
+        text="Real-time-personalization-pipeline streaming event record evt_sample_002 for "
+            "sku_009.",
         citation=ApiCitation(document_id=second_id, source_record_id="evt_sample_002"),
     )
 

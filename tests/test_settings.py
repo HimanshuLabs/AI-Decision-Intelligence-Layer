@@ -68,7 +68,7 @@ def test_custom_config_path(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> 
     custom_config.write_text(
         "\n".join(
             [
-                'app_name: "Custom Local Project 5"',
+                'app_name: "Custom Local Decision Layer"',
                 "app_mode: test",
                 "environment: test",
                 "llm_provider: none",
@@ -82,6 +82,6 @@ def test_custom_config_path(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> 
 
     settings = get_settings()
 
-    assert settings.app_name == "Custom Local Project 5"
+    assert settings.app_name == "Custom Local Decision Layer"
     assert settings.app_mode is AppMode.TEST
     assert settings.environment == "test"

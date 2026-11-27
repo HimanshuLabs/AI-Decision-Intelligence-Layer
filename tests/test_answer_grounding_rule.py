@@ -24,7 +24,8 @@ from project5_ai.llm.answer_validation import (
 from project5_ai.llm.prompts import RetrievedEvidenceForPrompt
 
 V004_TEXT = (
-    "Project 4 model registry record isolation_forest:v004 from model_metadata. "
+    "ML-Pipeline-Anomaly-Detection model registry record isolation_forest:v004 from "
+    "model_metadata. "
     "Domain tag: ml_model_registry. Event timestamp: 2026-11-16T04:18:54.069261+00:00. "
     "Model isolation_forest version v004. Algorithm: IsolationForest. Status: production. "
     "Active: true. Approved for production: true. Active pointer version: 4. "
@@ -37,7 +38,8 @@ V004_TEXT = (
     "Notes: Promoted the segmented model with one IsolationForest per entity type."
 )
 V005_TEXT = (
-    "Project 4 model registry record isolation_forest:v005 from model_metadata. "
+    "ML-Pipeline-Anomaly-Detection model registry record isolation_forest:v005 from "
+    "model_metadata. "
     "Domain tag: ml_model_registry. Event timestamp: 2026-11-16T04:08:35.354372+00:00. "
     "Model isolation_forest version v005. Algorithm: IsolationForest. Status: rolled_back. "
     "Active: false. Approved for production: true. "
@@ -50,7 +52,8 @@ V005_TEXT = (
 )
 ROLLBACK_ID = "rollback_4131556232024bc0899cd38bd2decad3"
 ROLLBACK_TEXT = (
-    f"Project 4 observability event {ROLLBACK_ID} from drift_validation_rollback. "
+    f"ML-Pipeline-Anomaly-Detection observability event {ROLLBACK_ID} from "
+    "drift_validation_rollback. "
     "Domain tag: ml_observability. Event timestamp: 2026-11-16T04:18:54.068954+00:00. "
     "Event type: rollback. Status: applied. "
     "Rollback from model version v005 to model version v004. "
@@ -59,7 +62,7 @@ ROLLBACK_TEXT = (
 )
 PREDICTION_ID = "00181a39-fb72-4781-a1b9-140ff4509013"
 PREDICTION_TEXT = (
-    f"Project 4 prediction record {PREDICTION_ID} from prediction_outputs. "
+    f"ML-Pipeline-Anomaly-Detection prediction record {PREDICTION_ID} from prediction_outputs. "
     "Domain tag: anomaly_predictions. Event timestamp: 2026-11-15T05:00:50.579079+00:00. "
     "Prediction source: online. Model isolation_forest version v004. "
     "Feature schema version: feature_schema_v003. "
@@ -69,7 +72,8 @@ PREDICTION_TEXT = (
     "Drift status: normal. Prediction status: success. Latency ms: 18.862."
 )
 V001_TEXT = (
-    "Project 4 model registry record isolation_forest:v001 from model_metadata. "
+    "ML-Pipeline-Anomaly-Detection model registry record isolation_forest:v001 from "
+    "model_metadata. "
     "Domain tag: ml_model_registry. Event timestamp: 2026-06-10T04:03:12.056472+00:00. "
     "Model isolation_forest version v001. Algorithm: IsolationForest. Status: retired. "
     "Active: false. Approved for production: true. "
@@ -80,7 +84,8 @@ V001_TEXT = (
 )
 SECOND_PREDICTION_ID = "03cb3840-2c64-462e-9769-83570cccb7ba"
 SECOND_PREDICTION_TEXT = (
-    f"Project 4 prediction record {SECOND_PREDICTION_ID} from prediction_outputs. "
+    f"ML-Pipeline-Anomaly-Detection prediction record {SECOND_PREDICTION_ID} from "
+    "prediction_outputs. "
     "Domain tag: anomaly_predictions. Event timestamp: 2026-11-15T08:07:27.692506+00:00. "
     "Prediction source: online. Model isolation_forest version v004. Entity type: user. "
     "Entity id: 4548. Anomaly score: -0.0173313446192227. Anomaly flag: true. "
@@ -88,7 +93,7 @@ SECOND_PREDICTION_TEXT = (
     "Prediction status: success. Latency ms: 52.828."
 )
 PROJECT1_TEXT = (
-    "Project 1 streaming event record evt_sample_001 from events_sample. "
+    "Real-time-personalization-pipeline streaming event record evt_sample_001 from events_sample. "
     "Domain tag: streaming_events. Event timestamp: 2026-06-17T08:30:00+00:00. "
     "User user_001 performed event product_view for product sku_001."
 )
@@ -264,7 +269,8 @@ TRIAL_ANSWERS: dict[str, tuple[str, str, list[str], list[str]]] = {
 # name: (a correct answer in natural wording, labels returned as citations)
 CORRECT_ANSWERS: dict[str, tuple[str, list[str]]] = {
     "b01_project_name": (
-        "According to the Project 4 registry, isolation_forest v004 is the production "
+        "According to the ML-Pipeline-Anomaly-Detection registry, isolation_forest v004 is the "
+        "production "
         "model [1].",
         ["[1]"],
     ),
@@ -444,7 +450,8 @@ def test_status_word_must_be_a_field_value_of_a_structured_record() -> None:
 
 def test_status_word_must_match_the_first_status_field_not_a_later_sentence() -> None:
     text = (
-        "Project 4 model registry record isolation_forest:v007 from model_metadata. "
+        "ML-Pipeline-Anomaly-Detection model registry record isolation_forest:v007 from "
+        "model_metadata. "
         "Domain tag: ml_model_registry. Model isolation_forest version v007. "
         "Algorithm: IsolationForest. Status: retired. Active: false. "
         "Notes: Replaced by a newer model. Status: production."

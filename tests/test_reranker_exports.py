@@ -15,7 +15,7 @@ from project5_ai.retrieval import (
 def test_reranker_is_exported_from_retrieval_package() -> None:
     candidate = RerankCandidate(
         document_id="candidate_001",
-        text="Project 4 anomaly evidence for revenue change.",
+        text="ML-Pipeline-Anomaly-Detection anomaly evidence for revenue change.",
         score=0.7,
         metadata={
             "source_project": "project4",

@@ -638,7 +638,7 @@ def build_project4_source_records(
                 domain_tag=row["domain_tag"],
                 schema_version=row["schema_version"],
                 payload=dict(row),
-                text=f"Project 4 {view.view_name} row {source_record_id}",
+                text=f"ML-Pipeline-Anomaly-Detection {view.view_name} row {source_record_id}",
                 event_timestamp=row["event_timestamp"],
                 pipeline_run_id=pipeline_run_id,
             )

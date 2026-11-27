@@ -92,7 +92,7 @@ def test_answer_endpoint_returns_handler_response_with_mock_default() -> None:
         app,
         "/answer",
         json={
-            "query": "show Project 1 streaming events",
+            "query": "show Real-time-personalization-pipeline streaming events",
             "top_k": 5,
             "mode": "hybrid",
             "min_score": 0.1,
@@ -106,7 +106,7 @@ def test_answer_endpoint_returns_handler_response_with_mock_default() -> None:
     assert response.status_code == 200
     assert response.json() == {
         "status": "empty",
-        "query": "show Project 1 streaming events",
+        "query": "show Real-time-personalization-pipeline streaming events",
         "request_id": "req_answer_endpoint_001",
         "trace_id": "trace_answer_endpoint_001",
         "total_results": 0,
@@ -141,7 +141,7 @@ def test_answer_endpoint_emits_success_audit_log(caplog: Any) -> None:
             app,
             "/answer",
             json={
-                "query": "show Project 1 streaming events",
+                "query": "show Real-time-personalization-pipeline streaming events",
                 "top_k": 5,
                 "mode": "hybrid",
                 "min_score": 0.1,
@@ -168,7 +168,7 @@ def test_answer_endpoint_emits_success_audit_log(caplog: Any) -> None:
     assert audit_record.message == "answer completed"
     assert audit_record.request_id == "req_answer_audit_success"
     assert audit_record.trace_id == "trace_answer_audit_success"
-    assert audit_record.query == "show Project 1 streaming events"
+    assert audit_record.query == "show Real-time-personalization-pipeline streaming events"
     assert audit_record.answer_status == "insufficient_evidence"
     assert audit_record.evidence_count == 0
     assert audit_record.provider_called is False
@@ -194,7 +194,7 @@ def test_answer_endpoint_passes_provider_and_include_evidence_to_handler() -> No
         app,
         "/answer",
         json={
-            "query": "show Project 4 anomalies",
+            "query": "show ML-Pipeline-Anomaly-Detection anomalies",
             "top_k": 10,
             "mode": "hybrid",
             "min_score": 0.25,
@@ -212,7 +212,7 @@ def test_answer_endpoint_passes_provider_and_include_evidence_to_handler() -> No
     )
 
     assert response.status_code == 200
-    assert seen["request"]["query"] == "show Project 4 anomalies"
+    assert seen["request"]["query"] == "show ML-Pipeline-Anomaly-Detection anomalies"
     assert seen["request"]["top_k"] == 10
     assert seen["request"]["min_score"] == 0.25
     assert seen["request"]["llm_provider"] == "ollama"
@@ -237,7 +237,7 @@ def test_answer_endpoint_rejects_invalid_request_body_before_handler() -> None:
         app,
         "/answer",
         json={
-            "query": "show Project 1 streaming events",
+            "query": "show Real-time-personalization-pipeline streaming events",
             "llm_provider": "openai",
         },
     )
@@ -260,7 +260,7 @@ def test_answer_endpoint_emits_retrieval_failure_audit_log(caplog: Any) -> None:
             app,
             "/answer",
             json={
-                "query": "show Project 1 streaming events",
+                "query": "show Real-time-personalization-pipeline streaming events",
             },
             headers={
                 "X-Request-ID": "req_answer_audit_retrieval_error",
@@ -306,7 +306,7 @@ def test_answer_endpoint_maps_retrieval_error_to_503() -> None:
         app,
         "/answer",
         json={
-            "query": "show Project 1 streaming events",
+            "query": "show Real-time-personalization-pipeline streaming events",
         },
         headers={
             "X-Request-ID": "req_answer_retrieval_error",
@@ -340,7 +340,7 @@ def test_answer_endpoint_emits_generation_failure_audit_log(caplog: Any) -> None
             app,
             "/answer",
             json={
-                "query": "show Project 1 streaming events",
+                "query": "show Real-time-personalization-pipeline streaming events",
                 "llm_provider": "ollama",
                 "include_evidence": False,
             },
@@ -389,7 +389,7 @@ def test_answer_endpoint_maps_generation_error_to_503() -> None:
         app,
         "/answer",
         json={
-            "query": "show Project 1 streaming events",
+            "query": "show Real-time-personalization-pipeline streaming events",
             "llm_provider": "ollama",
         },
         headers={
@@ -437,7 +437,7 @@ def test_answer_endpoint_records_insufficient_evidence_metrics() -> None:
         app,
         "/answer",
         json={
-            "query": "show Project 4 anomaly records",
+            "query": "show ML-Pipeline-Anomaly-Detection anomaly records",
             "top_k": 5,
             "mode": "hybrid",
             "llm_provider": "mock",
@@ -474,7 +474,7 @@ def test_answer_endpoint_records_success_generation_latency_metrics() -> None:
             results=[],
             debug_trace=None,
             answer_status="ok",
-            answer="According to [1], Project 1 has retrieved evidence.",
+            answer="According to [1], Real-time-personalization-pipeline has retrieved evidence.",
             evidence_count=1,
             citations=["[1]"],
             provider_name="mock",
@@ -499,7 +499,7 @@ def test_answer_endpoint_records_success_generation_latency_metrics() -> None:
         app,
         "/answer",
         json={
-            "query": "show Project 1 streaming events",
+            "query": "show Real-time-personalization-pipeline streaming events",
             "top_k": 5,
             "mode": "hybrid",
             "llm_provider": "mock",
@@ -550,7 +550,7 @@ def test_answer_endpoint_records_retrieval_failure_metrics() -> None:
         app,
         "/answer",
         json={
-            "query": "show Project 1 streaming events",
+            "query": "show Real-time-personalization-pipeline streaming events",
             "llm_provider": "mock",
         },
     )
@@ -591,7 +591,7 @@ def test_answer_endpoint_records_generation_failure_metrics() -> None:
         app,
         "/answer",
         json={
-            "query": "show Project 1 streaming events",
+            "query": "show Real-time-personalization-pipeline streaming events",
             "llm_provider": "ollama",
         },
     )

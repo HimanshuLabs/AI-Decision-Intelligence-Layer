@@ -18,7 +18,7 @@ from project5_ai.retrieval.search_protocol import build_search_output
 def build_record(**overrides: Any) -> dict[str, Any]:
     record = {
         "document_id": "chunk_ragdoc_project1_events_sample_evt_sample_001_0000",
-        "text": "Project 1 streaming event record evt_sample_001.",
+        "text": "Real-time-personalization-pipeline streaming event record evt_sample_001.",
         "score": 0.299,
         "query_term_coverage": 1.0,
         "rerank_score": 0.299,
@@ -50,7 +50,7 @@ def test_retrieve_documents_with_local_index_returns_retrieve_response() -> None
 
     response = retrieve_documents_with_local_index(
         request=RetrieveRequest(
-            query="show Project 1 streaming events",
+            query="show Real-time-personalization-pipeline streaming events",
             debug=True,
         ),
         context=ApiRequestContext(
@@ -78,7 +78,7 @@ def test_retrieve_documents_with_local_index_applies_min_score() -> None:
 
     response = retrieve_documents_with_local_index(
         request=RetrieveRequest(
-            query="show Project 1 streaming events",
+            query="show Real-time-personalization-pipeline streaming events",
             min_score=0.5,
             debug=True,
         ),
@@ -101,7 +101,7 @@ def test_retrieve_documents_with_local_index_applies_min_score() -> None:
 def test_apply_min_score_filter_keeps_results_when_score_is_high_enough() -> None:
     response = RetrieveResponse(
         status="ok",
-        query="show Project 1 streaming events",
+        query="show Real-time-personalization-pipeline streaming events",
         request_id="req_keep",
         trace_id="trace_keep",
         total_results=0,
@@ -129,7 +129,7 @@ def test_apply_min_score_filter_keeps_results_when_score_is_high_enough() -> Non
 def test_apply_min_score_filter_returns_original_response_when_min_score_is_missing() -> None:
     response = RetrieveResponse(
         status="empty",
-        query="show Project 4 anomalies",
+        query="show ML-Pipeline-Anomaly-Detection anomalies",
         request_id="req_none",
         trace_id="trace_none",
         total_results=0,

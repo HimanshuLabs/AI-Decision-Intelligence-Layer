@@ -1,7 +1,10 @@
 # Scale run evidence
 
 On 2026-11-27 the index of this repository was rebuilt from empty against the
-scaled platform. This file records what was read, what the index holds, the
+scaled platform. On 2026-11-28 the index was rebuilt again from empty against
+the same upstream state, after the document text was changed to name the
+upstream repositories; every document text equals the 27 Nov text apart from
+that leading name. This file records what was read, what the index holds, the
 checks it passed and the evaluation totals on it, as check names, counts and
 hashes only. It holds no data row, no question text and no machine path.
 
@@ -63,10 +66,10 @@ Predictions per entity type:
 
 - Slice md5 `989a53032ea57c8854229f0ce938692e`: computed upstream before the
   build and equal after it.
-- sha256 of the index files:
-  - documents `d5f3e140e4cf7f0a95140fcf423d62d348a1e4d83f572d48bfa83d57887c3277`
-  - vectors `a66e3cb1ce4b4b885bf4af5f170f3bc6e130130ad153ca0d8134ec573f8baa72`
-  - term_statistics `2108d9e6bd9d021d75fe1c04687d81415a33ff8c6091c4749674d49fef8c2702`
+- sha256 of the index files (the index of 2026-11-28):
+  - documents `6eb151b2fb4d0a84749a5f6fcbbf81e9322c4e13a952832daf3660f7dc8ef376`
+  - vectors `de9178495c0a176a6ee2e6d304e6e21a74b1fdfc235a76a6e81251f37e0928e0`
+  - term_statistics `d396737ea446a2305d3f7bb22c66d0cdebb242e463d6d0c893f436d039579719`
 
 ## Source reads
 
@@ -82,8 +85,10 @@ As recorded in the index manifest (`source_reads`):
 
 ## Index checks
 
-46 checks passed three times: on the new build, after the repeat run, and on the
-live copy after the swap. They are:
+On 2026-11-27, 46 checks passed three times: on the new build, after the repeat
+run, and on the live copy after the swap. On 2026-11-28 they passed on the new
+build and on the live copy after the swap; the repeat run requested 2,269,
+upserted 0, skipped 2,269 and left the index files byte-identical. They are:
 
 - file presence (4);
 - no staged or temporary files;
@@ -110,17 +115,18 @@ live copy after the swap. They are:
 ## Evaluation on this index
 
 Mock provider, hybrid search, rerank, top 5. Details and rules are in
-[`rag_evaluation.md`](rag_evaluation.md).
+[`rag_evaluation.md`](rag_evaluation.md). The totals are those of the index of
+2026-11-28.
 
 | Set | Result |
 |---|---|
-| tuning, on-topic | 50 of 57 |
+| tuning, on-topic | 51 of 57 |
 | tuning, off-topic | 43 of 43 refused; highest query term coverage 0.329, against the 0.40 floor |
 | tuning, question injection | 6 of 6 refused |
 | holdout, on-topic (run once, totals only) | 24 of 24 |
 | holdout, off-topic (run once, totals only) | 24 of 24 refused, no provider call |
 
-The test suite (2052 tests) passes; it runs on the sample index, not on this one.
+The test suite (2177 tests) passes; it runs on the sample index, not on this one.
 
 ## Contracts
 

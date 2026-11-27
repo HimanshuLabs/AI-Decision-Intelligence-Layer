@@ -84,7 +84,7 @@ def test_documents_search_returns_handler_response() -> None:
         app,
         "/documents/search",
         json={
-            "query": "show Project 1 streaming events",
+            "query": "show Real-time-personalization-pipeline streaming events",
             "top_k": 5,
             "mode": "hybrid",
         },
@@ -97,7 +97,7 @@ def test_documents_search_returns_handler_response() -> None:
     assert response.status_code == 200
     assert response.json() == {
         "status": "empty",
-        "query": "show Project 1 streaming events",
+        "query": "show Real-time-personalization-pipeline streaming events",
         "request_id": "req_contract_001",
         "trace_id": "trace_contract_001",
         "total_results": 0,
@@ -113,7 +113,7 @@ def test_documents_search_generates_missing_request_ids() -> None:
         app,
         "/documents/search",
         json={
-            "query": "show Project 1 streaming events",
+            "query": "show Real-time-personalization-pipeline streaming events",
         },
     )
 
@@ -167,7 +167,7 @@ def test_documents_search_passes_request_fields_to_handler() -> None:
         app,
         "/documents/search",
         json={
-            "query": "show Project 4 anomalies",
+            "query": "show ML-Pipeline-Anomaly-Detection anomalies",
             "top_k": 10,
             "mode": "hybrid",
             "rerank": True,
@@ -186,7 +186,7 @@ def test_documents_search_passes_request_fields_to_handler() -> None:
     payload = response.json()
 
     assert response.status_code == 200
-    assert seen["request"]["query"] == "show Project 4 anomalies"
+    assert seen["request"]["query"] == "show ML-Pipeline-Anomaly-Detection anomalies"
     assert seen["request"]["top_k"] == 10
     assert seen["request"]["mode"] == "hybrid"
     assert seen["request"]["rerank"] is True
@@ -246,7 +246,7 @@ def test_documents_search_maps_service_error_to_503() -> None:
         app,
         "/documents/search",
         json={
-            "query": "show Project 1 streaming events",
+            "query": "show Real-time-personalization-pipeline streaming events",
         },
         headers={
             "X-Request-ID": "req_error_001",

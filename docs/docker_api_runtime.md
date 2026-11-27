@@ -146,7 +146,7 @@ Retrieval:
     curl -fsS -X POST http://127.0.0.1:8005/retrieve \
       -H 'Content-Type: application/json' \
       -d '{
-        "query": "Project 1 streaming event add to cart",
+        "query": "Real-time-personalization-pipeline streaming event add to cart",
         "mode": "hybrid",
         "top_k": 2,
         "filters": {
@@ -159,7 +159,7 @@ Grounded answer with the mock provider:
     curl -fsS -X POST http://127.0.0.1:8005/answer \
       -H 'Content-Type: application/json' \
       -d '{
-        "query": "What Project 1 event evidence is available?",
+        "query": "What Real-time-personalization-pipeline event evidence is available?",
         "mode": "hybrid",
         "top_k": 2,
         "llm_provider": "mock"

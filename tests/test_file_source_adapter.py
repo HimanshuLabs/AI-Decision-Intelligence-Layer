@@ -256,6 +256,7 @@ def test_jsonl_file_adapter_extracts_repo_sample_fixture() -> None:
     assert result.records[0].domain_tag == "streaming_events"
     assert result.records[0].schema_version == "source_schema_v001"
     assert result.records[0].text == (
-        "User user_001 viewed product sku_001 in the Project 1 streaming event sample."
+        "User user_001 viewed product sku_001 in the Real-time-personalization-pipeline streaming "
+        "event sample."
     )
     assert result.records[1].source_record_id == "evt_sample_002"

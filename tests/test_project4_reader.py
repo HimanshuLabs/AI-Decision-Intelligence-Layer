@@ -946,7 +946,7 @@ def test_records_have_the_agreed_shape_and_render_through_the_templates() -> Non
         texts[view.view_name] = text
         for marker in ("None", "Decimal(", "UUID(", "datetime", "unknown"):
             assert marker not in text
-        assert text.startswith("Project 4 ")
+        assert text.startswith("ML-Pipeline-Anomaly-Detection ")
         assert "Event timestamp: 2026-11-16T04:18:54.069261+00:00." in text
 
     assert "Model isolation_forest version v004." in texts["model_metadata"]

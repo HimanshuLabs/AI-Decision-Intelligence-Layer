@@ -107,7 +107,8 @@ def render_project1_event(record: Mapping[str, Any]) -> str:
     event_type = get_first_present(payload, ("event_type", "event_name", "action"))
 
     return (
-        f"Project 1 streaming event record {source_record_id} from {source_entity}. "
+        f"Real-time-personalization-pipeline streaming event record {source_record_id} from "
+        f"{source_entity}. "
         f"Domain tag: {domain_tag}. "
         f"Event timestamp: {event_timestamp}. "
         f"User {user_id} performed event {event_type} for product {product_id}."
@@ -145,13 +146,13 @@ def join_sentences(sentences: Iterable[str | None]) -> str:
 
 
 def render_project1_user_features(record: Mapping[str, Any]) -> str:
-    """Render the features of one Real-time-personalization-pipeline user, as read from its feature
-    API.
+    """Render the features of one Real-time-personalization-pipeline user, as read from its
+    feature API.
 
     The text holds only fields that change when the user's data changes. The
     publish timestamp and the recency in hours, which move on every
-    Real-time-personalization-pipeline
-    publish for every user, are not in the record payload and not in the text.
+    Real-time-personalization-pipeline publish for every user, are not in the record
+    payload and not in the text.
     """
     payload = get_payload(record)
     source_record_id = stringify_value(record.get("source_record_id"))
@@ -160,7 +161,8 @@ def render_project1_user_features(record: Mapping[str, Any]) -> str:
 
     return join_sentences(
         [
-            f"Project 1 user feature record {source_record_id} from {source_entity}.",
+            f"Real-time-personalization-pipeline user feature record {source_record_id} from "
+            f"{source_entity}.",
             f"Domain tag: {domain_tag}.",
             *(labelled_value(label, payload, key) for label, key in PROJECT1_USER_FEATURE_LABELS),
         ]
@@ -174,7 +176,7 @@ def project4_lineage_sentences(kind: str, record: Mapping[str, Any]) -> list[str
     domain_tag = stringify_value(record.get("domain_tag"))
 
     return [
-        f"Project 4 {kind} {source_record_id} from {source_entity}.",
+        f"ML-Pipeline-Anomaly-Detection {kind} {source_record_id} from {source_entity}.",
         f"Domain tag: {domain_tag}.",
         labelled_value("Event timestamp", record, "event_timestamp"),
     ]

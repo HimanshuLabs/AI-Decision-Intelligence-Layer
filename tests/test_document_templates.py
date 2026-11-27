@@ -92,7 +92,8 @@ def test_render_source_record_text_uses_project1_streaming_event_template() -> N
     text = render_source_record_text(record)
 
     assert text == (
-        "Project 1 streaming event record evt_sample_001 from events_sample. "
+        "Real-time-personalization-pipeline streaming event record evt_sample_001 from "
+        "events_sample. "
         "Domain tag: streaming_events. "
         "Event timestamp: 2026-06-17T08:30:00+00:00. "
         "User user_001 performed event product_view for product sku_001."
@@ -266,7 +267,8 @@ PROJECT4_RENDER_CASES = (
     pytest.param(
         MODEL_PRODUCTION_ROW,
         (
-            "Project 4 model registry record isolation_forest:v004 from model_metadata.",
+            "ML-Pipeline-Anomaly-Detection model registry record isolation_forest:v004 from "
+            "model_metadata.",
             "Domain tag: ml_model_registry.",
             "Event timestamp: 2026-11-16T04:18:54.069261+00:00.",
             "Model isolation_forest version v004.",
@@ -288,7 +290,8 @@ PROJECT4_RENDER_CASES = (
     pytest.param(
         MODEL_ROLLED_BACK_ROW,
         (
-            "Project 4 model registry record isolation_forest:v005 from model_metadata.",
+            "ML-Pipeline-Anomaly-Detection model registry record isolation_forest:v005 from "
+            "model_metadata.",
             "Domain tag: ml_model_registry.",
             "Event timestamp: 2026-11-16T04:08:35.354372+00:00.",
             "Model isolation_forest version v005.",
@@ -310,7 +313,8 @@ PROJECT4_RENDER_CASES = (
     pytest.param(
         MODEL_RETIRED_ROW,
         (
-            "Project 4 model registry record isolation_forest:v003 from model_metadata.",
+            "ML-Pipeline-Anomaly-Detection model registry record isolation_forest:v003 from "
+            "model_metadata.",
             "Domain tag: ml_model_registry.",
             "Event timestamp: 2026-11-15T01:08:24.260419+00:00.",
             "Model isolation_forest version v003.",
@@ -330,7 +334,8 @@ PROJECT4_RENDER_CASES = (
     pytest.param(
         MODEL_ARCHIVED_ROW,
         (
-            "Project 4 model registry record isolation_forest:v002 from model_metadata.",
+            "ML-Pipeline-Anomaly-Detection model registry record isolation_forest:v002 from "
+            "model_metadata.",
             "Domain tag: ml_model_registry.",
             "Event timestamp: 2026-06-10T07:01:28.971798+00:00.",
             "Model isolation_forest version v002.",
@@ -352,7 +357,8 @@ PROJECT4_RENDER_CASES = (
     pytest.param(
         DRIFT_ROW,
         (
-            "Project 4 observability event d86d968d-1060-4a13-acd9-215dbcec262b "
+            "ML-Pipeline-Anomaly-Detection observability event "
+            "d86d968d-1060-4a13-acd9-215dbcec262b "
             "from drift_validation_rollback.",
             "Domain tag: ml_observability.",
             "Event timestamp: 2026-11-15T03:56:35.857156+00:00.",
@@ -371,7 +377,8 @@ PROJECT4_RENDER_CASES = (
     pytest.param(
         ROLLBACK_ROW,
         (
-            "Project 4 observability event rollback_4131556232024bc0899cd38bd2decad3 "
+            "ML-Pipeline-Anomaly-Detection observability event "
+            "rollback_4131556232024bc0899cd38bd2decad3 "
             "from drift_validation_rollback.",
             "Domain tag: ml_observability.",
             "Event timestamp: 2026-11-16T04:18:54.068954+00:00.",
@@ -389,7 +396,7 @@ PROJECT4_RENDER_CASES = (
     pytest.param(
         PREDICTION_ROW,
         (
-            "Project 4 prediction record 0b7c2f6e-5a41-4c1e-9f0d-3f2a9d6c8e11 "
+            "ML-Pipeline-Anomaly-Detection prediction record 0b7c2f6e-5a41-4c1e-9f0d-3f2a9d6c8e11 "
             "from prediction_outputs.",
             "Domain tag: anomaly_predictions.",
             "Event timestamp: 2026-11-16T04:20:11.512004+00:00.",
@@ -513,9 +520,12 @@ def test_project4_renderers_cover_exactly_the_contract_view_tags() -> None:
 @pytest.mark.parametrize(
     ("domain_tag", "expected_opening"),
     (
-        ("ml_model_registry", "Project 4 model registry record row_1 from some_view."),
-        ("anomaly_predictions", "Project 4 prediction record row_1 from some_view."),
-        ("ml_observability", "Project 4 observability event row_1 from some_view."),
+        ("ml_model_registry", "ML-Pipeline-Anomaly-Detection model registry record row_1 from "
+            "some_view."),
+        ("anomaly_predictions", "ML-Pipeline-Anomaly-Detection prediction record row_1 from "
+            "some_view."),
+        ("ml_observability", "ML-Pipeline-Anomaly-Detection observability event row_1 from "
+            "some_view."),
     ),
 )
 def test_project4_view_template_with_empty_payload_renders_only_lineage(
@@ -607,7 +617,8 @@ def test_render_source_record_text_handles_non_mapping_payload_safely() -> None:
     text = render_source_record_text(record)
 
     assert text == (
-        "Project 1 streaming event record evt_sample_002 from events_sample. "
+        "Real-time-personalization-pipeline streaming event record evt_sample_002 from "
+        "events_sample. "
         "Domain tag: streaming_events. "
         "Event timestamp: 2026-06-17T08:31:00+00:00. "
         "User unknown performed event unknown for product unknown."

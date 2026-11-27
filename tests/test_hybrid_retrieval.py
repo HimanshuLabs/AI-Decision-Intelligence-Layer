@@ -27,7 +27,7 @@ def build_keyword_index() -> LocalKeywordIndex:
             KeywordSearchDocument(
                 document_id="chunk_project1_evt_sample_001",
                 text=(
-                    "Project 1 streaming event record evt_sample_001 from "
+                    "Real-time-personalization-pipeline streaming event record evt_sample_001 from "
                     "events_sample. User user_001 performed event product_view "
                     "for product sku_001."
                 ),
@@ -41,7 +41,7 @@ def build_keyword_index() -> LocalKeywordIndex:
             KeywordSearchDocument(
                 document_id="chunk_project1_evt_sample_002",
                 text=(
-                    "Project 1 streaming event record evt_sample_002 from "
+                    "Real-time-personalization-pipeline streaming event record evt_sample_002 from "
                     "events_sample. User user_002 performed event add_to_cart "
                     "for product sku_009."
                 ),
@@ -55,7 +55,7 @@ def build_keyword_index() -> LocalKeywordIndex:
             KeywordSearchDocument(
                 document_id="chunk_project4_model_v002_rollback",
                 text=(
-                    "Project 4 anomaly detection model version v002 triggered "
+                    "ML-Pipeline-Anomaly-Detection anomaly detection model version v002 triggered "
                     "rollback validation after drift monitoring. Active model "
                     "version v002 remained production safe."
                 ),

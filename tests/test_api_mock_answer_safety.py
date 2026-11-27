@@ -48,7 +48,8 @@ def build_record() -> dict[str, Any]:
     return {
         "document_id": "chunk_ragdoc_project1_events_sample_evt_sample_001_0000",
         "text": (
-            "Project 1 streaming event record evt_sample_001 from events_sample. "
+            "Real-time-personalization-pipeline streaming event record evt_sample_001 from "
+            "events_sample. "
             "User user_001 performed event product_view for product sku_001."
         ),
         "score": 0.91,

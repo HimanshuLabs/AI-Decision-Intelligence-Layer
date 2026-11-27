@@ -92,13 +92,13 @@ def test_build_vector_index_script_writes_vectors_documents_and_manifest(
             build_embedding_record(
                 input_id="chunk_anomaly_001",
                 vector=[1.0, 0.0, 0.0],
-                text="Project 4 detected an anomaly for user activity.",
+                text="ML-Pipeline-Anomaly-Detection detected an anomaly for user activity.",
                 metadata=build_metadata(source_record_id="prediction_001"),
             ),
             build_embedding_record(
                 input_id="chunk_stream_001",
                 vector=[0.0, 1.0, 0.0],
-                text="Project 1 captured a normal streaming event.",
+                text="Real-time-personalization-pipeline captured a normal streaming event.",
                 metadata=build_metadata(
                     source_project="project1",
                     source_entity="events_sample",
@@ -136,7 +136,9 @@ def test_build_vector_index_script_writes_vectors_documents_and_manifest(
         "chunk_anomaly_001",
         "chunk_stream_001",
     ]
-    assert documents[0]["text"] == "Project 4 detected an anomaly for user activity."
+    assert documents[0]["text"] == (
+        "ML-Pipeline-Anomaly-Detection detected an anomaly for user activity."
+    )
     assert documents[0]["metadata"]["source_project"] == "project4"
     assert documents[1]["metadata"]["source_project"] == "project1"
 

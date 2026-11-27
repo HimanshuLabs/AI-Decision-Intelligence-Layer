@@ -39,7 +39,8 @@ def write_rerank_mode_index(index_dir: Path) -> None:
     documents = [
         {
             "document_id": "chunk_project1_generic",
-            "text": "Project 1 streaming event context for product sku_001.",
+            "text": "Real-time-personalization-pipeline streaming event context for product "
+                "sku_001.",
             "metadata": {
                 **common_metadata,
                 "source_project": "project1",
@@ -51,7 +52,7 @@ def write_rerank_mode_index(index_dir: Path) -> None:
         {
             "document_id": "chunk_project4_anomaly",
             "text": (
-                "Project 4 anomaly record explains revenue anomaly caused by "
+                "ML-Pipeline-Anomaly-Detection anomaly record explains revenue anomaly caused by "
                 "campaign change."
             ),
             "metadata": {

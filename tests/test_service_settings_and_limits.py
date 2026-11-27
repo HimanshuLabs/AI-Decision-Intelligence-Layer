@@ -67,7 +67,7 @@ from project5_ai.retrieval.search_protocol import build_search_output
 
 QUERY = "Which event shows user_001 viewed sku_001?"
 RECORD_TEXT = (
-    "Project 1 streaming event record evt_sample_001 from events_sample. "
+    "Real-time-personalization-pipeline streaming event record evt_sample_001 from events_sample. "
     "User user_001 performed event product_view for product sku_001."
 )
 FAILURE_LOGGER_NAME = "project5_ai.api.failures"

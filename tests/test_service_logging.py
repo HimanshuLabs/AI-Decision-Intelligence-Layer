@@ -60,7 +60,7 @@ FABRICATED_ANSWER = "Event evt_sample_001 was a zzrefund of 0.4242 by Zanzibar [
 FABRICATED_FRAGMENTS = ("zzrefund", "0.4242", "Zanzibar")
 PRIVATE_PATH = "/srv/private/index/manifest.json"
 RECORD_TEXT = (
-    "Project 1 streaming event record evt_sample_001 from events_sample. "
+    "Real-time-personalization-pipeline streaming event record evt_sample_001 from events_sample. "
     "User user_001 performed event product_view for product sku_001."
 )
 FAILURE_LOGGER_NAME = "project5_ai.api.failures"

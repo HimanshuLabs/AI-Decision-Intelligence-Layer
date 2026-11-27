@@ -36,7 +36,8 @@ def build_metadata(**overrides) -> RagDocumentMetadata:
 def build_document(**overrides) -> RagDocument:
     values = {
         "document_id": "ragdoc_project1_events_evt_sample_001",
-        "text": "User user_001 viewed product sku_001 in the Project 1 streaming event sample.",
+        "text": "User user_001 viewed product sku_001 in the Real-time-personalization-pipeline "
+            "streaming event sample.",
         "metadata": build_metadata(),
         "generated_at": datetime(2026, 6, 17, 12, 35, tzinfo=UTC),
     }

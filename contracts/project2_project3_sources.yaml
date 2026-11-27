@@ -1,15 +1,15 @@
 contract_version: 1
 source_project: project2_project3
-source_project_name: "Project 2 Batch Lakehouse with Project 3 Warehouse and BI Layer"
+source_project_name: "Batch-Lakehouse-Marketing-Analytics"
 contract_status: planned
 runtime_availability: unverified
-availability_policy: "Project 5 must verify Project 2/3 local files, dbt artifacts, and PostgreSQL sources before ingestion. Missing sources must be marked unavailable, not fabricated."
+availability_policy: "AI-Decision-Intelligence-Layer must verify Batch-Lakehouse-Marketing-Analytics local files, dbt artifacts, and PostgreSQL sources before ingestion. Missing sources must be marked unavailable, not fabricated."
 
 description: >
-  Project 2 is the batch lakehouse and marketing analytics platform. Project 3 is
-  merged into Project 2 as the warehouse, marts, SCD2, dbt, PostgreSQL, reporting,
+  Batch-Lakehouse-Marketing-Analytics is the batch lakehouse and marketing analytics platform. Its warehouse layer is
+  part of the same repository: the warehouse, marts, SCD2, dbt, PostgreSQL, reporting,
   and Power BI layer. This contract documents expected source boundaries only; it
-  does not prove that Project 2/3 is currently running or locally restored.
+  does not prove that Batch-Lakehouse-Marketing-Analytics is currently running or locally restored.
 
 local_assumptions:
   repository_hint: "Batch-Lakehouse-Marketing-Analytics"
@@ -30,7 +30,7 @@ sources:
     availability: unverified
     domain_tag: marketing_lakehouse
     expected_path_hint: "Batch-Lakehouse-Marketing-Analytics/data"
-    description: "Expected local batch lakehouse outputs from Project 2."
+    description: "Expected local batch lakehouse outputs from Batch-Lakehouse-Marketing-Analytics."
     ingestion_mode: planned_batch_scan
     rag_role: "Historical marketing and batch analytics context for document generation."
     required_metadata:
@@ -84,7 +84,7 @@ sources:
     expected_port: 5434
     expected_database: marketing_analytics
     expected_schema: marts
-    description: "Expected reporting marts from Project 3 for business-facing analytics."
+    description: "Expected reporting marts from the warehouse layer of Batch-Lakehouse-Marketing-Analytics for business-facing analytics."
     ingestion_mode: planned_snapshot_or_incremental
     rag_role: "Curated KPI and reporting context for natural language decision intelligence."
     required_metadata:
@@ -130,7 +130,7 @@ sources:
     status: optional
     availability: unverified
     domain_tag: business_intelligence
-    description: "Optional reporting context from Project 3 Power BI/demo layer. Not a primary source of truth."
+    description: "Optional reporting context from the Power BI/demo layer of Batch-Lakehouse-Marketing-Analytics. Not a primary source of truth."
     ingestion_mode: planned_manual_or_export_scan
     rag_role: "Business-facing semantic context only when exported and locally verified."
     required_metadata:
@@ -147,23 +147,23 @@ sources:
 
 validation:
   required_behavior:
-    - "Do not ingest Project 2/3 data unless the source is locally verified."
+    - "Do not ingest Batch-Lakehouse-Marketing-Analytics data unless the source is locally verified."
     - "If PostgreSQL, files, dbt artifacts, or reports are unavailable, mark the source unavailable."
-    - "Do not synthesize Project 2/3 records for production indexing."
+    - "Do not synthesize Batch-Lakehouse-Marketing-Analytics records for production indexing."
     - "Sample fallback data may be used only for deterministic tests and must be labeled sample."
     - "Treat marts and warehouse tables as stronger evidence than exported reports."
   suggested_local_checks:
     - "Check PostgreSQL port 5434 before warehouse ingestion."
     - "Check database marketing_analytics before table ingestion."
     - "Check warehouse, marts, and audit schemas before source activation."
-    - "Check local Project 2 repository path before file ingestion."
+    - "Check local Batch-Lakehouse-Marketing-Analytics repository path before file ingestion."
     - "Check dbt target artifacts before lineage ingestion."
 
 checkpoint_notes:
   implemented_now:
     - "Source contract file only."
   not_implemented_now:
-    - "No Project 2/3 connector."
+    - "No Batch-Lakehouse-Marketing-Analytics connector."
     - "No PostgreSQL reader."
     - "No dbt artifact parser."
     - "No report parser."

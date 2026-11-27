@@ -75,7 +75,7 @@ class StaticProvider(LlmProvider):
             model_name=self.model_name,
             model_version=self.model_version,
             prompt_version=request.prompt_version,
-            content="According to [1], Project 1 recorded evt_sample_001.",
+            content="According to [1], Real-time-personalization-pipeline recorded evt_sample_001.",
             finish_reason=LlmFinishReason.STOP,
             usage=LlmTokenUsage(input_tokens=25, output_tokens=8),
             latency_ms=4.5,
@@ -86,7 +86,7 @@ class StaticProvider(LlmProvider):
 def build_record(**overrides: Any) -> dict[str, Any]:
     record = {
         "document_id": "chunk_ragdoc_project1_events_sample_evt_sample_001_0000",
-        "text": "Project 1 streaming event record evt_sample_001.",
+        "text": "Real-time-personalization-pipeline streaming event record evt_sample_001.",
         "score": 0.91,
         "query_term_coverage": 1.0,
         "rerank_score": 0.95,
@@ -110,7 +110,7 @@ def build_record(**overrides: Any) -> dict[str, Any]:
 def build_retrieved_document() -> RetrievedDocument:
     return RetrievedDocument(
         document_id="chunk_ragdoc_project1_events_sample_evt_sample_001_0000",
-        text="Project 1 streaming event record evt_sample_001.",
+        text="Real-time-personalization-pipeline streaming event record evt_sample_001.",
         score=0.91,
         metadata={
             "source_project": "project1",
@@ -184,7 +184,7 @@ def test_answer_from_retrieval_response_handles_empty_evidence() -> None:
     assert response.total_results == 0
     assert response.results == []
     assert response.provider_name is None
-    assert response.prompt_version == "grounded_answer_v004"
+    assert response.prompt_version == "grounded_answer_v005"
     assert response.answer_metadata["provider_called"] is False
     assert provider.requests == []
 
@@ -201,7 +201,7 @@ def test_answer_with_local_index_retrieves_then_generates_grounded_answer() -> N
 
     response = answer_with_local_index(
         request=AnswerRequest(
-            query="show Project 1 streaming events",
+            query="show Real-time-personalization-pipeline streaming events",
             debug=True,
         ),
         context=ApiRequestContext(
@@ -214,7 +214,9 @@ def test_answer_with_local_index_retrieves_then_generates_grounded_answer() -> N
 
     assert response.status == "ok"
     assert response.answer_status == "ok"
-    assert response.answer == "According to [1], Project 1 recorded evt_sample_001."
+    assert response.answer == (
+        "According to [1], Real-time-personalization-pipeline recorded evt_sample_001."
+    )
     assert response.request_id == "req_answer_001"
     assert response.trace_id == "trace_answer_001"
     assert response.total_results == 1
@@ -224,7 +226,7 @@ def test_answer_with_local_index_retrieves_then_generates_grounded_answer() -> N
     assert response.citations == ["[1]"]
     assert response.provider_name == "static"
     assert response.model_name == "static-model"
-    assert response.prompt_version == "grounded_answer_v004"
+    assert response.prompt_version == "grounded_answer_v005"
     assert response.usage["total_tokens"] == 33
     assert response.generation_latency_ms == 4.5
     assert response.answer_metadata["retrieval_total_results"] == 1
@@ -250,7 +252,7 @@ def test_answer_with_local_index_can_hide_evidence_but_keep_citations() -> None:
 
     response = answer_with_local_index(
         request=AnswerRequest(
-            query="show Project 1 streaming events",
+            query="show Real-time-personalization-pipeline streaming events",
             include_evidence=False,
         ),
         context=ApiRequestContext(
@@ -270,7 +272,7 @@ def test_answer_with_local_index_can_hide_evidence_but_keep_citations() -> None:
 
 def test_answer_from_retrieval_response_wraps_provider_failures() -> None:
     provider = StaticProvider(fail_generation=True)
-    request = AnswerRequest(query="show Project 1 streaming events")
+    request = AnswerRequest(query="show Real-time-personalization-pipeline streaming events")
     retrieval_response = RetrieveResponse(
         status="ok",
         query=request.query,
