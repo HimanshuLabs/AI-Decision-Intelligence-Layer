@@ -19,6 +19,7 @@ import numpy as np
 
 from project5_ai.vector_store.base import VectorStore
 from project5_ai.vector_store.models import (
+    RANGE_OPERATORS,
     MetadataFilter,
     VectorDeleteResult,
     VectorDistanceMetric,
@@ -30,6 +31,7 @@ from project5_ai.vector_store.models import (
     VectorStoreSnapshotStatus,
     VectorStoreStatus,
     VectorUpsertResult,
+    range_condition_holds,
 )
 
 
@@ -235,19 +237,7 @@ def _metadata_condition_matches(
     if operator is VectorFilterOperator.NOT_IN:
         return actual_value not in expected_value
 
-    if actual_value is None:
-        return False
-
-    if operator is VectorFilterOperator.GT:
-        return actual_value > expected_value
-
-    if operator is VectorFilterOperator.GTE:
-        return actual_value >= expected_value
-
-    if operator is VectorFilterOperator.LT:
-        return actual_value < expected_value
-
-    if operator is VectorFilterOperator.LTE:
-        return actual_value <= expected_value
+    if operator in RANGE_OPERATORS:
+        return range_condition_holds(actual_value, operator, expected_value)
 
     raise ValueError(f"unsupported metadata filter operator: {operator}")

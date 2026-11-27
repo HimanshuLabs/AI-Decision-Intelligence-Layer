@@ -51,6 +51,75 @@ class VectorFilterOperator(StrEnum):
     LTE = "lte"
 
 
+RANGE_OPERATORS: frozenset[VectorFilterOperator] = frozenset(
+    {
+        VectorFilterOperator.GT,
+        VectorFilterOperator.GTE,
+        VectorFilterOperator.LT,
+        VectorFilterOperator.LTE,
+    }
+)
+
+
+def _aware_instant(value: Any) -> datetime | None:
+    """Return a string as a timezone-aware datetime, or None when it is not one."""
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return None
+    return parsed
+
+
+def _range_compare(actual: Any, operator: VectorFilterOperator, expected: Any) -> bool:
+    if operator is VectorFilterOperator.GT:
+        return actual > expected
+    if operator is VectorFilterOperator.GTE:
+        return actual >= expected
+    if operator is VectorFilterOperator.LT:
+        return actual < expected
+    return actual <= expected
+
+
+def range_condition_holds(actual: Any, operator: VectorFilterOperator, expected: Any) -> bool:
+    """Return whether a stored value satisfies a gt, gte, lt or lte condition.
+
+    The rule:
+
+    - A bound that is a string which datetime.fromisoformat parses is a time
+      bound. It must carry a timezone offset; one without is refused with
+      ValueError. It is compared with the stored value as instants, so
+      "2026-11-26T17:00:00+05:30" and "2026-11-26T11:30:00+00:00" are the same
+      bound, and a stored "Z" or a stored value without seconds compares by time.
+    - Against a time bound, a stored value that is missing, not a string, not
+      ISO-8601 or without an offset does not match. It is skipped, never an error.
+    - Any other bound (a number, a string that is not ISO-8601) is compared as
+      it is, and a missing stored value does not match.
+    """
+    if operator not in RANGE_OPERATORS:
+        raise ValueError(f"not a range operator: {operator}")
+
+    if isinstance(expected, str):
+        try:
+            bound = datetime.fromisoformat(expected)
+        except ValueError:
+            bound = None
+        if bound is not None:
+            if bound.tzinfo is None or bound.utcoffset() is None:
+                raise ValueError("a time bound must include a timezone offset.")
+            stored = _aware_instant(actual)
+            if stored is None:
+                return False
+            return _range_compare(stored, operator, bound)
+
+    if actual is None:
+        return False
+    return _range_compare(actual, operator, expected)
+
+
 class VectorStoreStatus(StrEnum):
     """Health status for a vector store backend."""
 

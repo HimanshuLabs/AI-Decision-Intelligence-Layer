@@ -125,6 +125,8 @@ governance metadata rather than nearest-neighbor similarity alone.
 | `schema_version`          | `schema_version`          | Restrict retrieval to a schema version.                          |
 | `security_classification` | `security_classification` | Apply a local metadata constraint.                               |
 
+The two time bounds are compared with `event_timestamp` as instants, not as text: a bound must carry a timezone offset, any offset gives the same result for the same instant, and a record whose `event_timestamp` is missing, not ISO-8601 or without an offset does not match.
+
 Supported local security-classification values are:
 
 ```text

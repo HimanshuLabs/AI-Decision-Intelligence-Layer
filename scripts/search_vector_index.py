@@ -66,7 +66,11 @@ from project5_ai.vector_store import (  # noqa: E402
     VectorSearchRequest,
     VectorStoreFilter,
 )
-from project5_ai.vector_store.models import VectorFilterOperator  # noqa: E402
+from project5_ai.vector_store.models import (  # noqa: E402
+    RANGE_OPERATORS,
+    VectorFilterOperator,
+    range_condition_holds,
+)
 
 
 def parse_args() -> argparse.Namespace:
@@ -243,17 +247,8 @@ def metadata_matches_filter(
         elif condition.operator is VectorFilterOperator.NOT_IN:
             if actual_value in expected_value:
                 return False
-        elif condition.operator is VectorFilterOperator.GT:
-            if actual_value is None or actual_value <= expected_value:
-                return False
-        elif condition.operator is VectorFilterOperator.GTE:
-            if actual_value is None or actual_value < expected_value:
-                return False
-        elif condition.operator is VectorFilterOperator.LT:
-            if actual_value is None or actual_value >= expected_value:
-                return False
-        elif condition.operator is VectorFilterOperator.LTE:
-            if actual_value is None or actual_value > expected_value:
+        elif condition.operator in RANGE_OPERATORS:
+            if not range_condition_holds(actual_value, condition.operator, expected_value):
                 return False
         else:
             raise ValueError(f"unsupported filter operator: {condition.operator}")
