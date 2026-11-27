@@ -13,6 +13,8 @@ request selects llm_provider="ollama" and retrieved evidence exists.
 
 from __future__ import annotations
 
+import json
+from collections.abc import Sequence
 from pathlib import Path
 
 from project5_ai.api.dependencies import ApiRequestContext
@@ -24,7 +26,12 @@ from project5_ai.api.relevance import (
     apply_relevance_gate,
 )
 from project5_ai.api.retrieve_service import apply_min_score_filter
-from project5_ai.api.schemas import AnswerRequest, AnswerResponse, RetrieveResponse
+from project5_ai.api.schemas import (
+    AnswerRequest,
+    AnswerResponse,
+    RetrievedDocument,
+    RetrieveResponse,
+)
 from project5_ai.api.search_service import (
     DEFAULT_INDEX_PATH,
     DEFAULT_SEARCH_SCRIPT,
@@ -33,6 +40,8 @@ from project5_ai.api.search_service import (
     run_search_command,
     search_documents_with_local_index,
 )
+from project5_ai.api.source_reads import read_limit_note
+from project5_ai.indexing.index_snapshot import MANIFEST_FILENAME
 from project5_ai.llm import (
     GroundedAnswerResult,
     GroundedAnswerServiceError,
@@ -200,6 +209,40 @@ def answer_from_retrieval_response(
     )
 
 
+def add_read_limit(
+    response: AnswerResponse,
+    *,
+    kept_results: Sequence[RetrievedDocument],
+    index_path: Path,
+) -> AnswerResponse:
+    """Add the read-limit sentence to an ok answer whose kept records come from a bounded read.
+
+    The sentence is a new last paragraph of the answer, from the index manifest,
+    and answer_metadata["read_limit"] holds the reads it names. Any other answer,
+    a manifest that cannot be read, or no truncated kept source leaves the
+    response as it is.
+    """
+    if response.answer_status != "ok":
+        return response
+    try:
+        manifest = json.loads((index_path / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return response
+
+    sentence, read_limit = read_limit_note(
+        manifest,
+        [result.metadata.get("source_id") for result in kept_results],
+    )
+    if sentence is None:
+        return response
+    return response.model_copy(
+        update={
+            "answer": f"{response.answer}\n\n{sentence}",
+            "answer_metadata": {**response.answer_metadata, "read_limit": read_limit},
+        }
+    )
+
+
 def answer_with_local_index(
     *,
     request: AnswerRequest,
@@ -216,6 +259,8 @@ def answer_with_local_index(
 
     The order is search, gate, min_score, answer. A result must pass both the
     gate and min_score, and a request cannot lower the gate or switch it off.
+    An ok answer then gets the read-limit sentence when its records come from a
+    bounded read (add_read_limit); it changes nothing that was retrieved.
     """
     search_response = search_documents_with_local_index(
         request=request,
@@ -234,10 +279,16 @@ def answer_with_local_index(
         min_score=request.min_score,
     )
 
-    return answer_from_retrieval_response(
+    response = answer_from_retrieval_response(
         request=request,
         retrieval_response=retrieval_response,
         provider=provider,
         gate_summary=gate_summary,
         ollama_base_url=ollama_base_url,
+    )
+    # The records in the prompt are the first evidence_count kept results.
+    return add_read_limit(
+        response,
+        kept_results=retrieval_response.results[: response.evidence_count],
+        index_path=Path(index_path),
     )
