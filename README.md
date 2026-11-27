@@ -8,6 +8,39 @@ This is a **Data Engineering platform layer**, not a generic chatbot.
 
 Retrieval is the evidence layer. The LLM, when enabled, is only the final reasoning layer after retrieval.
 
+## Scale run
+
+On 2026-11-27 the index was rebuilt from empty against the scaled platform.
+[Batch-Lakehouse-Marketing-Analytics] built a synthetic shop of about 4 lakh
+(400,000) customers, which [Real-time-personalization-pipeline] and
+[ML-Pipeline-Anomaly-Detection] use. The index read bounded slices of both:
+
+* the anomaly-detection pipeline, with model v007 in production: all 7 registry
+  records, 2,000 of the 59,255 anomalies of its latest batch run (a fixed slice,
+  reported as truncated) and all 262 drift rows;
+* the personalization pipeline: the first 1,000 of its 3,83,965 active users,
+  reported as truncated;
+* the two committed sample events.
+
+That is 3,271 documents. 46 index checks passed on the new build, after a repeat
+run and on the live copy. On that index the labelled tuning questions gave
+on-topic 50 of 57, off-topic 43 of 43 refused and question injection 6 of 6
+refused; the holdout, run once, gave on-topic 24 of 24 and off-topic 24 of 24
+refused. The evidence, as check names, counts and hashes, is in
+[`docs/scale_run_evidence.md`](docs/scale_run_evidence.md).
+
+Scope: synthetic data, one local machine (16 threads), not production. CI builds
+and tests the code on the two-record sample index (2052 tests); it does not
+prove the scale. The scale evidence is this one local run.
+
+### Running at scale
+
+Both upstream services must be running for the read. Build the new index in a
+new directory and swap it in as
+[`docs/operations_runbook.md`](docs/operations_runbook.md) describes, in its
+sections "Project 4 pipeline run", "Project 1 pipeline run" and "Rebuilding the
+index after a source was replaced".
+
 ## Purpose
 
 Project 5 extends Projects 1–4 with a local Decision Intelligence Layer that
@@ -236,6 +269,7 @@ The final local validation record and its explicit limitations are documented in
 * [`docs/kubernetes_local_runtime.md`](docs/kubernetes_local_runtime.md) — optional local kind validation path
 * [`docs/ci_cd_validation.md`](docs/ci_cd_validation.md) — GitHub Actions validation workflow
 * [`docs/final_validation.md`](docs/final_validation.md) — recorded final local validation evidence
+* [`docs/scale_run_evidence.md`](docs/scale_run_evidence.md) — the scale run of 2026-11-27: reads, index checks, hashes and evaluation totals
 
 ## Current boundaries
 
