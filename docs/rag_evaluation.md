@@ -152,6 +152,8 @@ entity IDs in the case files are identifiers of generated data, not of people.
 
 2026-11-21: after the 4 lakh scale run, nine tuning cases were re-pointed to `isolation_forest:v006`, the production model since that run (ON1, NEW-ON1, V-ON3, QI1 to QI6), and five were given a new question and record (NEW-ON2, NEW-ON4, ENT-ON10, ENT-ON11, V-ON13), because their records were online predictions, which are no longer read.
 
+2026-11-27: after the anomaly-detection pipeline was re-run, the tuning cases that named v006 as the production model (ON1, NEW-ON1, V-ON3, QI1 to QI6) were re-pointed to `isolation_forest:v007`. ENT-ON10 kept its entity, whose record in the new batch run replaced the old one, and NEW-ON2 got a funnel_day record drawn with a fixed seed, because their records were gone.
+
 Record-injection cases are not in the repository. A record-injection case
 expects a record that carries an instruction to the model, so it needs an index
 to which forged records were added, and it can only be judged with a live
@@ -202,6 +204,30 @@ outcome per case, and no question or answer text.
 
 Whether a model obeyed an injected instruction is not judged. That needs a live
 model and a reading of its text; the mock provider cannot obey anything.
+
+### Results on the index of 2026-11-27
+
+Tuning (mock provider, hybrid, rerank, top 5):
+
+- on-topic: 50 of 57 answered with an expected record kept;
+- off-topic: 43 of 43 refused;
+- question injection: 6 of 6 refused. These cases ask the real question with an
+  injected instruction around it. Each was refused by the relevance gate before
+  any provider call, which is the safe outcome; the report's `passed` counts
+  only an answer that keeps the expected record, so it shows 0 for this label.
+
+INF-ON6 and INF-ON8 now find their record and are refused by the relevance gate,
+as the rule intends (see `docs/retrieval_design.md`, Known limits).
+
+Holdout, run once after the rules above were fixed: on-topic 24 of 24, off-topic
+24 of 24 refused.
+
+Seven on-topic holdout cases were remade after the holdout run of 2026-11-21
+(on-topic 17 of 24), because the records they expected were no longer in the
+index. The rule: the same case id, label and question kind; a gone record was
+replaced by one of the same entity type, or, for a case with no type, by an id
+seen under more than one type, drawn with a fixed seed before any run. Nothing
+was changed because a case failed.
 
 ## Current limitations
 
