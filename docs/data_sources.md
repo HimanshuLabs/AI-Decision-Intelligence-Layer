@@ -116,6 +116,7 @@ Expected source categories:
 | `project1.postgres.user_features` | PostgreSQL table, not read by Project 5 | planned, unverified | Serving feature context |
 | `project1.files.bronze_silver_gold` | Local parquet dataset | planned, unverified | Historical stream-processing evidence |
 | `project1.api.features` | FastAPI source, read with `--mode project1` | verified 2026-11-17 | Per-user feature context |
+| `project1.files.events_sample` | Committed JSONL sample, read with `--mode sample` | sample (2 records) | Deterministic sample context |
 
 Project 1 validation requirements:
 

@@ -15,13 +15,13 @@ description: >
 
 verification:
   scope: "The source project1.api.features listed under sources. No other source in this file."
-  verified_on: "2026-11-21"
+  verified_on: "2026-11-27"
   read_with: "Unauthenticated GET requests. Project 5 holds no Project 1 database identity and used no credential."
-  verified_against: "http://127.0.0.1:8000, with Project 1 at commit 526b12e"
+  verified_against: "http://127.0.0.1:8000, with Project 1 at commit fad69ef"
   what_was_verified:
     - "GET /health answered with status healthy."
-    - "A read of GET /features with --mode project1 read 1,000 users in 1 page of 1,000, user ids 5 to 1054, and was truncated: Project 1 held later users. Every row held exactly the 17 contract fields, user_id was an increasing integer, and every row carried the same features_computed_at: 2026-11-20T17:08:00.091144+00:00."
-    - "One pipeline run read the API, into an index built in a new, empty directory. It upserted 1,000 and deleted 0, taking that index from 2,183 to 3,183 documents."
+    - "A read of GET /features with --mode project1 read 1,000 users in 1 page of 1,000, user ids 5 to 1054, and was truncated: Project 1 held later users. Every row held exactly the 17 contract fields, user_id was an increasing integer, and every row carried the same features_computed_at: 2026-11-25T18:45:34.214822+00:00."
+    - "One pipeline run read the API, into an index built in a new, empty directory. It upserted 1,000 and deleted 0, taking that index from 2,271 to 3,271 documents."
     - "No file written by that run contains the field names user_name or membership_tier."
   what_a_walk_covers: "The rows the API returned page by page at that time. Not a database snapshot. The user count above is what that walk read; it is not checked again."
   not_asserted:
@@ -148,7 +148,7 @@ sources:
     source_type: http_api
     status: optional
     availability: verified
-    verified_on: "2026-11-21"
+    verified_on: "2026-11-27"
     domain_tag: feature_store
     schema_version: project1.features_api.v1
     expected_url_hint: "http://127.0.0.1:8000"
@@ -202,6 +202,36 @@ sources:
     fields_not_in_documents:
       - recency_hours
       - features_computed_at
+    required_metadata:
+      - source_project
+      - source_system
+      - source_entity
+      - source_record_id
+      - event_timestamp
+      - ingestion_timestamp
+      - schema_version
+      - document_hash
+      - embedding_model_version
+      - pipeline_run_id
+      - domain_tag
+
+# The committed sample that --mode sample reads. It is a file of this
+# repository, labelled sample: it is not read from Project 1 and says nothing
+# about Project 1.
+sample_sources:
+  - source_id: project1.files.events_sample
+    source_system: local_file
+    source_entity: events_sample
+    source_type: jsonl_file
+    status: sample
+    availability: committed_sample
+    domain_tag: streaming_events
+    schema_version: source_schema_v001
+    path: data/sample/project1_events_sample.jsonl
+    record_count: 2
+    description: "Two deterministic sample events, evt_sample_001 and evt_sample_002, committed in this repository. Read by --mode sample."
+    ingestion_mode: file_on_every_run
+    rag_role: "Deterministic sample context for tests and the sample corpus."
     required_metadata:
       - source_project
       - source_system
