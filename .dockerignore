@@ -41,6 +41,8 @@ id_ed25519
 
 # Runtime/generated artifacts
 data/generated/
+data/generated-*/
+data/generated.*/
 logs/
 *.log
 

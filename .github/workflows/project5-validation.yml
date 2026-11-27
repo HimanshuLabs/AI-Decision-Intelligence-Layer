@@ -22,7 +22,7 @@ jobs:
 
           tracked_poison="$(
             git ls-files \
-              | grep -E '(^|/)(data/generated|generated|logs|__pycache__|\.pytest_cache|\.ruff_cache|\.venv|\.venv-airflow|\.airflow-local|\.env|.*\.egg-info|airflow\.db|.*\.sqlite|.*\.db|vector_index|.*\.npy)(/|$)' \
+              | grep -E '(^|/)(data/generated[^/]*|generated|logs|__pycache__|\.pytest_cache|\.ruff_cache|\.venv|\.venv-airflow|\.airflow-local|\.env|.*\.egg-info|airflow\.db|.*\.sqlite|.*\.db|vector_index|.*\.npy)(/|$)' \
               | grep -vE '^(data/generated/\.gitkeep|logs/\.gitkeep)$' \
               || true
           )"

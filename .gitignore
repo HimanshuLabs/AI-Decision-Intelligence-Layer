@@ -27,6 +27,9 @@ env/
 # Data and runtime artifacts
 data/generated/*
 !data/generated/.gitkeep
+# A build directory or a dated copy kept beside the live index
+data/generated-*/
+data/generated.*/
 logs/*
 !logs/.gitkeep
 *.log

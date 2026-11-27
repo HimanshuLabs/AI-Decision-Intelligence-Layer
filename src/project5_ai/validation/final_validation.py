@@ -46,6 +46,8 @@ LOCAL_RUNTIME_PREFIXES: Final[tuple[str, ...]] = (
     ".venv-airflow/",
     ".airflow-local/",
     "data/generated/",
+    "data/generated-",
+    "data/generated.",
     "logs/",
     "__pycache__/",
     ".pytest_cache/",
