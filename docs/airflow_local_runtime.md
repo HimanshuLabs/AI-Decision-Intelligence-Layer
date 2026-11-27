@@ -132,6 +132,8 @@ Preferred command from the repository root:
 scripts/start_airflow_local.sh
 ```
 
+The start script drops inherited AIRFLOW__* variables and puts the project venv first on PATH.
+
 Manual equivalent for debugging:
 
 From the repository root:

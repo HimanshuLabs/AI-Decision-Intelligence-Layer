@@ -52,6 +52,14 @@ if ss -ltn | grep -Eq ":8080\b"; then
   echo "INFO: port 8080 has a listener. Project 5 will not use it."
 fi
 
+# Drop every inherited AIRFLOW__* setting, so only the ones below apply.
+while IFS= read -r name; do
+  unset "${name}"
+done < <(compgen -e | grep '^AIRFLOW__' || true)
+
+# The project venv comes first on PATH.
+export PATH="${REPO_ROOT}/.venv/bin:${PATH}"
+
 export AIRFLOW_HOME="${AIRFLOW_HOME_DIR}"
 export AIRFLOW__CORE__DAGS_FOLDER="${DAGS_FOLDER}"
 export AIRFLOW__CORE__LOAD_EXAMPLES="False"
@@ -67,19 +75,19 @@ echo "DAGS_FOLDER=${AIRFLOW__CORE__DAGS_FOLDER}"
 echo "AIRFLOW_API=${AIRFLOW__API__BASE_URL}"
 echo "AIRFLOW_EXECUTION_API=${AIRFLOW__CORE__EXECUTION_API_SERVER_URL}"
 
-nohup "${AIRFLOW_BIN}" scheduler > "${SCHEDULER_LOG}" 2>&1 &
+setsid nohup "${AIRFLOW_BIN}" scheduler > "${SCHEDULER_LOG}" 2>&1 &
 echo $! > "${SCHEDULER_PID_FILE}"
 echo "SCHEDULER_PID=$(cat "${SCHEDULER_PID_FILE}")"
 
-nohup "${AIRFLOW_BIN}" dag-processor > "${DAG_PROCESSOR_LOG}" 2>&1 &
+setsid nohup "${AIRFLOW_BIN}" dag-processor > "${DAG_PROCESSOR_LOG}" 2>&1 &
 echo $! > "${DAG_PROCESSOR_PID_FILE}"
 echo "DAG_PROCESSOR_PID=$(cat "${DAG_PROCESSOR_PID_FILE}")"
 
-nohup "${AIRFLOW_BIN}" triggerer > "${TRIGGERER_LOG}" 2>&1 &
+setsid nohup "${AIRFLOW_BIN}" triggerer > "${TRIGGERER_LOG}" 2>&1 &
 echo $! > "${TRIGGERER_PID_FILE}"
 echo "TRIGGERER_PID=$(cat "${TRIGGERER_PID_FILE}")"
 
-nohup "${AIRFLOW_BIN}" api-server --host "${AIRFLOW_HOST}" --port "${AIRFLOW_PORT}" > "${API_LOG}" 2>&1 &
+setsid nohup "${AIRFLOW_BIN}" api-server --host "${AIRFLOW_HOST}" --port "${AIRFLOW_PORT}" > "${API_LOG}" 2>&1 &
 echo $! > "${API_PID_FILE}"
 echo "API_PID=$(cat "${API_PID_FILE}")"
 
@@ -88,7 +96,7 @@ echo "Waiting for healthy Airflow components on ${AIRFLOW_BASE_URL}"
 HEALTHY=0
 for _ in $(seq 1 60); do
   if curl -fsS "${AIRFLOW_BASE_URL}/api/v2/monitor/health" > "${HEALTH_JSON}" 2>/dev/null; then
-    if python3 -c 'import json, sys; data=json.load(open(sys.argv[1])); required=("metadatabase","scheduler","triggerer","dag_processor"); bad=[name for name in required if data.get(name,{}).get("status")!="healthy"]; print(data); sys.exit(1 if bad else 0)' "${HEALTH_JSON}"; then
+    if "${REPO_ROOT}/.venv-airflow/bin/python" -c 'import json, sys; data=json.load(open(sys.argv[1])); required=("metadatabase","scheduler","triggerer","dag_processor"); bad=[name for name in required if data.get(name,{}).get("status")!="healthy"]; print(data); sys.exit(1 if bad else 0)' "${HEALTH_JSON}"; then
       HEALTHY=1
       break
     fi
