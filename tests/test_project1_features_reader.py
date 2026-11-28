@@ -956,7 +956,7 @@ def test_verification_records_its_date_method_target_and_evidence() -> None:
     assert "no Real-time-personalization-pipeline database identity" in verification["read_with"]
     assert "used no credential" in verification["read_with"]
     assert verification["verified_against"] == (
-        "http://127.0.0.1:8000, with Real-time-personalization-pipeline at commit fad69ef"
+        "http://127.0.0.1:8000, with Real-time-personalization-pipeline at commit b6cf1dd"
     )
     assert "GET /health answered with status healthy." in evidence
     assert "read 1,000 users in 1 page of 1,000" in evidence

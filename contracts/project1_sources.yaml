@@ -17,7 +17,7 @@ verification:
   scope: "The source project1.api.features listed under sources. No other source in this file."
   verified_on: "2026-11-27"
   read_with: "Unauthenticated GET requests. AI-Decision-Intelligence-Layer holds no Real-time-personalization-pipeline database identity and used no credential."
-  verified_against: "http://127.0.0.1:8000, with Real-time-personalization-pipeline at commit fad69ef"
+  verified_against: "http://127.0.0.1:8000, with Real-time-personalization-pipeline at commit b6cf1dd"
   what_was_verified:
     - "GET /health answered with status healthy."
     - "A read of GET /features with --mode project1 read 1,000 users in 1 page of 1,000, user ids 5 to 1054, and was truncated: Real-time-personalization-pipeline held later users. Every row held exactly the 17 contract fields, user_id was an increasing integer, and every row carried the same features_computed_at: 2026-11-25T18:45:34.214822+00:00."

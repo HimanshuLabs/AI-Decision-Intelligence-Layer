@@ -21,7 +21,7 @@ verification:
   what_was_verified:
     - "Each view is readable by the reader role, and its column names, types and order give the column_signature_md5 recorded for it."
     - "The reader role is denied the ml schema."
-    - "A run with --mode project4, with ML-Pipeline-Anomaly-Detection at commit c8957d7, read and indexed 2,269 records: 7 from model_metadata, 2,000 from prediction_outputs (a truncated slice of the 59,255 anomalies of batch run 0cbe4b79-5fd9-4628-bb01-b7eeaf918cf7, the latest, out of 2,388,413 rows in the view), 262 from drift_validation_rollback (all of its rows). A repeat run upserted 0 and skipped 2,269."
+    - "A run with --mode project4, with ML-Pipeline-Anomaly-Detection at commit e40c564, read and indexed 2,269 records: 7 from model_metadata, 2,000 from prediction_outputs (a truncated slice of the 59,255 anomalies of batch run 0cbe4b79-5fd9-4628-bb01-b7eeaf918cf7, the latest, out of 2,388,413 rows in the view), 262 from drift_validation_rollback (all of its rows). A repeat run upserted 0 and skipped 2,269."
     - "The index was built in a new, empty directory, so it holds no prediction of an earlier batch run."
   what_a_signature_covers: "Column names, data types and their order. Not the rows. The row counts above are what that run read; they are not checked again."
   not_asserted:

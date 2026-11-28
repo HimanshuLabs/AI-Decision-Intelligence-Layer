@@ -5,7 +5,7 @@ scaled platform. On 2026-11-28 the index was rebuilt again from empty against
 the same upstream state, after the document text was changed to name the
 upstream repositories; every document text equals the 27 Nov text apart from
 that leading name. Later that day the model registry was read again after the
-anomaly-detection pipeline, at commit 7cf3752, renamed a note in one registry
+anomaly-detection pipeline, at commit 5687441, renamed a note in one registry
 record; one document changed, and every check, the tuning totals and the
 holdout totals stayed the same. This file records what was read, what the
 index holds, the checks it passed and the evaluation totals on it, as check
@@ -21,10 +21,10 @@ The scale evidence is this one local run.
 - [Batch-Lakehouse-Marketing-Analytics] built the synthetic shop of about 4 lakh
   (400,000) customers that both upstreams use. This repository does not read the
   batch lakehouse.
-- [Real-time-personalization-pipeline], at commit fad69ef, served features for
+- [Real-time-personalization-pipeline], at commit b6cf1dd, served features for
   3,83,965 active users. This repository read the first 1,000 (user ids 5 to
   1054), reported as truncated.
-- [ML-Pipeline-Anomaly-Detection], at commit c8957d7: model v007 in production,
+- [ML-Pipeline-Anomaly-Detection], at commit e40c564: model v007 in production,
   7 versions in the registry; latest batch run
   0cbe4b79-5fd9-4628-bb01-b7eeaf918cf7 with 59,255 anomalies; the prediction
   view held 2,388,413 rows and the drift view 262. This repository read the 7

@@ -172,7 +172,7 @@ def test_verification_records_its_date_identity_target_and_evidence() -> None:
     assert "No other source in this file." in verification["scope"]
     assert "column_signature_md5" in evidence
     assert "denied the ml schema" in evidence
-    assert "with ML-Pipeline-Anomaly-Detection at commit c8957d7" in evidence
+    assert "with ML-Pipeline-Anomaly-Detection at commit e40c564" in evidence
     assert "2,269 records" in evidence
     assert "7 from model_metadata" in evidence
     assert "2,000 from prediction_outputs" in evidence
