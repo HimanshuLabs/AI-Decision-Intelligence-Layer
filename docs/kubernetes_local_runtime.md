@@ -58,10 +58,28 @@ as a production artifact-distribution design.
 
 The generated index files remain ignored by Git under data/generated/.
 
+The transient ConfigMap route fits the two-record sample index only. A ConfigMap
+is limited to 1 MiB; the scale index is about 8 MB, and documents.jsonl alone is
+about 6 MB. For the scale index the index files and the state directory are
+copied into the kind node (`docker cp` to a directory named after the documents
+hash) and mounted read-only through `hostPath` volumes, by a local kustomize
+overlay that is kept outside the repository and never committed. That overlay
+also moves the readiness probe to `/ready`; k8s/base keeps `/health` because it
+carries no index.
+
 ## Validated API behavior
 
-Using a temporary local port-forward from 127.0.0.1:8006 to the ClusterIP
-Service, the following behavior was validated:
+On 2026-11-28 the pod ran the image of the commit under test with the
+3,271-document index of 2026-11-28 mounted read-only. The code in the pod and
+the mounted index files were checked against the commit and the live index. The
+pod ran as uid 10001 with a read-only root filesystem, readiness on `/ready` and
+0 restarts. Through a port-forward on 127.0.0.1:8006, `/ready` returned 200,
+`/index/summary` reported 3,271 documents, a mock answer returned `ok`, and
+`scripts/smoke_api.py` passed all five checks.
+
+The earlier sample check used the two-record sample index. Using a temporary
+local port-forward from 127.0.0.1:8006 to the ClusterIP Service, the following
+behavior was validated:
 
 - GET /health returned 200.
 - GET /metrics returned Prometheus text format.
@@ -75,7 +93,11 @@ Service, the following behavior was validated:
 - Prometheus metrics recorded retrieval requests, answer requests, retrieval
   latency, answer-generation latency, and mock-provider selection.
 
-This API's port on the platform is 8005; to repeat the check, stop the compose API and forward 127.0.0.1:8005.
+This API's port on the platform is 8005; to repeat the check, forward to
+127.0.0.1:8006 so the check does not collide with the compose API on 8005.
+
+Pod restarts recorded with reason Unknown are restarts of the kind node at boot,
+not application crashes.
 
 The mock provider validates retrieval-to-generation wiring and grounding
 contracts. It is a deterministic test double, not evidence of production-quality

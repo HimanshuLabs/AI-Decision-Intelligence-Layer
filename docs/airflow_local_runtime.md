@@ -192,28 +192,11 @@ This is intentionally coarse-grained. Airflow represents operational retry bound
 
 Each stage delegates to the existing local pipeline runner instead of duplicating business logic inside the DAG.
 
-## Validated DAG runs
+## Validated DAG run (2026-11-28)
 
-The runs and artifact checks recorded below predate the removal of the `embed_chunks` task and will be recorded again with the nine-task DAG.
-
-CLI-triggered run:
-
-```text
-DAG state: success
-TASK_COUNT=10
-SUCCESS_TASK_COUNT=10
-```
-
-UI-triggered run:
-
-```text
-run_id: manual__2026-06-19T17:55:48.552396+00:00
-state: success
-TASK_COUNT=10
-SUCCESS_TASK_COUNT=10
-```
-
-Successful task states were confirmed for:
+On 2026-11-28 the nine-task DAG was triggered from the CLI with a named run id,
+starting from an empty `data/generated`. All 9 of 9 tasks succeeded in the DAG's
+order, in about 14 seconds:
 
 ```text
 preflight_environment
@@ -221,48 +204,29 @@ extract_sources
 generate_documents
 validate_documents
 chunk_documents
-embed_chunks
 incremental_index
 run_rag_evaluation
 evaluate_alerts
 emit_pipeline_status
 ```
 
-## Artifact validation after UI run
-
-After the UI-triggered run, `scripts/check_pipeline_status.py --pretty` returned:
+After the run, `scripts/check_pipeline_status.py --pretty` returned:
 
 ```text
 status: ok
-artifact_count: 8
-required_artifact_count: 7
+artifact_count: 7
 failed_required_artifact_count: 0
-optional_warning_count: 0
+optional_warning_count: 1
 ```
 
-Validated artifacts:
+The optional warning is `alert_events`, which is absent because no alert rule
+fired on a fresh index. The new index held 2 documents, the sample.
 
-```text
-source_extracts
-documents
-validated_documents
-chunks
-embeddings
-vector_index
-watermarks
-alert_events
-```
-
-The vector index remained valid:
-
-```text
-backend_name: local_numpy
-collection_name: project5_local
-dimension: 64
-document_count: 2
-vector_count: 2
-index_version: local-index-v001
-```
+The DAG runs every stage in sample mode, and its evaluation stage uses the
+sample-corpus dataset. Against a `data/generated` that holds the scale index,
+the case that expects no evidence finds anomaly records and fails. The DAG is
+therefore run from an empty `data/generated`: set the live one aside first and
+put it back after the run.
 
 ## Known failure and fix
 
@@ -339,9 +303,9 @@ Confirmed local validation:
 ```text
 Airflow UI visible on 127.0.0.1:8085
 project5_local_rag_pipeline visible in UI
-CLI DAG run succeeded
-UI DAG run succeeded
-10 of 10 tasks succeeded
+CLI DAG run succeeded (2026-11-28, nine-task DAG)
+UI DAG run succeeded (2026-06-19, ten-task DAG, before embed_chunks was removed)
+9 of 9 tasks succeeded
 pipeline artifact status remained ok
 runtime stopped cleanly
 git status remained clean

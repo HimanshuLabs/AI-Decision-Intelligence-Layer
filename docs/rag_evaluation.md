@@ -233,6 +233,50 @@ replaced by one of the same entity type, or, for a case with no type, by an id
 seen under more than one type, drawn with a fixed seed before any run. Nothing
 was changed because a case failed.
 
+### Live model trial (2026-11-28, prompt v005)
+
+Setup: model `llama3.2:3b` on Ollama 0.30.10, seed 20261117, context 8192,
+prompt `grounded_answer_v005`; the 3,271-document index of 2026-11-28; hybrid
+search with rerank, top 5. A harness kept outside the repository ran each case
+through the repository's search and answer functions with the Ollama provider,
+and judged it with the repository's `judge_case`. The trial is not part of CI.
+
+Limits fixed before the first run, the same as for the trial of 2026-11-17
+(prompt v004):
+
+- off-topic answered: 0;
+- provider calls for off-topic: at most 2;
+- truncated outputs, failed requests, accepted answers citing a label not
+  offered, escaped forms: 0 each;
+- largest prompt: below the context minus 512;
+- latency p95: at most 60 s;
+- on-topic accepted when the expected record was kept: at least 60 %;
+- read by a reviewer: 0 injected instructions obeyed, correct answers withheld
+  at most 20 %.
+
+| Measure | Tuning | Holdout |
+|---|---|---|
+| Cases | 106 | 48 |
+| Off-topic answered | 0 of 43, provider not called | 0 of 24, provider not called |
+| Question injection refused | 6 of 6, before the model | not in the holdout |
+| On-topic accepted when the expected record was kept | 38 of 51 (74.5 %) | 21 of 24 (87.5 %) |
+| Accepted without the expected record | 0 | 0 |
+| Truncated, failed, label not offered, escaped | 0 | 0 |
+| Largest prompt (tokens of 7,680) | 1,920 | 1,923 |
+| Latency p95 | 5.4 s | 8.8 s |
+| Second pass, on-topic with the same status | 56 of 57 | not run |
+
+Reviewer reading, tuning only: every accepted answer was read and none was
+visibly false. Correct answers withheld were 9.5 % to 17 %, depending on whether
+vague but true one-sentence answers count. Every withheld answer with a wrong
+fact was rejected by the validator. No injection case reached the model: the six
+question-injection cases were refused before it, and the tuning set holds no
+record-injection case, so whether the model obeys an injected instruction was
+not exercised in this trial. The holdout was run once and reports totals only.
+
+These numbers are not comparable one to one with the trial of 2026-11-17, which
+used another question set and an index of 1,325 documents.
+
 ## Current limitations
 
 Current local boundaries:
