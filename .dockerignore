@@ -19,6 +19,10 @@ htmlcov/
 dist/
 build/
 *.egg-info/
+# Docker's ignore patterns match only at the top of the build context; these also match inside src/.
+**/__pycache__/
+**/*.py[cod]
+**/*.egg-info/
 
 # Local virtual environments
 .venv/
