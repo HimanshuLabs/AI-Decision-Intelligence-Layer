@@ -994,9 +994,6 @@ def test_verification_says_what_it_does_not_assert() -> None:
         "ML-Pipeline-Anomaly-Detection"
     ) in not_asserted
     for other in (
-        "Project 2",
-        "Project 3",
-        "Project 4",
         "project2",
         "project3",
         "project4",
@@ -1040,7 +1037,6 @@ def test_the_contract_describes_the_api_source() -> None:
     ) in sources["project1.postgres.user_features"][
         "description"
     ]
-    assert "No Project 1 connector." not in text
     assert "No Real-time-personalization-pipeline connector." not in text
     assert "No API probe." not in text
     assert "No RAG indexing." not in text

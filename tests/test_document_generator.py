@@ -40,12 +40,12 @@ def build_source_record(**overrides):
 
 def test_build_document_id_is_stable_and_safe() -> None:
     record = build_source_record(
-        source_project="Project-1",
+        source_project="Source-1",
         source_entity="events.sample",
         source_record_id="evt/sample/001",
     )
 
-    assert build_document_id(record) == "ragdoc_project_1_events_sample_evt_sample_001"
+    assert build_document_id(record) == "ragdoc_source_1_events_sample_evt_sample_001"
 
 
 def test_generate_rag_document_preserves_source_lineage_metadata() -> None:

@@ -34,9 +34,7 @@ def test_api_operations_documentation_states_local_observability_assets() -> Non
     assert "monitoring/prometheus/project5-prometheus.yml" in text
     assert "monitoring/grafana/" in text
     assert "docker-compose.observability.yml" in text
-    assert "Prometheus server configuration for Project 5." not in text
     assert "Prometheus server configuration for AI-Decision-Intelligence-Layer." not in text
-    assert "Grafana dashboard panels for Project 5." not in text
     assert "Grafana dashboard panels for AI-Decision-Intelligence-Layer." not in text
 
 

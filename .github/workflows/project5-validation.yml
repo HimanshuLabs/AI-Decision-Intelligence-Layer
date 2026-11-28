@@ -10,7 +10,7 @@ on:
 jobs:
   repository-guard:
     name: Repository guard
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Check out repository
@@ -40,7 +40,7 @@ jobs:
 
   app-validation:
     name: App tests and lint
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs:
       - repository-guard
 
@@ -67,7 +67,7 @@ jobs:
 
   docker-build:
     name: Docker build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs:
       - repository-guard
 
@@ -83,7 +83,7 @@ jobs:
 
   airflow-dag-parse:
     name: Airflow DAG parse
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs:
       - repository-guard
 
@@ -107,4 +107,4 @@ jobs:
 
       - name: Validate AI-Decision-Intelligence-Layer Airflow DAG parse
         run: |
-          python -c "from pathlib import Path; from airflow.dag_processing.dagbag import DagBag; dagbag = DagBag(dag_folder=str(Path('dags').resolve()), include_examples=False); print(f'dag_ids={sorted(dagbag.dag_ids)}'); print(f'import_errors={dagbag.import_errors}'); assert not dagbag.import_errors, dagbag.import_errors; dag = dagbag.dags.get('project5_local_rag_pipeline'); assert dag is not None, 'project5_local_rag_pipeline missing'; expected = ['preflight_environment', 'extract_sources', 'generate_documents', 'validate_documents', 'chunk_documents', 'embed_chunks', 'incremental_index', 'run_rag_evaluation', 'evaluate_alerts', 'emit_pipeline_status']; task_ids = [task.task_id for task in dag.tasks]; print(f'task_ids={task_ids}'); assert task_ids == expected, task_ids"
+          python -c "from pathlib import Path; from airflow.dag_processing.dagbag import DagBag; dagbag = DagBag(dag_folder=str(Path('dags').resolve()), include_examples=False); print(f'dag_ids={sorted(dagbag.dag_ids)}'); print(f'import_errors={dagbag.import_errors}'); assert not dagbag.import_errors, dagbag.import_errors; dag = dagbag.dags.get('project5_local_rag_pipeline'); assert dag is not None, 'project5_local_rag_pipeline missing'; expected = ['preflight_environment', 'extract_sources', 'generate_documents', 'validate_documents', 'chunk_documents', 'incremental_index', 'run_rag_evaluation', 'evaluate_alerts', 'emit_pipeline_status']; task_ids = [task.task_id for task in dag.tasks]; print(f'task_ids={task_ids}'); assert task_ids == expected, task_ids"

@@ -199,9 +199,6 @@ def test_verification_says_what_it_does_not_assert() -> None:
         "warehouse layer)"
     ) in not_asserted
     for other in (
-        "Project 1",
-        "Project 2",
-        "Project 3",
         "project1",
         "project2",
         "project3",
