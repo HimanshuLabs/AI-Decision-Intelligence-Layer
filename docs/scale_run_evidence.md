@@ -4,9 +4,13 @@ On 2026-11-27 the index of this repository was rebuilt from empty against the
 scaled platform. On 2026-11-28 the index was rebuilt again from empty against
 the same upstream state, after the document text was changed to name the
 upstream repositories; every document text equals the 27 Nov text apart from
-that leading name. This file records what was read, what the index holds, the
-checks it passed and the evaluation totals on it, as check names, counts and
-hashes only. It holds no data row, no question text and no machine path.
+that leading name. Later that day the model registry was read again after the
+anomaly-detection pipeline, at commit 7cf3752, renamed a note in one registry
+record; one document changed, and every check, the tuning totals and the
+holdout totals stayed the same. This file records what was read, what the
+index holds, the checks it passed and the evaluation totals on it, as check
+names, counts and hashes only. It holds no data row, no question text and no
+machine path.
 
 Scope: synthetic data, one local machine (16 threads), not production. CI builds
 and tests the code on the two-record sample index; it does not prove the scale.
@@ -67,9 +71,9 @@ Predictions per entity type:
 - Slice md5 `989a53032ea57c8854229f0ce938692e`: computed upstream before the
   build and equal after it.
 - sha256 of the index files (the index of 2026-11-28):
-  - documents `6eb151b2fb4d0a84749a5f6fcbbf81e9322c4e13a952832daf3660f7dc8ef376`
-  - vectors `de9178495c0a176a6ee2e6d304e6e21a74b1fdfc235a76a6e81251f37e0928e0`
-  - term_statistics `d396737ea446a2305d3f7bb22c66d0cdebb242e463d6d0c893f436d039579719`
+  - documents `686a1b499b944f458d37975f5937128000a51f9d0a5e47398a2d4abdafe61a08`
+  - vectors `bf3f1e04a2f8e00e2376da545617e0f3c382d22e13e040f9eb7233154811f739`
+  - term_statistics `e8a0a45ae4746879e51124651f51efed70404bc74ba55228a1a689d2e3f5b7d6`
 
 ## Source reads
 
@@ -126,7 +130,7 @@ Mock provider, hybrid search, rerank, top 5. Details and rules are in
 | holdout, on-topic (run once, totals only) | 24 of 24 |
 | holdout, off-topic (run once, totals only) | 24 of 24 refused, no provider call |
 
-The test suite (2177 tests) passes; it runs on the sample index, not on this one.
+The test suite (2180 tests) passes; it runs on the sample index, not on this one.
 
 ## Contracts
 
