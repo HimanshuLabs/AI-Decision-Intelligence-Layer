@@ -7,7 +7,7 @@
 This report records the final validation evidence collected on June 24,
 2026 for AI-Decision-Intelligence-Layer.
 
-The report baseline was commit `beaffd6` before this documentation change.
+The report baseline was commit `19ff97a` before this documentation change.
 At that point, the local branch was ahead of `origin/main` by three commits.
 
 ## Scope
@@ -33,7 +33,7 @@ Not validated:
 
 ## Automated repository validation
 
-The automated final-validation runner passed after commit `beaffd6`.
+The automated final-validation runner passed after commit `19ff97a`.
 
 | Check | Result |
 |---|---|
