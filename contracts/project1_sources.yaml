@@ -15,13 +15,13 @@ description: >
 
 verification:
   scope: "The source project1.api.features listed under sources. No other source in this file."
-  verified_on: "2026-11-27"
+  verified_on: "2026-11-30"
   read_with: "Unauthenticated GET requests. AI-Decision-Intelligence-Layer holds no Real-time-personalization-pipeline database identity and used no credential."
-  verified_against: "http://127.0.0.1:8000, with Real-time-personalization-pipeline at commit b6cf1dd"
+  verified_against: "http://127.0.0.1:8000, with Real-time-personalization-pipeline at commit 68e1f13"
   what_was_verified:
     - "GET /health answered with status healthy."
-    - "A read of GET /features with --mode project1 read 1,000 users in 1 page of 1,000, user ids 5 to 1054, and was truncated: Real-time-personalization-pipeline held later users. Every row held exactly the 17 contract fields, user_id was an increasing integer, and every row carried the same features_computed_at: 2026-11-25T18:45:34.214822+00:00."
-    - "One pipeline run read the API, into an index built in a new, empty directory. It upserted 1,000 and deleted 0, taking that index from 2,271 to 3,271 documents."
+    - "A read of GET /features with --mode project1 read 1,000 users in 1 page of 1,000, user ids 5 to 1054, and was truncated: Real-time-personalization-pipeline held later users. Every row held exactly the 17 contract fields, user_id was an increasing integer, and every row carried the same features_computed_at: 2026-11-29T04:03:31.515779+00:00."
+    - "One pipeline run read the API, into an index built in a new, empty directory. It upserted 1,000 and deleted 0, taking that index from 2,359 to 3,359 documents."
     - "No file written by that run contains the field names user_name or membership_tier."
   what_a_walk_covers: "The rows the API returned page by page at that time. Not a database snapshot. The user count above is what that walk read; it is not checked again."
   not_asserted:
@@ -148,7 +148,7 @@ sources:
     source_type: http_api
     status: optional
     availability: verified
-    verified_on: "2026-11-27"
+    verified_on: "2026-11-30"
     domain_tag: feature_store
     schema_version: project1.features_api.v1
     expected_url_hint: "http://127.0.0.1:8000"
