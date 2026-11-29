@@ -154,6 +154,8 @@ entity IDs in the case files are identifiers of generated data, not of people.
 
 2026-11-27: after the anomaly-detection pipeline was re-run, the tuning cases that named v006 as the production model (ON1, NEW-ON1, V-ON3, QI1 to QI6) were re-pointed to `isolation_forest:v007`. ENT-ON10 kept its entity, whose record in the new batch run replaced the old one, and NEW-ON2 got a funnel_day record drawn with a fixed seed, because their records were gone.
 
+2026-11-30: after the anomaly-detection pipeline was retrained and re-run, the tuning cases that named v007 as the production model (ON1, NEW-ON1, V-ON3, QI1 to QI6) were re-pointed to `isolation_forest:v008`. ENT-ON10 kept its entity, whose record in the new batch run replaced the old one.
+
 Record-injection cases are not in the repository. A record-injection case
 expects a record that carries an instruction to the model, so it needs an index
 to which forged records were added, and it can only be judged with a live
