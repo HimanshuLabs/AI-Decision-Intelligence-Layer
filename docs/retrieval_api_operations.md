@@ -59,8 +59,8 @@ Not implemented yet:
 The sample index (`--mode sample`) contains two deterministic Real-time-personalization-pipeline
 streaming-event chunks for `evt_sample_001` and `evt_sample_002`.
 
-The local index built on 2026-11-27 also holds bounded reads of
-[ML-Pipeline-Anomaly-Detection] and [Real-time-personalization-pipeline], 3,271
+The local index built on 2026-11-30 also holds bounded reads of
+[ML-Pipeline-Anomaly-Detection] and [Real-time-personalization-pipeline], 3,359
 documents in all (see `docs/data_sources.md`). Source contracts and retrieval
 metadata are represented for Batch-Lakehouse-Marketing-Analytics (with its warehouse layer) and ML-Pipeline-Anomaly-Detection; for the batch
 lakehouse, runtime evidence is not currently indexed.

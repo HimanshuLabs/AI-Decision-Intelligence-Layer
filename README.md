@@ -10,25 +10,26 @@ Retrieval is the evidence layer. The LLM, when enabled, is only the final reason
 
 ## Scale run
 
-On 2026-11-27 the index was rebuilt from empty against the scaled platform.
+On 2026-11-30 the index was rebuilt from empty against the scaled platform.
 [Batch-Lakehouse-Marketing-Analytics] built a synthetic shop of about 4 lakh
 (400,000) customers, which [Real-time-personalization-pipeline] and
 [ML-Pipeline-Anomaly-Detection] use. The index read bounded slices of both:
 
-* the anomaly-detection pipeline, with model v007 in production: all 7 registry
+* the anomaly-detection pipeline, with model v008 in production: all 8 registry
   records, 2,000 of the 59,255 anomalies of its latest batch run (a fixed slice,
-  reported as truncated) and all 262 drift rows;
+  reported as truncated) and all 349 drift rows;
 * the personalization pipeline: the first 1,000 of its 3,83,965 active users,
   reported as truncated;
 * the two committed sample events.
 
-That is 3,271 documents. 46 index checks passed on the new build, after a repeat
-run and on the live copy. On 2026-11-28 the index was rebuilt again from empty
-against the same upstream state, with the repository names in the document
-text, and passed the same checks. On that index the labelled tuning questions
-gave on-topic 51 of 57, off-topic 43 of 43 refused and question injection 6 of 6
-refused; the holdout, run once, gave on-topic 24 of 24 and off-topic 24 of 24
-refused. The evidence, as check names, counts and hashes, is in
+That is 3,359 documents. 46 index checks passed on the new build, after a repeat
+run and on the live copy. The index was first rebuilt from empty on 2026-11-27;
+on 2026-11-28 it was rebuilt again from empty against the same upstream state,
+with the repository names in the document text, and passed the same checks. On
+the index of 2026-11-30 the labelled tuning questions gave on-topic 51 of 57,
+off-topic 43 of 43 refused and question injection 6 of 6 refused; the holdout,
+run once, gave on-topic 24 of 24 and off-topic 24 of 24 refused. The evidence,
+as check names, counts and hashes, is in
 [`docs/scale_run_evidence.md`](docs/scale_run_evidence.md).
 
 Scope: synthetic data, one local machine (16 threads), not production. CI builds
@@ -80,9 +81,9 @@ The sample corpus, built with `--mode sample` and used by CI and the tests,
 contains two deterministic Real-time-personalization-pipeline streaming-event chunks for
 `evt_sample_001` and `evt_sample_002`. It is a small local proof corpus,
 not comprehensive runtime ingestion from the upstream repositories.
-The local index built on 2026-11-27 also holds bounded reads of
+The local index built on 2026-11-30 also holds bounded reads of
 [ML-Pipeline-Anomaly-Detection] and [Real-time-personalization-pipeline]:
-3,271 documents in all (see `docs/data_sources.md`).
+3,359 documents in all (see `docs/data_sources.md`).
 [Batch-Lakehouse-Marketing-Analytics] runtime evidence is not currently indexed.
 
 ## Implemented locally
@@ -271,7 +272,7 @@ The final local validation record and its explicit limitations are documented in
 * [`docs/kubernetes_local_runtime.md`](docs/kubernetes_local_runtime.md) — optional local kind validation path
 * [`docs/ci_cd_validation.md`](docs/ci_cd_validation.md) — GitHub Actions validation workflow
 * [`docs/final_validation.md`](docs/final_validation.md) — recorded final local validation evidence
-* [`docs/scale_run_evidence.md`](docs/scale_run_evidence.md) — the scale run of 2026-11-27: reads, index checks, hashes and evaluation totals
+* [`docs/scale_run_evidence.md`](docs/scale_run_evidence.md) — the scale run of 2026-11-27 and the index of 2026-11-30: reads, index checks, hashes and evaluation totals
 
 ## Current boundaries
 

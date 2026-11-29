@@ -71,7 +71,7 @@ EXPECTED_TEXT = (
     "Total spend: 0.0. Session count: 1."
 )
 LATER_PUBLISH = "2026-11-18T09:00:00.000001+00:00"
-VERIFIED_ON = "2026-11-27"
+VERIFIED_ON = "2026-11-30"
 PERSONAL_VALUE = "Zelda Quimby"
 
 
@@ -956,7 +956,7 @@ def test_verification_records_its_date_method_target_and_evidence() -> None:
     assert "no Real-time-personalization-pipeline database identity" in verification["read_with"]
     assert "used no credential" in verification["read_with"]
     assert verification["verified_against"] == (
-        "http://127.0.0.1:8000, with Real-time-personalization-pipeline at commit b6cf1dd"
+        "http://127.0.0.1:8000, with Real-time-personalization-pipeline at commit 68e1f13"
     )
     assert "GET /health answered with status healthy." in evidence
     assert "read 1,000 users in 1 page of 1,000" in evidence
@@ -964,12 +964,12 @@ def test_verification_records_its_date_method_target_and_evidence() -> None:
     assert "was truncated: Real-time-personalization-pipeline held later users" in evidence
     assert "exactly the 17 contract fields" in evidence
     assert "user_id was an increasing integer" in evidence
-    assert "the same features_computed_at: 2026-11-25T18:45:34.214822+00:00" in evidence
+    assert "the same features_computed_at: 2026-11-29T04:03:31.515779+00:00" in evidence
     assert "One pipeline run read the API" in evidence
     assert "It upserted 1,000 and deleted 0" in evidence
-    assert "from 2,271 to 3,271 documents" in evidence
+    assert "from 2,359 to 3,359 documents" in evidence
     assert "user_name or membership_tier" in evidence
-    assert 2271 + 1000 == 3271
+    assert 2359 + 1000 == 3359
 
 
 def test_verification_says_what_it_does_not_assert() -> None:

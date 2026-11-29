@@ -15,13 +15,13 @@ description: >
 
 verification:
   scope: "The three views of schema integration listed under sources. No other source in this file."
-  verified_on: "2026-11-27"
+  verified_on: "2026-11-30"
   verified_as: project5_reader
   verified_against: "127.0.0.1:5435/project4_ml"
   what_was_verified:
     - "Each view is readable by the reader role, and its column names, types and order give the column_signature_md5 recorded for it."
     - "The reader role is denied the ml schema."
-    - "A run with --mode project4, with ML-Pipeline-Anomaly-Detection at commit e40c564, read and indexed 2,269 records: 7 from model_metadata, 2,000 from prediction_outputs (a truncated slice of the 59,255 anomalies of batch run 0cbe4b79-5fd9-4628-bb01-b7eeaf918cf7, the latest, out of 2,388,413 rows in the view), 262 from drift_validation_rollback (all of its rows). A repeat run upserted 0 and skipped 2,269."
+    - "A run with --mode project4, with ML-Pipeline-Anomaly-Detection at commit b2a423e, read and indexed 2,357 records: 8 from model_metadata, 2,000 from prediction_outputs (a truncated slice of the 59,255 anomalies of batch run 5d77423e-65a7-4cec-92d2-8d2b32ffa0aa, the latest, out of 3,573,463 rows in the view), 349 from drift_validation_rollback (all of its rows). A repeat run upserted 0 and skipped 2,357."
     - "The index was built in a new, empty directory, so it holds no prediction of an earlier batch run."
   what_a_signature_covers: "Column names, data types and their order. Not the rows. The row counts above are what that run read; they are not checked again."
   not_asserted:
@@ -54,7 +54,7 @@ sources:
     schema_version: project4.integration.v1
     status: optional
     availability: verified
-    verified_on: "2026-11-27"
+    verified_on: "2026-11-30"
     domain_tag: ml_model_registry
     expected_host: 127.0.0.1
     expected_port: 5435
@@ -113,7 +113,7 @@ sources:
     schema_version: project4.integration.v1
     status: optional
     availability: verified
-    verified_on: "2026-11-27"
+    verified_on: "2026-11-30"
     domain_tag: anomaly_predictions
     expected_host: 127.0.0.1
     expected_port: 5435
@@ -169,7 +169,7 @@ sources:
     schema_version: project4.integration.v1
     status: optional
     availability: verified
-    verified_on: "2026-11-27"
+    verified_on: "2026-11-30"
     domain_tag: ml_observability
     expected_host: 127.0.0.1
     expected_port: 5435
