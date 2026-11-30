@@ -252,6 +252,28 @@ def add_read_limit(
     )
 
 
+def _hint_statistics(index_path: Path) -> CorpusTermStatistics | None:
+    """Return the term statistics the refusal hint reads, or None when they cannot be used.
+
+    They are used only when they are verified by hash and counted under the
+    term rule of this code: the statistics the search itself uses.
+    """
+    stored = load_verified_term_statistics(index_path)
+    if stored is None or stored.term_rule != TERM_RULE_VERSION:
+        return None
+    return CorpusTermStatistics(
+        document_count=stored.document_count,
+        document_frequency=stored.document_frequency,
+    )
+
+
+def _shown_words(statistics: CorpusTermStatistics, query: str) -> list[str]:
+    """Return the words in no record that the hint may show: no stored source value."""
+    return [
+        word for word in statistics.words_in_no_record(query) if display_identifier(word) == word
+    ]
+
+
 def no_record_words(query: str, index_path: Path) -> list[str]:
     """Return the words of a question that are in no record of the index, for the refusal hint.
 
@@ -261,17 +283,33 @@ def no_record_words(query: str, index_path: Path) -> list[str]:
     that is a stored source value, or holds one as a whole part, is left out,
     so the hint never shows one. At most MAX_NO_RECORD_WORDS words are given.
     """
-    stored = load_verified_term_statistics(index_path)
-    if stored is None or stored.term_rule != TERM_RULE_VERSION:
+    statistics = _hint_statistics(index_path)
+    if statistics is None:
         return []
-    statistics = CorpusTermStatistics(
-        document_count=stored.document_count,
-        document_frequency=stored.document_frequency,
-    )
-    words = [
-        word for word in statistics.words_in_no_record(query) if display_identifier(word) == word
-    ]
-    return words[:MAX_NO_RECORD_WORDS]
+    return _shown_words(statistics, query)[:MAX_NO_RECORD_WORDS]
+
+
+def _is_off_topic(statistics: CorpusTermStatistics, query: str) -> bool:
+    """Return whether no content word of a question is in any record.
+
+    That is all "off topic" means here: the index knows words, not topics. A
+    question that shares one word with a record is not off topic by this rule,
+    whatever it asks. A question with a stored source value among its words is
+    never called off topic, because that word names something the index holds.
+    """
+    if not statistics.has_no_term_in_the_index(query):
+        return False
+    return _shown_words(statistics, query) == list(statistics.words_in_no_record(query))
+
+
+def is_off_topic(query: str, index_path: Path) -> bool:
+    """Return whether no content word of a question is in any record of the index.
+
+    Without verified term statistics of the current term rule the answer is
+    False: nothing is claimed about a question that cannot be checked.
+    """
+    statistics = _hint_statistics(index_path)
+    return statistics is not None and _is_off_topic(statistics, query)
 
 
 def add_question_rule(
@@ -285,14 +323,24 @@ def add_question_rule(
     answer_metadata["question_rule"] is QUESTION_RULE_VERSION on every answer.
     An answer refused with below_relevance_floor also gets
     answer_metadata["words_in_no_record"]: the words of the question that are
-    in no record (no_record_words), when there are any. Nothing else of the
-    response changes: not its status, its reason, its answer or its results.
+    in no record (no_record_words), when there are any. When none of the
+    question's content words is in any record (is_off_topic), it also gets
+    answer_metadata["off_topic"]: True; the key is absent otherwise. Nothing
+    else of the response changes: not its status, its reason, its answer or
+    its results.
     """
     metadata = {**response.answer_metadata, "question_rule": QUESTION_RULE_VERSION}
-    if metadata.get("reason") == BELOW_RELEVANCE_FLOOR_REASON:
-        words = no_record_words(query, index_path)
+    statistics = (
+        _hint_statistics(index_path)
+        if metadata.get("reason") == BELOW_RELEVANCE_FLOOR_REASON
+        else None
+    )
+    if statistics is not None:
+        words = _shown_words(statistics, query)[:MAX_NO_RECORD_WORDS]
         if words:
             metadata["words_in_no_record"] = words
+        if _is_off_topic(statistics, query):
+            metadata["off_topic"] = True
     return response.model_copy(update={"answer_metadata": metadata})
 
 

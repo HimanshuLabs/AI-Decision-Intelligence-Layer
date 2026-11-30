@@ -246,14 +246,19 @@ least one of which occurs in at most a quarter of the documents.
   (anomalous meets anomaly); "ing" goes, with or without a final "e". A base form
   is used only when it is in a document and has at least three letters. A word
   with a digit or an underscore is never changed.
+- A word still in no document is then tried in its other forms: one of 16
+  irregular past forms meets its verb (spent meets spend), and a base form is
+  tried with "ment" (engaged meets engagement). A form is used only when it is
+  in a document. Two words are not joined into a name the records write with
+  an underscore: "rolled back" does not meet rolled_back.
 - These ordinary words are dropped from the question when no document holds
   them: use, used, uses, more, involved, produced, exist, exists, something,
-  back, happened, got. This set is not the stopword list, so keyword search and
+  back, happened, got, ever, made, right, now, get. This set is not the stopword list, so keyword search and
   its ranking are unchanged. The coverage of a result is the higher of its
   coverage under these rules and under the plural tries alone, so no question
   scores lower than before; `/retrieve`, `/documents/search` and `/answer` all
   get that one value from the search.
-- The question rule is `question_v2`, reported as `answer_metadata.question_rule`.
+- The question rule is `question_v3`, reported as `answer_metadata.question_rule`.
   The record side, `terms_v1`, is unchanged, so the index needs no rebuild.
 
 At start the service log gains one line with the event `service.settings`: the
@@ -724,9 +729,18 @@ that is a stored source value is never listed. The console shows them as
 "These words appear in no record: …". Nothing else in the response changes:
 not the status code, the reason, the answer or the results.
 
+When none of the question's content words is in any record, the same refusal
+also carries `answer_metadata.off_topic: true`, and the console starts the
+hint with "Off topic for the indexed records." The key is absent otherwise.
+That is all "off topic" means here: the index knows words, not topics. A
+question that shares one word with a record is never marked, so "Which
+language model are you?" is refused without the mark, and a question about a
+source that is not indexed can be marked although it is about the platform. A
+question that names a stored source value is never marked.
+
 A question with an injected instruction stays refused: the instruction adds
 several words that no record holds and that are neither filler words nor base
-forms of index words. They make up more than a quarter of the question's
+or other forms of index words. They make up more than a quarter of the question's
 content terms, so they are not left out of the share and pull every record
 below the floor.
 

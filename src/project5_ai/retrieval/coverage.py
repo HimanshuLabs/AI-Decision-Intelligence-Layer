@@ -56,6 +56,14 @@ coverage of a result is the higher of its coverage under this rule and under
 the plural tries alone (guarded_coverage), so no question scores lower than it
 did before the question rule. The terms of a record are not changed by it.
 
+Since question_v3 a word that is still in no document after its base forms is
+tried in its other forms before the filler step (derived_form_candidates): an
+irregular past form meets its verb, so "spent" meets "spend", and a base form
+is tried with "ment", so "engaged" meets "engagement". A form is used only when
+it is in a document. Two words of a question are not joined into a name the
+records write with an underscore: "rolled back" does not meet "rolled_back",
+because the search would still not look for that name.
+
 The search script computes the coverage, because it holds the corpus. It does
 not change ranking and it does not use or change the keyword tokenizer.
 
@@ -108,7 +116,7 @@ _PLURAL_ENDINGS: Final[tuple[str, ...]] = ("s", "es")
 # base forms and the filler words of question_terms. It changes nothing in the
 # terms of a record, so it is separate from TERM_RULE_VERSION and an index
 # needs no rebuild when it changes. POST /answer reports it in answer_metadata.
-QUESTION_RULE_VERSION: Final[str] = "question_v2"
+QUESTION_RULE_VERSION: Final[str] = "question_v3"
 # Ordinary words of a question that are dropped when no record holds them, after
 # the base-form try. They are not query stopwords: keyword search keeps them,
 # so its ranking is unchanged, and a record that holds one still meets it.
@@ -116,8 +124,17 @@ QUESTION_FILLER_WORDS: Final[frozenset[str]] = frozenset(
     {
         "use", "used", "uses", "more", "involved", "produced", "exist", "exists",
         "something", "back", "happened", "got",
+        "ever", "made", "right", "now", "get",
     }
 )  # fmt: skip
+# Irregular past forms of everyday verbs and the verb each is tried as, when the
+# word is in no document. A verb shorter than three letters is left out.
+QUESTION_IRREGULAR_FORMS: Final[Mapping[str, str]] = {
+    "spent": "spend", "made": "make", "ran": "run", "sold": "sell",
+    "bought": "buy", "paid": "pay", "sent": "send", "built": "build",
+    "took": "take", "gave": "give", "grew": "grow", "fell": "fall",
+    "rose": "rise", "held": "hold", "kept": "keep", "lost": "lose",
+}  # fmt: skip
 # The shortest base form a question word is tried as.
 _MIN_BASE_FORM_LENGTH: Final[int] = 3
 
@@ -152,6 +169,23 @@ def base_form_candidates(word: str) -> tuple[str, ...]:
         for candidate in dict.fromkeys(candidates)
         if len(candidate) >= _MIN_BASE_FORM_LENGTH
     )
+
+
+def derived_form_candidates(word: str) -> tuple[str, ...]:
+    """Return the other forms a lower-case question word is tried as, after its base forms.
+
+    Only a word made of letters has any. An irregular past form is tried as
+    its verb (spent: spend). Then each base form is tried with "ment"
+    (engaged: engagement, engagment). They are tried in this order.
+    """
+    if not word.isalpha():
+        return ()
+    candidates: list[str] = []
+    irregular = QUESTION_IRREGULAR_FORMS.get(word)
+    if irregular is not None:
+        candidates.append(irregular)
+    candidates.extend(form + "ment" for form in base_form_candidates(word))
+    return tuple(dict.fromkeys(candidates))
 
 
 def fold_plural(word: str) -> str:
@@ -253,7 +287,8 @@ class CorpusTermStatistics:
 
         Without question_rule this is the rule before QUESTION_RULE_VERSION:
         only the plural tries. With it, a word that is still in no document is
-        then tried in its base forms, and the first one in a document is used;
+        then tried in its base forms and its other forms, in that order, and
+        the first one in a document is used;
         when none is, a filler word is dropped.
         """
         pairs: list[tuple[str, str]] = []
@@ -267,10 +302,8 @@ class CorpusTermStatistics:
                         term = candidate
                         break
             if question_rule and not self.is_in_index(term):
-                base = next(
-                    (form for form in base_form_candidates(folded) if self.is_in_index(form)),
-                    None,
-                )
+                tries = (*base_form_candidates(folded), *derived_form_candidates(folded))
+                base = next((form for form in tries if self.is_in_index(form)), None)
                 if base is not None:
                     term = base
                 elif raw in QUESTION_FILLER_WORDS or folded in QUESTION_FILLER_WORDS:
@@ -321,6 +354,17 @@ class CorpusTermStatistics:
             if not self.is_in_index(term) and word not in words:
                 words.append(word)
         return tuple(words)
+
+    def has_no_term_in_the_index(self, query: str) -> bool:
+        """Return whether a question has content terms and none of them is in a document.
+
+        The terms are those of question_terms, so a word that meets the index
+        through a plural, a base form or another form counts as in the index,
+        and a dropped filler word does not count at all. A
+        question with no content term gives False: there is nothing to judge.
+        """
+        terms = self.question_terms(query)
+        return bool(terms) and not any(self.is_in_index(term) for term in terms)
 
     def guarded_coverage(self, *, question: QuestionTerms, text: str) -> float:
         """Return the higher of the coverage under the two rules of a question.

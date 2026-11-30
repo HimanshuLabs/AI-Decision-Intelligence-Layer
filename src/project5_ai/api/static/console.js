@@ -655,7 +655,9 @@
 
   // The refusal hint: on a below_relevance_floor refusal, the question words
   // that are in no record. A word that is a stored source value, or holds one,
-  // is left out, so the hint never shows one. Any other answer hides it.
+  // is left out, so the hint never shows one. Any other answer hides it. When
+  // the answer says off_topic (no word of the question is in any record), the
+  // hint says so first. "Off topic" is about the indexed records only.
   function renderNoRecordWords(metadata) {
     const words =
       metadata &&
@@ -674,7 +676,10 @@
       return;
     }
 
-    answerHint.textContent = `These words appear in no record: ${words.join(", ")}`;
+    answerHint.textContent =
+      metadata.off_topic === true
+        ? `Off topic for the indexed records. None of these words appear in any record: ${words.join(", ")}`
+        : `These words appear in no record: ${words.join(", ")}`;
     answerHint.hidden = false;
   }
 

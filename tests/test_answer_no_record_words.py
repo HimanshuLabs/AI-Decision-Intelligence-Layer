@@ -123,7 +123,9 @@ def test_the_hint_changes_nothing_else_of_the_refusal(index_dir: Path, tmp_path:
     without_hint = answer(tmp_path / "no_index", BELOW_FLOOR).model_dump(mode="json")
 
     assert with_hint["answer_metadata"].pop("words_in_no_record") == ["mlops"]
+    assert with_hint["answer_metadata"].pop("off_topic") is True
     assert "words_in_no_record" not in without_hint["answer_metadata"]
+    assert "off_topic" not in without_hint["answer_metadata"]
     assert with_hint == without_hint
     assert (with_hint["status"], with_hint["answer_status"]) == ("empty", "insufficient_evidence")
     assert with_hint["results"] == []

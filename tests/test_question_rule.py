@@ -195,10 +195,11 @@ def test_produced_meets_produce_when_a_record_holds_it_and_is_dropped_otherwise(
     assert without_produce.question_terms("batch produced") == ("batch",)
 
 
-def test_the_filler_words_are_the_twelve_approved_and_are_not_stopwords() -> None:
+def test_the_filler_words_are_the_seventeen_approved_and_are_not_stopwords() -> None:
     assert QUESTION_FILLER_WORDS == {
         "use", "used", "uses", "more", "involved", "produced", "exist", "exists",
         "something", "back", "happened", "got",
+        "ever", "made", "right", "now", "get",
     }  # fmt: skip
     assert QUESTION_FILLER_WORDS.isdisjoint(QUERY_STOPWORDS)
 
@@ -222,7 +223,7 @@ def test_the_record_side_and_keyword_search_are_unchanged() -> None:
         "involved",
     )
     assert TERM_RULE_VERSION == "terms_v1"
-    assert QUESTION_RULE_VERSION == "question_v2"
+    assert QUESTION_RULE_VERSION == "question_v3"
 
 
 @pytest.mark.parametrize("question", NOW_ANSWERED)

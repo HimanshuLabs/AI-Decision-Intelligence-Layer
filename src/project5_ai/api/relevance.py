@@ -34,8 +34,8 @@ that is in no record. The grounding validator is the second line of defence.
 
 What the gate wrongly refuses: an on-topic question that uses two or more
 words the records do not use and that the question rule does not bring to the
-index (a synonym, or an inflection other than a plural or the base forms of
-project5_ai.retrieval.coverage), and an on-topic question whose only index
+index (a synonym, or an inflection other than a plural or the base and other
+forms of project5_ai.retrieval.coverage), and an on-topic question whose only index
 words are common ones together with a word that no record holds, because
 nothing then tells it from a question that is merely dressed in index words.
 A filler word that no record holds ("use", "more", "involved") no longer
