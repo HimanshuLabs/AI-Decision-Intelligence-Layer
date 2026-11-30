@@ -230,6 +230,17 @@ lineage, provider status, and insufficient-evidence behavior. It uses
 `GET /index/summary` for safe aggregate index, embedding, and watermark
 metadata.
 
+Its "Source reads" block shows, for each source, the records read, the slice
+limit and whether the read was truncated; for an index built before reads were
+recorded it says that the reads are not known, and it never guesses.
+The page and the mock answer name each source by its repository name, such as
+ML-Pipeline-Anomaly-Detection; the index, the API contracts and every stored
+`source_project` value keep the stored form.
+The source repository filter is a dropdown (Any,
+Real-time-personalization-pipeline or ML-Pipeline-Anomaly-Detection) that sends
+the stored value. `/console/assets/` serves only `console.css` and
+`console.js`; the page itself is served at `GET /console` only.
+
 `GET /index/summary` intentionally excludes local filesystem paths, source
 input paths, raw vectors, raw index files, prompt content, and full generated
 artifact payloads.

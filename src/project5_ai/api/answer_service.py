@@ -41,7 +41,8 @@ from project5_ai.api.search_service import (
     search_documents_with_local_index,
 )
 from project5_ai.api.source_reads import read_limit_note
-from project5_ai.indexing.index_snapshot import MANIFEST_FILENAME
+from project5_ai.display_names import display_identifier
+from project5_ai.indexing.index_snapshot import MANIFEST_FILENAME, load_verified_term_statistics
 from project5_ai.llm import (
     GroundedAnswerResult,
     GroundedAnswerServiceError,
@@ -52,6 +53,14 @@ from project5_ai.llm import (
 )
 from project5_ai.llm.answer_service import EMPTY_RETRIEVAL_REASON
 from project5_ai.llm.ollama_provider import OLLAMA_DEFAULT_BASE_URL
+from project5_ai.retrieval.coverage import (
+    QUESTION_RULE_VERSION,
+    TERM_RULE_VERSION,
+    CorpusTermStatistics,
+)
+
+# The most words the refusal hint names.
+MAX_NO_RECORD_WORDS = 20
 
 ANSWER_NOT_COMPLETED_MESSAGE = "The answer provider could not complete the request."
 # The relevance gate kept at least one result and min_score then removed all
@@ -243,6 +252,50 @@ def add_read_limit(
     )
 
 
+def no_record_words(query: str, index_path: Path) -> list[str]:
+    """Return the words of a question that are in no record of the index, for the refusal hint.
+
+    The words come from the term statistics of the index, read only when they
+    are verified by hash and counted under the term rule of this code, the
+    statistics the search itself uses. Without them the list is empty. A word
+    that is a stored source value, or holds one as a whole part, is left out,
+    so the hint never shows one. At most MAX_NO_RECORD_WORDS words are given.
+    """
+    stored = load_verified_term_statistics(index_path)
+    if stored is None or stored.term_rule != TERM_RULE_VERSION:
+        return []
+    statistics = CorpusTermStatistics(
+        document_count=stored.document_count,
+        document_frequency=stored.document_frequency,
+    )
+    words = [
+        word for word in statistics.words_in_no_record(query) if display_identifier(word) == word
+    ]
+    return words[:MAX_NO_RECORD_WORDS]
+
+
+def add_question_rule(
+    response: AnswerResponse,
+    *,
+    query: str,
+    index_path: Path,
+) -> AnswerResponse:
+    """Name the question rule in answer_metadata, and add the hint to a floor refusal.
+
+    answer_metadata["question_rule"] is QUESTION_RULE_VERSION on every answer.
+    An answer refused with below_relevance_floor also gets
+    answer_metadata["words_in_no_record"]: the words of the question that are
+    in no record (no_record_words), when there are any. Nothing else of the
+    response changes: not its status, its reason, its answer or its results.
+    """
+    metadata = {**response.answer_metadata, "question_rule": QUESTION_RULE_VERSION}
+    if metadata.get("reason") == BELOW_RELEVANCE_FLOOR_REASON:
+        words = no_record_words(query, index_path)
+        if words:
+            metadata["words_in_no_record"] = words
+    return response.model_copy(update={"answer_metadata": metadata})
+
+
 def answer_with_local_index(
     *,
     request: AnswerRequest,
@@ -287,8 +340,9 @@ def answer_with_local_index(
         ollama_base_url=ollama_base_url,
     )
     # The records in the prompt are the first evidence_count kept results.
-    return add_read_limit(
+    response = add_read_limit(
         response,
         kept_results=retrieval_response.results[: response.evidence_count],
         index_path=Path(index_path),
     )
+    return add_question_rule(response, query=request.query, index_path=Path(index_path))

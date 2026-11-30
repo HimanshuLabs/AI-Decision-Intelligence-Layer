@@ -24,6 +24,7 @@
   const requestSummary = document.getElementById("request-summary");
 
   const answerState = document.getElementById("answer-state");
+  const answerHint = document.getElementById("answer-hint");
   const answerContent = document.getElementById("answer-content");
   const answerMetadata = document.getElementById("answer-metadata");
 
@@ -48,6 +49,108 @@
     lastSuccessfulRetrieval: null,
     answerEvidence: [],
   };
+
+  // The names the page shows for stored source values. This is a copy of
+  // REPOSITORY_NAMES and IDENTIFIER_SEPARATORS in project5_ai/display_names.py;
+  // tests/test_console_page.py checks that the copies are equal. Requests and
+  // the data-evidence-document-id attribute keep the stored values.
+  const REPOSITORY_NAMES = Object.freeze({
+    project1: "Real-time-personalization-pipeline",
+    project2: "Batch-Lakehouse-Marketing-Analytics",
+    project3: "Batch-Lakehouse-Marketing-Analytics",
+    project4: "ML-Pipeline-Anomaly-Detection",
+  });
+  const IDENTIFIER_SEPARATORS = "_.:-/";
+
+  function escapeRegExp(text) {
+    return text.replace(/[.*+?^${}()|[\]\\\-\/]/g, "\\$&");
+  }
+
+  // A value is replaced only where it is a whole part of an identifier: at the
+  // start or the end, or next to a separator. The leading boundary is captured
+  // and kept, the trailing one is a lookahead, so no lookbehind is needed.
+  function wholePartPattern(values) {
+    const separators = `[${escapeRegExp(IDENTIFIER_SEPARATORS)}]`;
+    const alternatives = [...values]
+      .sort((first, second) => second.length - first.length)
+      .map(escapeRegExp)
+      .join("|");
+
+    return new RegExp(`(^|${separators})(${alternatives})(?=$|${separators})`, "g");
+  }
+
+  const STORED_VALUE_PATTERN = wholePartPattern(Object.keys(REPOSITORY_NAMES));
+
+  // Display names that come from exactly one stored value, and that value.
+  // A name two stored values share cannot be turned back, and is sent as typed.
+  const STORED_VALUE_BY_NAME = (() => {
+    const counts = new Map();
+
+    for (const name of Object.values(REPOSITORY_NAMES)) {
+      counts.set(name, (counts.get(name) || 0) + 1);
+    }
+
+    const storedValues = new Map();
+
+    for (const [storedValue, name] of Object.entries(REPOSITORY_NAMES)) {
+      if (counts.get(name) === 1) {
+        storedValues.set(name, storedValue);
+      }
+    }
+
+    return storedValues;
+  })();
+
+  const DISPLAY_NAME_PATTERN = wholePartPattern(STORED_VALUE_BY_NAME.keys());
+
+  function repositoryName(sourceProject) {
+    const value = String(sourceProject);
+    return Object.prototype.hasOwnProperty.call(REPOSITORY_NAMES, value)
+      ? REPOSITORY_NAMES[value]
+      : value;
+  }
+
+  function displayIdentifier(identifier) {
+    return String(identifier).replace(
+      STORED_VALUE_PATTERN,
+      (match, boundary, storedValue) => boundary + REPOSITORY_NAMES[storedValue],
+    );
+  }
+
+  function storedIdentifier(text) {
+    return String(text).replace(
+      DISPLAY_NAME_PATTERN,
+      (match, boundary, name) => boundary + STORED_VALUE_BY_NAME.get(name),
+    );
+  }
+
+  // Rerank details: every string value in display form, except the matched
+  // keywords, which are the words of the question as the user typed them.
+  function displayRerankValue(value, key) {
+    if (key === "matched_keywords") {
+      return value;
+    }
+
+    if (typeof value === "string") {
+      return displayIdentifier(value);
+    }
+
+    if (Array.isArray(value)) {
+      return value.map((item) => displayRerankValue(item, null));
+    }
+
+    if (value && typeof value === "object") {
+      const shown = {};
+
+      for (const [entryKey, entryValue] of Object.entries(value)) {
+        shown[entryKey] = displayRerankValue(entryValue, entryKey);
+      }
+
+      return shown;
+    }
+
+    return value;
+  }
 
   function createElement(tagName, className, textContent) {
     const element = document.createElement(tagName);
@@ -128,6 +231,7 @@
     answerState.textContent =
       "Run successful evidence retrieval before requesting an answer.";
     setAnswerStatus("neutral", "Awaiting evidence");
+    renderNoRecordWords(null);
   }
 
   function buildFilters() {
@@ -138,7 +242,8 @@
       const value = input.value.trim();
 
       if (value) {
-        filters[filterName] = value;
+        filters[filterName] =
+          filterName === "schema_version" ? storedIdentifier(value) : value;
       }
     }
 
@@ -199,6 +304,19 @@
     };
   }
 
+  function displayFilters(filters) {
+    const shown = {};
+
+    for (const [filterName, value] of Object.entries(filters || {})) {
+      shown[filterName] =
+        filterName === "source_project"
+          ? repositoryName(value)
+          : displayIdentifier(value);
+    }
+
+    return shown;
+  }
+
   function summarizeResponse(payload, stage) {
     return {
       stage,
@@ -208,7 +326,7 @@
         top_k: payload.top_k,
         min_score: payload.min_score ?? null,
         rerank: payload.rerank,
-        filters: payload.filters,
+        filters: displayFilters(payload.filters),
         llm_provider: payload.llm_provider ?? null,
       },
       response: {
@@ -263,8 +381,12 @@
     container.append(term, description);
   }
 
-  function appendLineageItem(container, label, value) {
-    const item = createElement("div", "lineage-item");
+  // extraClass is optional; the wide class makes the item span the whole row.
+  function appendLineageItem(container, label, value, extraClass) {
+    const item = createElement(
+      "div",
+      extraClass ? `lineage-item ${extraClass}` : "lineage-item",
+    );
     item.append(
       createElement("span", "lineage-label", label),
       createElement("span", "lineage-value", value),
@@ -340,8 +462,8 @@
 
     appendLineageItem(
       lineage,
-      "Source project",
-      evidenceValue(record, "source_project"),
+      "Source repository",
+      repositoryName(evidenceValue(record, "source_project")),
     );
     appendLineageItem(
       lineage,
@@ -356,7 +478,7 @@
     appendLineageItem(
       lineage,
       "Source record ID",
-      evidenceValue(record, "source_record_id"),
+      displayIdentifier(evidenceValue(record, "source_record_id")),
     );
     appendLineageItem(
       lineage,
@@ -366,7 +488,7 @@
     appendLineageItem(
       lineage,
       "Schema version",
-      evidenceValue(record, "schema_version"),
+      displayIdentifier(evidenceValue(record, "schema_version")),
     );
     appendLineageItem(
       lineage,
@@ -381,7 +503,9 @@
     appendLineageItem(
       lineage,
       "Stable evidence ID",
-      firstDefined(record.document_id, citationFor(record).document_id),
+      displayIdentifier(
+        firstDefined(record.document_id, citationFor(record).document_id),
+      ),
     );
 
     if (
@@ -391,7 +515,8 @@
       appendLineageItem(
         lineage,
         "Rerank details",
-        JSON.stringify(record.rerank_explanation),
+        JSON.stringify(displayRerankValue(record.rerank_explanation, null)),
+        "lineage-item-wide",
       );
     }
 
@@ -528,6 +653,31 @@
     );
   }
 
+  // The refusal hint: on a below_relevance_floor refusal, the question words
+  // that are in no record. A word that is a stored source value, or holds one,
+  // is left out, so the hint never shows one. Any other answer hides it.
+  function renderNoRecordWords(metadata) {
+    const words =
+      metadata &&
+      typeof metadata === "object" &&
+      metadata.reason === "below_relevance_floor" &&
+      Array.isArray(metadata.words_in_no_record)
+        ? metadata.words_in_no_record.filter(
+            (word) =>
+              typeof word === "string" && word && displayIdentifier(word) === word,
+          )
+        : [];
+
+    if (!words.length) {
+      answerHint.textContent = "";
+      answerHint.hidden = true;
+      return;
+    }
+
+    answerHint.textContent = `These words appear in no record: ${words.join(", ")}`;
+    answerHint.hidden = false;
+  }
+
   function renderAnswer(payload) {
     const answerStatus = payload.answer_status || "error";
 
@@ -547,6 +697,7 @@
 
     renderAnswerText(payload.answer, payload.citations);
     renderAnswerMetadata(payload);
+    renderNoRecordWords(payload.answer_metadata);
   }
 
   function appendIndexItem(container, label, value) {
@@ -556,6 +707,88 @@
       createElement("span", "index-value", value),
     );
     container.append(item);
+  }
+
+  function formatCount(value) {
+    return Number.isInteger(value) ? value.toLocaleString("en-US") : "not known";
+  }
+
+  function sourceReadText(read) {
+    let limit = "not known";
+
+    if (read.slice_limit === null) {
+      limit = "no limit";
+    } else if (Number.isInteger(read.slice_limit)) {
+      limit = formatCount(read.slice_limit);
+    }
+
+    let truncated = "not known";
+
+    if (read.truncated === true) {
+      truncated = "yes";
+    } else if (read.truncated === false) {
+      truncated = "no";
+    }
+
+    const parts = [
+      `Records read ${formatCount(read.records_read)}`,
+      `Limit ${limit}`,
+      `Truncated ${truncated}`,
+    ];
+
+    // The read of a source taken from one batch run: the predictions.
+    if ("batch_run_id" in read || "selection_row_count" in read) {
+      let batchRun = "not known";
+
+      if (read.batch_run_id === null) {
+        batchRun = "none";
+      } else if (typeof read.batch_run_id === "string" && read.batch_run_id) {
+        batchRun = read.batch_run_id;
+      }
+
+      parts.push(
+        `Batch run ${batchRun}`,
+        `Selection rows ${formatCount(read.selection_row_count)}`,
+      );
+    }
+
+    return parts.join(" · ");
+  }
+
+  function renderSourceReads(sourceReads, status) {
+    const section = createElement("div", "source-reads-list");
+    section.append(createElement("h3", null, "Source reads"));
+
+    const entries =
+      sourceReads && typeof sourceReads === "object" && !Array.isArray(sourceReads)
+        ? Object.entries(sourceReads)
+            .filter(([, read]) => read && typeof read === "object")
+            .sort(([first], [second]) => (first < second ? -1 : first > second ? 1 : 0))
+        : [];
+
+    if (!entries.length) {
+      section.append(
+        createElement(
+          "p",
+          null,
+          status === "ok"
+            ? "Source reads are not known: this index was built before reads were recorded."
+            : "Source reads are not known.",
+        ),
+      );
+      return section;
+    }
+
+    for (const [sourceId, read] of entries) {
+      const item = createElement("p", null);
+      item.append(
+        createElement("strong", null, `${displayIdentifier(sourceId)}: `),
+        document.createTextNode(sourceReadText(read)),
+      );
+      section.append(item);
+    }
+
+    return section;
   }
 
   function renderIndexSummary(payload) {
@@ -625,6 +858,7 @@
     );
 
     indexSummary.append(grid);
+    indexSummary.append(renderSourceReads(payload.source_reads, payload.status));
 
     const highWatermarks =
       payload.high_watermarks && typeof payload.high_watermarks === "object"
@@ -638,7 +872,7 @@
       for (const [source, watermark] of highWatermarks) {
         const item = createElement("p", null);
         item.append(
-          createElement("strong", null, `${source}: `),
+          createElement("strong", null, `${displayIdentifier(source)}: `),
           document.createTextNode(String(watermark)),
         );
         section.append(item);

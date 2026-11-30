@@ -81,7 +81,10 @@ def test_another_truncated_source_gets_the_plain_clause() -> None:
 
     note, _metadata = read_limit_note(manifest, [REGISTRY])
 
-    assert note == sentence(f"1,500 records of {REGISTRY} (the source holds more)")
+    assert note == sentence(
+        "1,500 records of ML-Pipeline-Anomaly-Detection.postgres.model_metadata "
+        "(the source holds more)"
+    )
 
 
 @pytest.mark.parametrize(

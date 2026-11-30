@@ -11,6 +11,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from project5_ai.api.schemas import IndexBatchRunSourceRead, IndexSourceRead
+from project5_ai.display_names import display_identifier
 from project5_ai.indexing.source_reads import checked_source_read
 
 
@@ -58,7 +59,8 @@ def _read_limit_clause(source_id: str, read: IndexSourceRead) -> str:
         )
     if source_id == USERS_SOURCE_ID:
         return f"the first {read.records_read:,} users the feature API returned (it holds more)"
-    return f"{read.records_read:,} records of {source_id} (the source holds more)"
+    source = display_identifier(source_id)
+    return f"{read.records_read:,} records of {source} (the source holds more)"
 
 
 def read_limit_note(

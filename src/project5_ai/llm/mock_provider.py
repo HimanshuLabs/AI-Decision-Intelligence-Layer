@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from time import perf_counter
 from typing import Any
 
+from project5_ai.display_names import repository_name
 from project5_ai.llm.base import (
     LlmFinishReason,
     LlmGenerationRequest,
@@ -111,7 +112,7 @@ def _build_mock_answer_content(
     else:
         evidence_target = f"document {document_id}"
 
-    source_suffix = f" from {source_project}" if source_project else ""
+    source_suffix = f" from {repository_name(source_project)}" if source_project else ""
 
     return (
         "Mock grounded answer: Highest-ranked evidence identifies "

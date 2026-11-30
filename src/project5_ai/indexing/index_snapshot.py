@@ -449,6 +449,28 @@ def load_index_snapshot(
     return None
 
 
+def load_verified_term_statistics(index_dir: Path) -> StoredTermStatistics | None:
+    """Return the term statistics of a snapshot verified by hash, or None.
+
+    None when there is no index, when it is not verified by hash or names no
+    term statistics, when the bytes read do not match the manifest, or when
+    anything cannot be read or parsed. The bytes that are parsed are the bytes
+    whose hash matches. It never raises: it serves a caller that only shows
+    what the statistics say, such as the refusal hint of POST /answer, and does
+    without them.
+    """
+    try:
+        resolved = resolve_index_snapshot(index_dir, require_vectors=False)
+        if resolved is None or not resolved.verified or resolved.term_statistics_path is None:
+            return None
+        data = resolved.term_statistics_path.read_bytes()
+        if sha256_bytes(data) != resolved.manifest["files_sha256"][TERM_STATISTICS_KEY]:
+            return None
+        return read_term_statistics(index_dir, data)
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def discard_staged_files(index_dir: Path) -> int:
     """Remove staged and temporary files. Return how many were removed."""
     removed = 0

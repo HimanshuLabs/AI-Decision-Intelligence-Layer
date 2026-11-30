@@ -208,7 +208,7 @@ TRIAL_ANSWERS: dict[str, tuple[str, str, list[str], list[str]]] = {
     ),
     "a07_mock_provider_answer": (
         "Mock grounded answer: Highest-ranked evidence identifies source record "
-        "isolation_forest:v004 from project4. [1]",
+        "isolation_forest:v004 from ML-Pipeline-Anomaly-Detection. [1]",
         OUTCOME_SUPPORTED,
         ["[1]"],
         [],
