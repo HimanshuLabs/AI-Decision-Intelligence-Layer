@@ -10,7 +10,7 @@ Run the test suite and Ruff through the container recipe documented in
 [`docs/ci_cd_validation.md`](ci_cd_validation.md#running-tests-locally):
 
 ```bash
-docker run --rm -v "$PWD":/src:ro python:3.14-slim sh -c 'mkdir /w && tar -C /src --exclude=./.venv --exclude=./.git --exclude=./data/generated --exclude=./.venv-airflow --exclude=./.airflow-local -cf - . | tar -C /w -xf - && cd /w && pip install -q pip==25.3 && pip install -q -e ".[dev]" && python -m pytest -q -p no:cacheprovider && python -m ruff check .'
+docker run --rm -v "$PWD":/src:ro python:3.14-slim sh -c 'mkdir /w && tar -C /src --exclude=./.venv --exclude=./.git --exclude=./data/generated --exclude=./.venv-airflow --exclude=./.airflow-local -cf - . | tar -C /w -xf - && cd /w && pip install -q pip==25.3 && pip install -q -e ".[dev]" --constraint constraints.txt && python -m pytest -q -p no:cacheprovider && python -m ruff check .'
 ```
 
 Every `python ...` command in this runbook runs inside the container recipe above, never on the host.
@@ -522,7 +522,7 @@ run_p4() {
     -v "${GEN:-$PWD/data/generated}":/generated \
     -v "$PGPASS":/run/project4.pgpass:ro \
     -e PGPASSFILE=/run/project4.pgpass \
-    python:3.14-slim sh -c 'mkdir /tmp/w && tar -C /src --exclude=./.venv --exclude=./.git --exclude=./data/generated --exclude=./.venv-airflow --exclude=./.airflow-local -cf - . | tar -C /tmp/w -xf - && ln -s /generated /tmp/w/data/generated && cd /tmp/w && python -m venv /tmp/venv && /tmp/venv/bin/pip install -q pip==25.3 && /tmp/venv/bin/pip install -q -e ".[project4]" && /tmp/venv/bin/python scripts/run_local_pipeline.py --repo-root . --mode project4 --pretty '"$*"
+    python:3.14-slim sh -c 'mkdir /tmp/w && tar -C /src --exclude=./.venv --exclude=./.git --exclude=./data/generated --exclude=./.venv-airflow --exclude=./.airflow-local -cf - . | tar -C /tmp/w -xf - && ln -s /generated /tmp/w/data/generated && cd /tmp/w && python -m venv /tmp/venv && /tmp/venv/bin/pip install -q pip==25.3 && /tmp/venv/bin/pip install -q -e ".[project4]" --constraint constraints.txt && /tmp/venv/bin/python scripts/run_local_pipeline.py --repo-root . --mode project4 --pretty '"$*"
 }
 
 run_p4
@@ -559,7 +559,7 @@ run_mode() {   # run_mode sample|project1 [pipeline options]
     --user "$(id -u):$(id -g)" -e HOME=/tmp \
     -v "$PWD":/src:ro \
     -v "${GEN:-$PWD/data/generated}":/generated \
-    python:3.14-slim sh -c 'mkdir /tmp/w && tar -C /src --exclude=./.venv --exclude=./.git --exclude=./data/generated --exclude=./.venv-airflow --exclude=./.airflow-local -cf - . | tar -C /tmp/w -xf - && ln -s /generated /tmp/w/data/generated && cd /tmp/w && python -m venv /tmp/venv && /tmp/venv/bin/pip install -q pip==25.3 && /tmp/venv/bin/pip install -q -e . && /tmp/venv/bin/python scripts/run_local_pipeline.py --repo-root . --mode '"$mode"' --pretty '"$*"
+    python:3.14-slim sh -c 'mkdir /tmp/w && tar -C /src --exclude=./.venv --exclude=./.git --exclude=./data/generated --exclude=./.venv-airflow --exclude=./.airflow-local -cf - . | tar -C /tmp/w -xf - && ln -s /generated /tmp/w/data/generated && cd /tmp/w && python -m venv /tmp/venv && /tmp/venv/bin/pip install -q pip==25.3 && /tmp/venv/bin/pip install -q -e . --constraint constraints.txt && /tmp/venv/bin/python scripts/run_local_pipeline.py --repo-root . --mode '"$mode"' --pretty '"$*"
 }
 
 run_mode project1
@@ -624,8 +624,8 @@ swap it in. A fresh directory cannot hold a stale record.
    pass.
 
 Rebuild the image (`docker compose -f docker-compose.api.yml build api`) only when
-`src/`, `scripts/search_vector_index.py`, `config/prompts.yaml`, `pyproject.toml`
-or `README.md` changed. The index is never in the image.
+`src/`, `scripts/search_vector_index.py`, `config/prompts.yaml`, `pyproject.toml`,
+`constraints.txt` or `README.md` changed. The index is never in the image.
 
 ### Operator validation sequence
 

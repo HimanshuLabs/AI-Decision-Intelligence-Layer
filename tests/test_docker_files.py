@@ -43,12 +43,12 @@ def test_dockerfile_uses_project_api_entrypoint() -> None:
 
     assert "FROM python:3.14-slim" in text
     assert "WORKDIR /app" in text
-    assert "COPY pyproject.toml README.md ./" in text
+    assert "COPY pyproject.toml README.md constraints.txt ./" in text
     assert "COPY src ./src" in text
     assert "RUN mkdir -p scripts config" in text
     assert "COPY scripts/search_vector_index.py ./scripts/search_vector_index.py" in text
     assert "COPY config/prompts.yaml ./config/prompts.yaml" in text
-    assert "python -m pip install --no-cache-dir ." in text
+    assert "python -m pip install --no-cache-dir --constraint constraints.txt ." in text
     assert "EXPOSE 8005" in text
     assert "project5_ai.api.app:app" in text
     assert '--host", "0.0.0.0"' in text

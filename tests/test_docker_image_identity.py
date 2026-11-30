@@ -26,7 +26,7 @@ def test_the_base_image_is_pinned_by_digest() -> None:
 
 def test_the_image_runs_as_uid_10001_after_the_install() -> None:
     lines = instructions()
-    install = lines.index("RUN python -m pip install --no-cache-dir .")
+    install = lines.index("RUN python -m pip install --no-cache-dir --constraint constraints.txt .")
 
     assert lines.count("USER 10001") == 1
     user = lines.index("USER 10001")

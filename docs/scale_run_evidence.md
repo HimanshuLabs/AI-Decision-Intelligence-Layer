@@ -143,7 +143,7 @@ Mock provider, hybrid search, rerank, top 5. Details and rules are in
 | holdout, on-topic (run once, totals only) | 24 of 24 |
 | holdout, off-topic (run once, totals only) | 24 of 24 refused, no provider call |
 
-The test suite (2180 tests) passes; it runs on the sample index, not on this one.
+The test suite (2184 tests) passes; it runs on the sample index, not on this one.
 
 ## Contracts
 

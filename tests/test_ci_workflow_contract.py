@@ -44,7 +44,7 @@ def test_workflow_runs_app_validation_without_external_services() -> None:
     assert "app-validation:" in workflow
     assert 'python-version: "3.14"' in workflow
     assert "python -m pip install --upgrade pip==25.3" in workflow
-    assert 'python -m pip install -e ".[dev]"' in workflow
+    assert 'python -m pip install -e ".[dev]" --constraint constraints.txt' in workflow
     assert "python -m pytest -q" in workflow
     assert "python -m ruff check ." in workflow
 
