@@ -78,8 +78,12 @@
 
               <div class="form-grid">
                 <label class="field" for="source_project">
-                  Source project
-                  <input id="source_project" name="source_project" type="text" />
+                  Source repository
+                  <select id="source_project" name="source_project">
+                    <option value="" selected>Any</option>
+                    <option value="project1">Real-time-personalization-pipeline</option>
+                    <option value="project4">ML-Pipeline-Anomaly-Detection</option>
+                  </select>
                 </label>
 
                 <label class="field" for="source_system">
@@ -117,7 +121,7 @@
                     id="event_timestamp_start"
                     name="event_timestamp_start"
                     type="text"
-                    placeholder="2026-06-01T00:00:00+00:00"
+                    placeholder="YYYY-MM-DDThh:mm:ss+00:00"
                   />
                 </label>
 
@@ -127,7 +131,7 @@
                     id="event_timestamp_end"
                     name="event_timestamp_end"
                     type="text"
-                    placeholder="2026-06-30T23:59:59+00:00"
+                    placeholder="YYYY-MM-DDThh:mm:ss+00:00"
                   />
                 </label>
               </div>
@@ -182,6 +186,8 @@
           <p id="answer-state" class="answer-state" aria-live="polite">
             Run successful evidence retrieval before requesting an answer.
           </p>
+
+          <p id="answer-hint" class="answer-hint" hidden></p>
 
           <div id="answer-content" class="answer-content">
             No grounded answer has been requested.

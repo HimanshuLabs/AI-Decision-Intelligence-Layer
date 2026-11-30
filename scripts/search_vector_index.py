@@ -35,6 +35,7 @@ from project5_ai.indexing.index_snapshot import (  # noqa: E402
 from project5_ai.retrieval.coverage import (  # noqa: E402
     TERM_RULE_VERSION,
     CorpusTermStatistics,
+    QuestionTerms,
 )
 from project5_ai.retrieval.filters import RetrievalMetadataFilters  # noqa: E402
 from project5_ai.retrieval.hybrid import (  # noqa: E402
@@ -578,15 +579,16 @@ def emit_results(
     summary: str,
     payloads: list[dict[str, Any]],
     statistics: CorpusTermStatistics,
-    query_terms: tuple[str, ...],
+    query_terms: QuestionTerms,
 ) -> None:
     """Print one JSON document with --json, otherwise a summary line and JSON lines.
 
-    Every result gets its query term coverage first, in both output modes.
+    Every result gets its query term coverage first, in both output modes: the
+    guarded coverage, the higher of the two rules of the question.
     """
     for payload in payloads:
-        payload[SEARCH_RESULT_COVERAGE_KEY] = statistics.coverage(
-            query_terms=query_terms,
+        payload[SEARCH_RESULT_COVERAGE_KEY] = statistics.guarded_coverage(
+            question=query_terms,
             text=str(payload.get("text") or ""),
         )
 
@@ -620,7 +622,7 @@ def run() -> int:
             raise FileNotFoundError(f"missing vector index file: {index_dir / MANIFEST_FILENAME}")
         manifest = snapshot.manifest
         statistics = term_statistics_for_snapshot(snapshot)
-        query_terms = statistics.question_terms(args.query)
+        query_terms = statistics.question_term_pair(args.query)
         candidate_count = candidate_pool_size(top_k=args.top_k, rerank=args.rerank)
         filter_mapping = parse_filter_mapping(args.filter)
         vector_filter = build_search_filter(

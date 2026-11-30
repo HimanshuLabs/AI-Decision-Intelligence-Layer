@@ -106,7 +106,7 @@ def test_mock_provider_generates_deterministic_grounded_response() -> None:
     assert result.finish_reason is LlmFinishReason.STOP
     assert result.content == (
         "Mock grounded answer: Highest-ranked evidence identifies source record "
-        "evt_sample_001 from project1. [1]"
+        "evt_sample_001 from Real-time-personalization-pipeline. [1]"
     )
     assert "Answer only from retrieved evidence." not in result.content
     assert (

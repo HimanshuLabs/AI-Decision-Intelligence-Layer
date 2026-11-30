@@ -45,6 +45,17 @@ identifier with underscores is not a term of that record: "sample" is not in a
 record that only says "events_sample", and "v003" is not in a record that only
 says "feature_schema_v003".
 
+The question rule (QUESTION_RULE_VERSION) goes two steps further, again only
+for a question word that is in no document. The word is tried in its base
+forms, so "flagged" meets "flag", "produced" meets "produce" and "anomalous"
+meets "anomaly"; a base form is used only when it is in a document, and a word
+with a digit or an underscore is never changed. A word that is still in no
+document is dropped when it is one of a few ordinary words (QUESTION_FILLER_WORDS),
+so "Which sample event involved sku_009?" is not held back by "involved". The
+coverage of a result is the higher of its coverage under this rule and under
+the plural tries alone (guarded_coverage), so no question scores lower than it
+did before the question rule. The terms of a record are not changed by it.
+
 The search script computes the coverage, because it holds the corpus. It does
 not change ranking and it does not use or change the keyword tokenizer.
 
@@ -92,6 +103,55 @@ MAX_OUT_OF_INDEX_SHARE_OF_QUESTION: Final[float] = 0.25
 MAX_DOCUMENT_SHARE_OF_A_RARE_TERM: Final[float] = 0.25
 # The plural endings a question word is tried without, shortest first.
 _PLURAL_ENDINGS: Final[tuple[str, ...]] = ("s", "es")
+
+# The name of the rule that turns a question into terms: the plural tries, the
+# base forms and the filler words of question_terms. It changes nothing in the
+# terms of a record, so it is separate from TERM_RULE_VERSION and an index
+# needs no rebuild when it changes. POST /answer reports it in answer_metadata.
+QUESTION_RULE_VERSION: Final[str] = "question_v2"
+# Ordinary words of a question that are dropped when no record holds them, after
+# the base-form try. They are not query stopwords: keyword search keeps them,
+# so its ranking is unchanged, and a record that holds one still meets it.
+QUESTION_FILLER_WORDS: Final[frozenset[str]] = frozenset(
+    {
+        "use", "used", "uses", "more", "involved", "produced", "exist", "exists",
+        "something", "back", "happened", "got",
+    }
+)  # fmt: skip
+# The shortest base form a question word is tried as.
+_MIN_BASE_FORM_LENGTH: Final[int] = 3
+
+
+def base_form_candidates(word: str) -> tuple[str, ...]:
+    """Return the base forms a lower-case question word is tried as, in order.
+
+    Only a word made of letters has any. A word ending in "ed" is tried
+    without "d", without "ed", and without "ed" and a doubled last letter
+    (produced: produce; rolled: roll; flagged: flag). A word ending in "ous"
+    is tried with "y" for "ous", then without "ous" (anomalous: anomaly). A
+    word ending in "ing" is tried without "ing", then with "e" for "ing"
+    (training: train; scoring: score). A form shorter than three letters is
+    never tried.
+    """
+    if not word.isalpha():
+        return ()
+    candidates: list[str] = []
+    if word.endswith("ed"):
+        stem = word[:-2]
+        candidates.extend((word[:-1], stem))
+        if len(stem) >= 2 and stem[-1] == stem[-2]:
+            candidates.append(stem[:-1])
+    elif word.endswith("ous"):
+        stem = word[:-3]
+        candidates.extend((stem + "y", stem))
+    elif word.endswith("ing"):
+        stem = word[:-3]
+        candidates.extend((stem, stem + "e"))
+    return tuple(
+        candidate
+        for candidate in dict.fromkeys(candidates)
+        if len(candidate) >= _MIN_BASE_FORM_LENGTH
+    )
 
 
 def fold_plural(word: str) -> str:
@@ -150,6 +210,14 @@ def _raw_and_folded_content_terms(query: str) -> list[tuple[str, str]]:
 
 
 @dataclass(frozen=True, slots=True)
+class QuestionTerms:
+    """The content terms of one question under the plural rule and under the question rule."""
+
+    plural_rule: tuple[str, ...]
+    question_rule: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class CorpusTermStatistics:
     """In how many documents of the corpus each term appears."""
 
@@ -180,15 +248,16 @@ class CorpusTermStatistics:
         frequency = self.document_frequency.get(term, 0)
         return 0 < frequency <= MAX_DOCUMENT_SHARE_OF_A_RARE_TERM * self.document_count
 
-    def question_terms(self, query: str) -> tuple[str, ...]:
-        """Return the content terms of a question as this corpus knows them.
+    def _words_and_terms(self, query: str, *, question_rule: bool) -> list[tuple[str, str]]:
+        """Return (word as typed, lower-cased; term) for the content terms of a question.
 
-        They are the terms content_terms gives, with one difference. A word
-        made of letters that is in no document is tried again without "s" and
-        then without "es", and the first form that is in a document is used.
-        So a plural that the folding left alone still meets its singular.
+        Without question_rule this is the rule before QUESTION_RULE_VERSION:
+        only the plural tries. With it, a word that is still in no document is
+        then tried in its base forms, and the first one in a document is used;
+        when none is, a filler word is dropped.
         """
-        terms: list[str] = []
+        pairs: list[tuple[str, str]] = []
+        seen: set[str] = set()
         for raw, folded in _raw_and_folded_content_terms(query):
             term = folded
             if not self.is_in_index(term) and raw.isalpha() and len(raw) >= _MIN_FOLD_LENGTH:
@@ -197,9 +266,73 @@ class CorpusTermStatistics:
                     if candidate != raw and self.is_in_index(candidate):
                         term = candidate
                         break
-            if term not in terms:
-                terms.append(term)
-        return tuple(terms)
+            if question_rule and not self.is_in_index(term):
+                base = next(
+                    (form for form in base_form_candidates(folded) if self.is_in_index(form)),
+                    None,
+                )
+                if base is not None:
+                    term = base
+                elif raw in QUESTION_FILLER_WORDS or folded in QUESTION_FILLER_WORDS:
+                    continue
+            if term not in seen:
+                seen.add(term)
+                pairs.append((raw, term))
+        return pairs
+
+    def question_terms(self, query: str) -> tuple[str, ...]:
+        """Return the content terms of a question as this corpus knows them.
+
+        They are the terms content_terms gives, with three differences, all for
+        a word that is in no document; a word that a document holds is never
+        changed. A word made of letters is tried again without "s" and then
+        without "es", so a plural that the folding left alone still meets its
+        singular. A word still in no document is tried in its base forms (see
+        base_form_candidates), and the first one in a document is used. A word
+        still in no document after that is dropped when it is a filler word.
+        """
+        return tuple(term for _word, term in self._words_and_terms(query, question_rule=True))
+
+    def plural_question_terms(self, query: str) -> tuple[str, ...]:
+        """Return the content terms of a question under the rule before the question rule.
+
+        Only the plural tries of question_terms apply. The guarded coverage
+        takes the higher of the coverage under these terms and under
+        question_terms, so no question loses what it had before.
+        """
+        return tuple(term for _word, term in self._words_and_terms(query, question_rule=False))
+
+    def question_term_pair(self, query: str) -> QuestionTerms:
+        """Return the terms of a question under both rules, for guarded_coverage."""
+        return QuestionTerms(
+            plural_rule=self.plural_question_terms(query),
+            question_rule=self.question_terms(query),
+        )
+
+    def words_in_no_record(self, query: str) -> tuple[str, ...]:
+        """Return the words of a question whose term is in no document, in order, once each.
+
+        A word is given as typed, lower-cased ("mlOps" gives "mlops"), not in
+        its folded form. A word that met the index through a plural try or a
+        base form, and a filler word that was dropped, is not one of them.
+        """
+        words: list[str] = []
+        for word, term in self._words_and_terms(query, question_rule=True):
+            if not self.is_in_index(term) and word not in words:
+                words.append(word)
+        return tuple(words)
+
+    def guarded_coverage(self, *, question: QuestionTerms, text: str) -> float:
+        """Return the higher of the coverage under the two rules of a question.
+
+        This is the query_term_coverage of a search result. The question rule
+        can only add to what a question had before: a base form that is in the
+        index but not in this record would otherwise lower the share.
+        """
+        new = self.coverage(query_terms=question.question_rule, text=text)
+        if question.plural_rule == question.question_rule:
+            return new
+        return max(self.coverage(query_terms=question.plural_rule, text=text), new)
 
     def coverage(self, *, query_terms: Sequence[str], text: str) -> float:
         """Return the weighted share of the query terms that the text contains, 0 to 1.

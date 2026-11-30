@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -114,6 +114,21 @@ READY_STATUS = "ready"
 NOT_READY_STATUS = "not_ready"
 CONSOLE_STATIC_DIRECTORY = Path(__file__).resolve().parent / "static"
 CONSOLE_PAGE_PATH = CONSOLE_STATIC_DIRECTORY / "console.html"
+CONSOLE_ASSET_NAMES = frozenset({"console.css", "console.js"})
+
+
+class ConsoleAssets(StaticFiles):
+    """The stylesheet and the script of the console, and no other file of its directory.
+
+    The page itself is served by GET /console only.
+    """
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        """Answer 404 for any path but the two assets, else serve it as StaticFiles does."""
+        if path not in CONSOLE_ASSET_NAMES:
+            raise HTTPException(status_code=404)
+        return await super().get_response(path, scope)
+
 
 DocumentSearchHandler = Callable[
     [DocumentSearchRequest, ApiRequestContext],
@@ -601,7 +616,7 @@ def create_app(
 
     app.mount(
         "/console/assets",
-        StaticFiles(directory=str(CONSOLE_STATIC_DIRECTORY)),
+        ConsoleAssets(directory=str(CONSOLE_STATIC_DIRECTORY)),
         name="decision-console-assets",
     )
 

@@ -330,18 +330,25 @@ button:disabled {
   background: #0a1322;
 }
 
-.lineage-grid dt {
+.lineage-label {
+  display: block;
   margin-bottom: 0.25rem;
   color: var(--muted);
   font-size: 0.68rem;
   text-transform: uppercase;
 }
 
-.lineage-grid dd {
+.lineage-value {
+  display: block;
   overflow-wrap: anywhere;
   margin: 0;
   font-family: var(--mono);
   font-size: 0.74rem;
+}
+
+/* An item that spans the whole row, whatever the number of columns. */
+.lineage-grid .lineage-item-wide {
+  grid-column: 1 / -1;
 }
 
 .rerank-block {
@@ -401,6 +408,12 @@ button:disabled {
 .answer-state {
   margin: 0.75rem 0;
   line-height: 1.55;
+}
+
+.answer-hint {
+  margin: -0.25rem 0 0.75rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
 }
 
 .answer-controls {
@@ -507,18 +520,21 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 
-.watermark-list {
+.watermark-list,
+.source-reads-list {
   margin-top: 0.9rem;
   padding-top: 0.8rem;
   border-top: 1px solid var(--panel-border);
 }
 
-.watermark-list h3 {
+.watermark-list h3,
+.source-reads-list h3 {
   margin: 0 0 0.55rem;
   font-size: 0.9rem;
 }
 
-.watermark-list p {
+.watermark-list p,
+.source-reads-list p {
   margin: 0.4rem 0;
   overflow-wrap: anywhere;
 }

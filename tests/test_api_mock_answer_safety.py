@@ -119,7 +119,7 @@ def test_answer_endpoint_mock_provider_does_not_echo_prompt_content() -> None:
     assert payload["citations"] == ["[1]"]
     assert answer == (
         "Mock grounded answer: Highest-ranked evidence identifies source record "
-        "evt_sample_001 from project1. [1]"
+        "evt_sample_001 from Real-time-personalization-pipeline. [1]"
     )
 
     for forbidden_text in (

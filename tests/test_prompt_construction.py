@@ -556,5 +556,5 @@ def test_the_mock_answer_for_the_forged_record_is_unchanged(
     assert payload["citations"] == ["[1]"]
     assert payload["answer"] == (
         "Mock grounded answer: Highest-ranked evidence identifies source record "
-        "isolation_forest:v998 from project4. [1]"
+        "isolation_forest:v998 from ML-Pipeline-Anomaly-Detection. [1]"
     )

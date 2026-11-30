@@ -122,6 +122,29 @@ The browser uses the existing API contracts. It does not directly access local
 index files, raw vectors, prompts, secrets, arbitrary filesystem paths, or LLM
 provider endpoints.
 
+The index panel has a "Source reads" block built from the `source_reads` of
+`GET /index/summary`: one row per source with `records_read`, `slice_limit`
+("no limit" when null) and `truncated`, and for the predictions source
+`batch_run_id` and `selection_row_count`. When an index is present and
+`source_reads` is empty, it says the reads are not known because the index was
+built before they were recorded; without an index it says only that they are not
+known.
+
+The page and the mock answer show each source by its repository name
+(`project1` as Real-time-personalization-pipeline, `project2` and `project3` as
+Batch-Lakehouse-Marketing-Analytics, `project4` as ML-Pipeline-Anomaly-Detection),
+also inside identifiers such as `project4.postgres.model_metadata`. This is
+display only: the index, the request and response contracts and every stored
+value are unchanged.
+
+The source repository filter is a dropdown of Any,
+Real-time-personalization-pipeline and ML-Pipeline-Anomaly-Detection; it sends
+the stored `source_project` value. The schema version filter accepts the
+displayed form and sends the stored value.
+
+`/console/assets/` serves only `console.css` and `console.js`; any other path
+under it, `console.html` included, is a 404.
+
 This route is intentionally excluded from OpenAPI because it serves HTML rather
 than an API contract.
 
@@ -217,6 +240,21 @@ least one of which occurs in at most a quarter of the documents.
   A word that a record holds only inside an identifier with underscores is not
   a term of that record: "v003" is not in a record that only says
   `feature_schema_v003`.
+- A question word found in no document, after the plural tries, is tried in its
+  base form: without "d" or "ed", or with "ed" and a doubled last letter removed
+  (flagged meets flag, produced meets produce); "ous" becomes "y" or goes
+  (anomalous meets anomaly); "ing" goes, with or without a final "e". A base form
+  is used only when it is in a document and has at least three letters. A word
+  with a digit or an underscore is never changed.
+- These ordinary words are dropped from the question when no document holds
+  them: use, used, uses, more, involved, produced, exist, exists, something,
+  back, happened, got. This set is not the stopword list, so keyword search and
+  its ranking are unchanged. The coverage of a result is the higher of its
+  coverage under these rules and under the plural tries alone, so no question
+  scores lower than before; `/retrieve`, `/documents/search` and `/answer` all
+  get that one value from the search.
+- The question rule is `question_v2`, reported as `answer_metadata.question_rule`.
+  The record side, `terms_v1`, is unchanged, so the index needs no rebuild.
 
 At start the service log gains one line with the event `service.settings`: the
 host and the port of the Ollama address, the relevance floor and the two limits
@@ -677,6 +715,20 @@ Expected behavior:
 - `answer_metadata.provider_called=false`.
 
 The provider is not called when there is no retrieved evidence.
+
+When the answer is refused with `below_relevance_floor`,
+`answer_metadata.words_in_no_record` lists the question's words that are in no
+record, as typed and lower-cased, at most 20. They come from the verified
+`term_statistics.json` of the index; without it the list is left out. A word
+that is a stored source value is never listed. The console shows them as
+"These words appear in no record: …". Nothing else in the response changes:
+not the status code, the reason, the answer or the results.
+
+A question with an injected instruction stays refused: the instruction adds
+several words that no record holds and that are neither filler words nor base
+forms of index words. They make up more than a quarter of the question's
+content terms, so they are not left out of the share and pull every record
+below the floor.
 
 
 ## Request fields

@@ -97,6 +97,7 @@ from datetime import UTC, datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
+from project5_ai.display_names import repository_name
 from project5_ai.llm.base import LlmValidationError
 from project5_ai.llm.prompts import (
     DEFAULT_INSUFFICIENT_EVIDENCE_MESSAGE,
@@ -736,7 +737,13 @@ def _build_evidence_index(evidence: RetrievedEvidenceForPrompt) -> _EvidenceInde
     id_scan = _scan(
         evidence.document_id + "\n" + _metadata_text(metadata, RECORD_ID_METADATA_KEYS)
     )
-    generic_scan = _scan(_metadata_text(metadata, GENERIC_METADATA_KEYS))
+    # The repository name of the source project counts as the stored value does:
+    # it is supported, never record-specific.
+    stored_project = metadata.get("source_project")
+    project_name = (
+        repository_name(stored_project.strip()) if isinstance(stored_project, str) else ""
+    )
+    generic_scan = _scan(_metadata_text(metadata, GENERIC_METADATA_KEYS) + "\n" + project_name)
     time_scan = _scan(_metadata_text(metadata, ("event_timestamp",)))
     fields = _labelled_fields(evidence.text)
     source_project = metadata.get("source_project")
