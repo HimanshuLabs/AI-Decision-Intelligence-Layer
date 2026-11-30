@@ -41,6 +41,7 @@ The API image contains only the runtime files required by the API:
 
 - README.md
 - pyproject.toml
+- constraints.txt
 - src/
 - scripts/search_vector_index.py
 - config/prompts.yaml
@@ -94,11 +95,13 @@ The build context should remain small because .dockerignore excludes virtual
 environments, generated artifacts, Airflow runtime state, caches, logs, and
 environment files.
 
+The image installs its dependencies with `--constraint constraints.txt`, so a rebuild installs the same versions; to move a version, change it there, rebuild and run the checks.
+
 ## Run
 
 Start the API container. Compose builds the image when it does not exist yet;
 after a change to `src/`, `scripts/search_vector_index.py`, `config/prompts.yaml`,
-`pyproject.toml` or `README.md`, build it again first (above). The index is not
+`pyproject.toml`, `constraints.txt` or `README.md`, build it again first (above). The index is not
 in the image, so a new index needs only a restart (`up -d --force-recreate api`).
 
     docker compose -f docker-compose.api.yml up -d api

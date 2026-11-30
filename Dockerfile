@@ -7,13 +7,13 @@ WORKDIR /app
 
 RUN python -m pip install --upgrade "pip==25.3"
 
-COPY pyproject.toml README.md ./
+COPY pyproject.toml README.md constraints.txt ./
 COPY src ./src
 RUN mkdir -p scripts config
 COPY scripts/search_vector_index.py ./scripts/search_vector_index.py
 COPY config/prompts.yaml ./config/prompts.yaml
 
-RUN python -m pip install --no-cache-dir .
+RUN python -m pip install --no-cache-dir --constraint constraints.txt .
 
 ARG REVISION=unknown
 LABEL org.opencontainers.image.revision=$REVISION \

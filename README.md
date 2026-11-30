@@ -33,7 +33,7 @@ as check names, counts and hashes, is in
 [`docs/scale_run_evidence.md`](docs/scale_run_evidence.md).
 
 Scope: synthetic data, one local machine (16 threads), not production. CI builds
-and tests the code on the two-record sample index (2180 tests); it does not
+and tests the code on the two-record sample index (2184 tests); it does not
 prove the scale. The scale evidence is this one local run.
 
 ### Running at scale

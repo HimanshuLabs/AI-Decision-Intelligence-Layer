@@ -50,6 +50,8 @@ python -m ruff check .
 
 This validates the local-first application, retrieval stack, API tests, answer tests, Prometheus metrics tests, RAG evaluation tests, and documentation contract tests.
 
+The job installs with `--constraint constraints.txt`, so the runtime dependencies install at the same versions as in the image; to move a version, change it there, rebuild and run the checks.
+
 ### Docker build
 
 The Docker job validates the API compose file and builds the AI-Decision-Intelligence-Layer API image:
@@ -96,7 +98,7 @@ disposable `python:3.14-slim` container, matching the CI Python version. Do not 
 From the repository root:
 
 ```bash
-docker run --rm -v "$PWD":/src:ro python:3.14-slim sh -c 'mkdir /w && tar -C /src --exclude=./.venv --exclude=./.git --exclude=./data/generated --exclude=./.venv-airflow --exclude=./.airflow-local -cf - . | tar -C /w -xf - && cd /w && pip install -q pip==25.3 && pip install -q -e ".[dev]" && python -m pytest -q -p no:cacheprovider && python -m ruff check .'
+docker run --rm -v "$PWD":/src:ro python:3.14-slim sh -c 'mkdir /w && tar -C /src --exclude=./.venv --exclude=./.git --exclude=./data/generated --exclude=./.venv-airflow --exclude=./.airflow-local -cf - . | tar -C /w -xf - && cd /w && pip install -q pip==25.3 && pip install -q -e ".[dev]" --constraint constraints.txt && python -m pytest -q -p no:cacheprovider && python -m ruff check .'
 ```
 
 The recipe:
