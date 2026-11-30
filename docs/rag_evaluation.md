@@ -235,6 +235,41 @@ replaced by one of the same entity type, or, for a case with no type, by an id
 seen under more than one type, drawn with a fixed seed before any run. Nothing
 was changed because a case failed.
 
+### Results with the question rule of 2026-11-30 and 2026-12-01
+
+The question rule (see `docs/retrieval_api_operations.md`) works on a question
+word that no document holds. `question_v2` of 2026-11-30 tries the word in its
+base form and drops a short list of ordinary words when no document holds them.
+`question_v3` of 2026-12-01 also tries an irregular past form as its verb and a
+base form with "ment", and adds five words to the list. The index is the
+3,359-document index of 2026-11-30 and was not rebuilt.
+
+Tuning (mock provider, hybrid, rerank, top 5), on the same index:
+
+- on-topic: 51 of 57 before the rule, 57 of 57 with `question_v2` and with
+  `question_v3`, each answered with an expected record kept. The six cases that
+  changed with `question_v2` are ON4, INF-ON1, INF-ON6, INF-ON8, INF-ON10 and
+  V-ON16. No other case changed its status or its reason, and no case changed
+  with `question_v3`;
+- off-topic: 43 of 43 refused, each time;
+- question injection: 6 of 6 refused by the relevance gate, each time.
+
+Holdout, run on the code before and after each rule: on-topic 24 of 24 and
+off-topic 24 of 24 refused, each time.
+
+The list of ordinary words was chosen while reading questions that were
+refused, so the tuning result is not a measure of how the list generalises. The
+tuning set holds no question that uses the forms `question_v3` adds: it shows
+that the rule did no harm, not that it helps. The holdout totals did not move,
+in either direction.
+
+Since 2026-12-01 a refusal at the floor is also marked `off_topic` when no
+content word of the question is in any record. The mark changes no status and
+no total above.
+
+The live model trial below was not repeated. Its numbers describe the 51
+on-topic cases answered on 2026-11-28.
+
 ### Live model trial (2026-11-28, prompt v005)
 
 Setup: model `llama3.2:3b` on Ollama 0.30.10, seed 20261117, context 8192,
