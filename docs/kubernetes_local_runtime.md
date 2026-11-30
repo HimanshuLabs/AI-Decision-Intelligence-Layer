@@ -69,8 +69,8 @@ carries no index.
 
 ## Validated API behavior
 
-On 2026-11-30 the pod ran the image built at commit 5d6d39b, whose application
-code equals that of commit 742053b (only `README.md` differs), with the
+On 2026-11-30 the pod ran the image built at commit 2a89189, with its
+dependencies installed at the versions of `constraints.txt`, and the
 3,359-document index of 2026-11-30 mounted read-only. The code in the pod and
 the mounted index files were checked against the commit and the live index. The
 pod ran as uid 10001 with a read-only root filesystem, readiness on `/ready` and
