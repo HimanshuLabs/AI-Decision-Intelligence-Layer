@@ -778,7 +778,9 @@ def _has_another_status(
 
 def _build_evidence_index(evidence: RetrievedEvidenceForPrompt) -> _EvidenceIndex:
     metadata = evidence.metadata
-    text_scan = _scan(evidence.text)
+    # The record is read with the same number words as the answer: a record that
+    # says "one model per entity type" supports an answer that quotes it.
+    text_scan = _scan(_number_words_as_digits(evidence.text))
     id_scan = _scan(
         evidence.document_id + "\n" + _metadata_text(metadata, RECORD_ID_METADATA_KEYS)
     )

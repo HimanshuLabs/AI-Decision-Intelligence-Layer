@@ -17,7 +17,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol, runtime_checkable
 
 from project5_ai.api.schemas import RetrievedDocument, RetrieveResponse
 from project5_ai.llm.answer_validation import (
@@ -26,6 +26,7 @@ from project5_ai.llm.answer_validation import (
     validate_generated_answer,
 )
 from project5_ai.llm.base import (
+    LlmGenerationRequest,
     LlmGenerationResult,
     LlmProvider,
     LlmProviderError,
@@ -50,6 +51,25 @@ GROUNDING_REJECTED_REASON = "grounding_rejected"
 EMPTY_RETRIEVAL_REASON = "empty_retrieval"
 PROMPT_REJECTED_REASON = "prompt_rejected"
 EVIDENCE_TOO_LARGE_REASON = "evidence_exceeds_prompt_limit"
+
+
+@runtime_checkable
+class EvidenceAnswerProvider(Protocol):
+    """A provider that answers from the evidence records and the question, not a prompt.
+
+    The prompt is still built, so the same records are kept and cited, and the
+    answer is checked by the grounding validator like any other.
+    """
+
+    def generate_from_evidence(
+        self,
+        request: LlmGenerationRequest,
+        *,
+        question: str,
+        evidence: Sequence[RetrievedEvidenceForPrompt],
+    ) -> LlmGenerationResult:
+        """Return the answer to the question from the evidence records."""
+        ...
 
 
 class GroundedAnswerStatus(StrEnum):
@@ -430,7 +450,15 @@ def generate_grounded_answer(
         )
 
     try:
-        generation_result = provider.generate(generation_request)
+        if isinstance(provider, EvidenceAnswerProvider):
+            # A provider that answers from the records themselves, not the prompt.
+            generation_result = provider.generate_from_evidence(
+                generation_request,
+                question=retrieval_response.query,
+                evidence=evidence,
+            )
+        else:
+            generation_result = provider.generate(generation_request)
     except LlmProviderError as exc:
         raise GroundedAnswerServiceError(
             f"LLM generation failed: {provider.provider_key}"
