@@ -69,15 +69,15 @@ carries no index.
 
 ## Validated API behavior
 
-On 2026-12-01 the pod ran the image built at commit 3305564, with its
+On 2026-12-01 the pod ran the image built at commit 8cc82f1, with its
 dependencies installed at the versions of `constraints.txt`, and the
-3,359-document index of 2026-11-30 mounted read-only. The code in the pod and
+4,794-document index of 2026-12-01 mounted read-only. The code in the pod and
 the mounted index files were checked against the commit and the live index. The
 pod ran as uid 10001 with a read-only root filesystem, readiness on `/ready` and
 0 restarts. Through a port-forward on 127.0.0.1:8006, `/ready` returned 200,
-`/index/summary` reported 3,359 documents, a mock answer returned `ok`, and
+`/index/summary` reported 4,794 documents, a mock answer returned `ok`, and
 `scripts/smoke_api.py` passed all five checks. The same check passed on
-2026-11-28 with the 3,271-document index of that day.
+2026-11-30 with the 3,359-document index of that day.
 
 The earlier sample check used the two-record sample index. Using a temporary
 local port-forward from 127.0.0.1:8006 to the ClusterIP Service, the following
