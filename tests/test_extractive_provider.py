@@ -54,6 +54,12 @@ USER_FEATURES = (
     "Domain tag: feature_store. User id: 11. Total events: 37. Purchase count: 1. "
     "Search count: 5."
 )
+CAMPAIGN_10 = (
+    "Batch-Lakehouse-Marketing-Analytics campaign performance record 10 from "
+    "mart_campaign_performance. Domain tag: marketing_campaigns. Campaign id: 10. Campaign name: "
+    "Google Search New Arrivals 10. Channel: google. ROAS the ad platform reports: 2.0501. "
+    "Return on ad spend (ROAS): 4.3968."
+)
 RANKING = (
     "Batch-Lakehouse-Marketing-Analytics KPI summary product_ranking: products by revenue. "
     "Domain tag: marketing_kpi_summary. In order of product revenue, top first. "
@@ -134,6 +140,22 @@ def test_ranking_question_is_answered_from_the_ranking_record() -> None:
 
     assert answer == (
         "In order of product revenue, top first. Rank 1: Velvora Shampoo, INR 4498584.51. [2]"
+    )
+
+
+def test_a_label_that_spells_out_the_question_word_wins_a_tie() -> None:
+    records = evidence(CAMPAIGN_10, entities=("mart_campaign_performance",))
+    stats = statistics(CAMPAIGN_10, USER_FEATURES)
+
+    assert extractive_answer("What is the ROAS of campaign 10?", records, stats) == (
+        "Campaign id: 10. Campaign name: Google Search New Arrivals 10. "
+        "Return on ad spend (ROAS): 4.3968. [1]"
+    )
+    assert extractive_answer(
+        "What ROAS does the ad platform report for campaign 10?", records, stats
+    ) == (
+        "Campaign id: 10. Campaign name: Google Search New Arrivals 10. "
+        "ROAS the ad platform reports: 2.0501. [1]"
     )
 
 
