@@ -786,7 +786,19 @@ Each is described in the module named with it.
 
 The search also places a record that holds the whole question (query term
 coverage 1) before records that hold a part of it; below that the order of
-the search is unchanged. Keyword search looks for the forms the question rule
+the search is unchanged. When the question names no id, the records that hold
+the whole question are ordered further: the summary of a whole source
+(`campaign_totals`, `revenue_totals`) first, then a summary of one group of it
+(one channel, one month), then records about one row. "What is the return on
+ad spend?" then leads with the totals record; before this order it led with
+the record of one planned campaign that had no spend, and a model answered
+that the figure was not defined.
+
+The grounding validator reads two more word forms in an answer, and still
+requires each in the cited record: a counting number word from one to twelve
+is read as its digit ("two sessions"), and the spaced form of a status that
+the record writes with underscores is read as that status ("rolled back" for
+`rolled_back`). Keyword search looks for the forms the question rule
 gave the words of the question. One search now takes about twice as long as
 before, about one second on the index of 2026-12-01, because every record the
 keyword search matched is scored for coverage.

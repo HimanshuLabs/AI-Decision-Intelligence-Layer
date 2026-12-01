@@ -31,6 +31,7 @@ from project5_ai.api.named_ids import named_ids, record_holds  # noqa: E402
 from project5_ai.api.totals import (  # noqa: E402
     is_summary_record,
     is_totals_question,
+    summary_rank,
     without_totals_words,
 )
 from project5_ai.embeddings import deterministic_text_embedding  # noqa: E402
@@ -629,6 +630,7 @@ def search_snapshot(
     candidate_count: int,
     keyword_query: str,
     coverage_of: Callable[[str], float],
+    summaries_first: bool = False,
 ) -> tuple[str, list[dict[str, Any]]]:
     """Search one snapshot in the mode of the arguments; return the summary line and the results."""
     summary, payloads = _search_snapshot_pool(
@@ -638,8 +640,11 @@ def search_snapshot(
         candidate_count=candidate_count,
         keyword_query=keyword_query,
         coverage_of=coverage_of,
+        summaries_first=summaries_first,
     )
-    return summary, most_covering_first(payloads, coverage_of=coverage_of)[: args.top_k]
+    return summary, most_covering_first(
+        payloads, coverage_of=coverage_of, summaries_first=summaries_first
+    )[: args.top_k]
 
 
 def holds_whole_question(payload: dict[str, Any]) -> bool:
@@ -648,17 +653,36 @@ def holds_whole_question(payload: dict[str, Any]) -> bool:
 
 
 def most_covering_first(
-    payloads: list[dict[str, Any]], *, coverage_of: Callable[[str], float]
+    payloads: list[dict[str, Any]],
+    *,
+    coverage_of: Callable[[str], float],
+    summaries_first: bool = False,
 ) -> list[dict[str, Any]]:
-    """Order the candidates of one search by how much of the question each holds.
+    """Order the candidates of one search: records that hold the whole question first.
 
-    The record that holds more of the question's weighted terms comes first;
-    records that hold the same share keep the order the search gave them. Each
+    A record that holds the whole question (coverage 1) comes before one that
+    holds a part of it; otherwise the order the search gave is kept. Each
     result gets its query term coverage here.
+
+    With summaries_first, among the records that hold the whole question the
+    summary of a whole source comes first, then a summary of one group of it,
+    then a record about one row. This is for a question
+    that names no id: "What is the return on ad spend?" asks about the source
+    as a whole, and the record of one campaign that happens to rank first (a
+    planned campaign with no spend, say) does not answer it. A summary that
+    holds only a part of the question is not moved.
     """
     for payload in payloads:
         payload[SEARCH_RESULT_COVERAGE_KEY] = coverage_of(str(payload.get("text") or ""))
-    return sorted(payloads, key=lambda payload: not holds_whole_question(payload))
+    return sorted(
+        payloads,
+        key=lambda payload: (
+            not holds_whole_question(payload),
+            summary_rank(str(payload.get("text") or ""))
+            if summaries_first and holds_whole_question(payload)
+            else 0,
+        ),
+    )
 
 
 def keyword_candidates_by_coverage(
@@ -667,6 +691,7 @@ def keyword_candidates_by_coverage(
     query: str,
     candidate_count: int,
     coverage_of: Callable[[str], float],
+    summaries_first: bool = False,
 ) -> list[KeywordSearchResult]:
     """Return the keyword candidates of a search: most of the question first, then keyword score.
 
@@ -682,7 +707,16 @@ def keyword_candidates_by_coverage(
     matched = keyword_index.search(
         KeywordSearchRequest(query=query, top_k=keyword_index.document_count)
     )
-    ordered = sorted(matched, key=lambda result: (coverage_of(result.text) < 1.0, result.rank))
+    ordered = sorted(
+        matched,
+        key=lambda result: (
+            coverage_of(result.text) < 1.0,
+            summary_rank(result.text)
+            if summaries_first and coverage_of(result.text) >= 1.0
+            else 0,
+            result.rank,
+        ),
+    )
     return [
         dataclasses.replace(result, rank=rank)
         for rank, result in enumerate(ordered[:candidate_count], start=1)
@@ -697,6 +731,7 @@ def _search_snapshot_pool(
     candidate_count: int,
     keyword_query: str,
     coverage_of: Callable[[str], float],
+    summaries_first: bool = False,
 ) -> tuple[str, list[dict[str, Any]]]:
     """Search one snapshot; return the summary line and every candidate, reranked when asked."""
     if args.mode == "hybrid":
@@ -730,6 +765,7 @@ def _search_snapshot_pool(
             query=keyword_query,
             candidate_count=candidate_count,
             coverage_of=coverage_of,
+            summaries_first=summaries_first,
         )
 
         vector_candidates = []
@@ -815,6 +851,7 @@ def _search_snapshot_pool(
             query=keyword_query,
             candidate_count=candidate_count,
             coverage_of=coverage_of,
+            summaries_first=summaries_first,
         )
 
         payloads = [
@@ -946,6 +983,7 @@ def named_records_first(
     candidate_count: int,
     keyword_query: str,
     coverage_of: Callable[[str], float],
+    summaries_first: bool = False,
     payloads: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
     """Place the records that hold an id the question names before every other result.
@@ -970,6 +1008,7 @@ def named_records_first(
         candidate_count=candidate_count,
         keyword_query=keyword_query,
         coverage_of=coverage_of,
+        summaries_first=summaries_first,
     )
     for payload in first:
         payload[NAMED_FIRST_KEY] = True
@@ -1009,6 +1048,10 @@ def run() -> int:
             dict.fromkeys([args.query, *query_terms.question_rule, *query_terms.plural_rule])
         )
 
+        # A question that names no id is about a source as a whole: summary
+        # records that hold the whole question come before records of one row.
+        summaries_first = not named_ids(args.query)
+
         @functools.cache
         def coverage_of(text: str) -> float:
             return statistics.guarded_coverage(question=query_terms, text=text)
@@ -1020,6 +1063,7 @@ def run() -> int:
             candidate_count=candidate_count,
             keyword_query=keyword_query,
             coverage_of=coverage_of,
+            summaries_first=summaries_first,
         )
         payloads = named_records_first(
             args=args,
@@ -1028,6 +1072,7 @@ def run() -> int:
             candidate_count=candidate_count,
             keyword_query=keyword_query,
             coverage_of=coverage_of,
+            summaries_first=summaries_first,
             payloads=payloads,
         )
         emit_results(
