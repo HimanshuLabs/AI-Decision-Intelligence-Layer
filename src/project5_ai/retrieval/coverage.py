@@ -60,12 +60,24 @@ Since question_v3 a word that is still in no document after its base forms is
 tried in its other forms before the filler step (derived_form_candidates): an
 irregular past form meets its verb, so "spent" meets "spend", and a base form
 is tried with "ment", so "engaged" meets "engagement". A form is used only when
-it is in a document. Two words of a question are not joined into a name the
-records write with an underscore: "rolled back" does not meet "rolled_back",
-because the search would still not look for that name.
+it is in a document.
 
-The search script computes the coverage, because it holds the corpus. It does
-not change ranking and it does not use or change the keyword tokenizer.
+Since question_v4 three more things hold, all on the question side. A base
+form is also tried with "ing", so "trained" meets "training". A plural of three
+letters is tried without its "s", so "ads" meets "ad". And neighbouring words
+of a question are joined into the name the records write with underscores,
+before every other try: "funnel days" meets "funnel_day", "product view count"
+meets "product_view_count" and "rolled back" meets "rolled_back"; the joined
+name then stands in for its words. The search now looks for these forms too
+(see below), which is why the joined names, built and taken out again on
+2026-12-01, could come back.
+
+The search script computes the coverage, because it holds the corpus. Since
+question_v4 the search uses it in two places: keyword search also looks for the
+terms the question rule gave the question, and a record that holds the whole
+question (coverage 1) is placed before the records that hold a part of it,
+among the keyword candidates and among the results. Below coverage 1 the order
+of the search is unchanged. The keyword tokenizer is not used or changed.
 
 The document frequencies are counted once, by the index build, and stored with
 the index; see TERM_RULE_VERSION. A search reads them and counts nothing. It
@@ -116,7 +128,7 @@ _PLURAL_ENDINGS: Final[tuple[str, ...]] = ("s", "es")
 # base forms and the filler words of question_terms. It changes nothing in the
 # terms of a record, so it is separate from TERM_RULE_VERSION and an index
 # needs no rebuild when it changes. POST /answer reports it in answer_metadata.
-QUESTION_RULE_VERSION: Final[str] = "question_v3"
+QUESTION_RULE_VERSION: Final[str] = "question_v4"
 # Ordinary words of a question that are dropped when no record holds them, after
 # the base-form try. They are not query stopwords: keyword search keeps them,
 # so its ranking is unchanged, and a record that holds one still meets it.
@@ -135,6 +147,11 @@ QUESTION_IRREGULAR_FORMS: Final[Mapping[str, str]] = {
     "took": "take", "gave": "give", "grew": "grow", "fell": "fall",
     "rose": "rise", "held": "hold", "kept": "keep", "lost": "lose",
 }  # fmt: skip
+# A plural of this length is tried without its "s" under the question rule
+# (ads: ad). The plural rule leaves a word this short alone.
+_SHORT_PLURAL_LENGTH: Final[int] = 3
+# How many neighbouring words of a question are tried as one joined name, longest first.
+_JOINED_NAME_SIZES: Final[tuple[int, ...]] = (3, 2)
 # The shortest base form a question word is tried as.
 _MIN_BASE_FORM_LENGTH: Final[int] = 3
 
@@ -176,7 +193,8 @@ def derived_form_candidates(word: str) -> tuple[str, ...]:
 
     Only a word made of letters has any. An irregular past form is tried as
     its verb (spent: spend). Then each base form is tried with "ment"
-    (engaged: engagement, engagment). They are tried in this order.
+    (engaged: engagement, engagment), and then with "ing" (trained: training).
+    They are tried in this order.
     """
     if not word.isalpha():
         return ()
@@ -184,7 +202,9 @@ def derived_form_candidates(word: str) -> tuple[str, ...]:
     irregular = QUESTION_IRREGULAR_FORMS.get(word)
     if irregular is not None:
         candidates.append(irregular)
-    candidates.extend(form + "ment" for form in base_form_candidates(word))
+    base_forms = base_form_candidates(word)
+    candidates.extend(form + "ment" for form in base_forms)
+    candidates.extend(form + "ing" for form in base_forms)
     return tuple(dict.fromkeys(candidates))
 
 
@@ -293,7 +313,10 @@ class CorpusTermStatistics:
         """
         pairs: list[tuple[str, str]] = []
         seen: set[str] = set()
-        for raw, folded in _raw_and_folded_content_terms(query):
+        content = _raw_and_folded_content_terms(query)
+        if question_rule:
+            content = self._with_joined_names(content)
+        for raw, folded in content:
             term = folded
             if not self.is_in_index(term) and raw.isalpha() and len(raw) >= _MIN_FOLD_LENGTH:
                 for ending in _PLURAL_ENDINGS:
@@ -301,6 +324,15 @@ class CorpusTermStatistics:
                     if candidate != raw and self.is_in_index(candidate):
                         term = candidate
                         break
+            if (
+                question_rule
+                and not self.is_in_index(term)
+                and raw.isalpha()
+                and len(raw) == _SHORT_PLURAL_LENGTH
+                and raw.endswith("s")
+                and self.is_in_index(raw[:-1])
+            ):
+                term = raw[:-1]
             if question_rule and not self.is_in_index(term):
                 tries = (*base_form_candidates(folded), *derived_form_candidates(folded))
                 base = next((form for form in tries if self.is_in_index(form)), None)
@@ -312,6 +344,35 @@ class CorpusTermStatistics:
                 seen.add(term)
                 pairs.append((raw, term))
         return pairs
+
+    def _with_joined_names(self, pairs: list[tuple[str, str]]) -> list[tuple[str, str]]:
+        """Replace neighbouring words of a question by the joined name the index holds.
+
+        A source writes some names as one term with underscores (funnel_day,
+        product_view_count, rolled_back); a question writes them as words.
+        Three and then two neighbouring content words are joined with "_", as
+        terms and as typed, and when a document holds the joined name it
+        stands in for its words. Words that form no such name are unchanged.
+        This comes before every other try, so a word of a name is never
+        dropped as a filler word first ("rolled back").
+        """
+        joined: list[tuple[str, str]] = []
+        position = 0
+        while position < len(pairs):
+            for size in _JOINED_NAME_SIZES:
+                group = pairs[position : position + size]
+                if len(group) < size:
+                    continue
+                names = ("_".join(term for _raw, term in group), "_".join(raw for raw, _ in group))
+                name = next((name for name in names if self.is_in_index(name)), None)
+                if name is not None:
+                    joined.append((" ".join(raw for raw, _term in group), name))
+                    position += size
+                    break
+            else:
+                joined.append(pairs[position])
+                position += 1
+        return joined
 
     def question_terms(self, query: str) -> tuple[str, ...]:
         """Return the content terms of a question as this corpus knows them.

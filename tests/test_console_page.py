@@ -66,6 +66,7 @@ def test_the_source_repository_filter_is_a_select_of_single_valued_names() -> No
     assert options == [
         {"value": "", "selected": " selected", "label": "Any"},
         {"value": "project1", "selected": None, "label": REPOSITORY_NAMES["project1"]},
+        {"value": "project3", "selected": None, "label": REPOSITORY_NAMES["project3"]},
         {"value": "project4", "selected": None, "label": REPOSITORY_NAMES["project4"]},
     ]
     assert 'id="source_project" name="source_project" type="text"' not in CONSOLE_HTML

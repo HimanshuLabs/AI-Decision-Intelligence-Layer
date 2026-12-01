@@ -26,6 +26,23 @@ What counts as a named id (the words are matched case-insensitively):
   "user_001" or "evt_sample_001": a record holds it when it is one of the
   record's terms.
 
+A named entity can also need a record of one kind. The question says which:
+
+- "anomalous", "anomaly", "flagged" or "prediction" next to an entity and its
+  number ("Is user 42 anomalous?") asks about a prediction, so a prediction
+  record must hold the id ("Entity type: user. Entity id: 42.");
+- "feature" or "features" ("What features does user 22246 have?") asks about a
+  user feature record, so a record "user feature record 22246 from" must hold it;
+- "drift", "drifted" or "drifting" next to a model version ("Is there drift for
+  v006?") asks about a drift check, so a drift record ("Event type: drift.")
+  must hold the version.
+
+A record of another kind that holds the id does not count for that kind: user
+42 has a feature record and no prediction, so nothing may be said about whether
+user 42 is anomalous. The label of such a missing id names the kind:
+"user 42 (prediction)". A question that uses none of these words asks for no
+kind, and any record that holds the id counts, as before.
+
 Only these forms are checked. A number on its own ("top 5"), a date, a score
 or a word without a digit is never a named id, so the rule cannot refuse a
 question that names nothing. The rule changes nothing that was retrieved or
@@ -53,7 +70,28 @@ _ENTITY_PATTERN = re.compile(
 _VERSION_PATTERN = re.compile(r"(?<![a-z0-9_])v\d{1,6}(?![a-z0-9_])", re.IGNORECASE)
 # Entity types the lakehouse mart records name as "<Type> id: <number>.".
 _MART_ENTITY_TYPES = frozenset({"campaign", "product", "customer"})
+# Where a question is split into parts for the kind words.
+_PART_PATTERN = re.compile(r"\band\b|[,;]", re.IGNORECASE)
 _IDENTIFIER_PATTERN = re.compile(r"\b(?=\w*[a-z])(?=\w*\d)\w+_\w+\b", re.IGNORECASE)
+
+
+# The kinds of record a question can ask for, and the question terms that ask for each.
+KIND_PREDICTION: Final[str] = "prediction"
+KIND_FEATURES: Final[str] = "features"
+KIND_DRIFT: Final[str] = "drift"
+_ENTITY_KIND_TERMS: Final[dict[str, frozenset[str]]] = {
+    KIND_PREDICTION: frozenset({"anomalous", "anomaly", "flagged", "prediction"}),
+    KIND_FEATURES: frozenset({"feature"}),
+}
+_VERSION_KIND_TERMS: Final[dict[str, frozenset[str]]] = {
+    KIND_DRIFT: frozenset({"drift", "drifted", "drifting"}),
+}
+# How the text of a record shows its kind.
+_KIND_PATTERNS: Final[dict[str, re.Pattern[str]]] = {
+    KIND_PREDICTION: re.compile(r"\bprediction record\b"),
+    KIND_FEATURES: re.compile(r"\buser feature record\b"),
+    KIND_DRIFT: re.compile(r"\bEvent type: drift\."),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,18 +141,75 @@ def record_holds(named: NamedId, text: str) -> bool:
     return any(re.search(pattern, text) for pattern in patterns)
 
 
+def _kinds_in(text: str, kind_terms: dict[str, frozenset[str]]) -> list[str]:
+    terms = text_terms(text)
+    return [kind for kind, words in kind_terms.items() if terms & words]
+
+
+def kinds_asked_for(query: str, named: NamedId) -> tuple[str, ...]:
+    """Return the kinds of record a question asks for about one named id, in a fixed order.
+
+    An entity with a number can be asked about as a prediction or as features;
+    a model version as drift. An identifier such as "sku_009" is asked for no kind.
+
+    A kind word belongs to the ids of its own part of the question; the parts
+    are split at "and", "," and ";". A part with a kind word and no id of its
+    own gives the word to the ids of the part before it, or, at the start of a
+    question, to those of the part after it. So "Does user 42 have features and
+    is user 22246 anomalous?" asks for features of user 42 and for a prediction
+    of user 22246, and "Does user 11 have features and an anomalous
+    prediction?" asks for both about user 11.
+    """
+    if named.entity_type is not None:
+        kind_terms = _ENTITY_KIND_TERMS
+    elif _VERSION_PATTERN.fullmatch(named.value):
+        kind_terms = _VERSION_KIND_TERMS
+    else:
+        return ()
+    asked: list[str] = []
+    waiting: list[str] = []
+    in_last_part_with_ids = False
+    for part in _PART_PATTERN.split(query):
+        kinds = _kinds_in(part, kind_terms)
+        part_ids = named_ids(part)
+        if part_ids:
+            in_last_part_with_ids = any(other.label == named.label for other in part_ids)
+            if in_last_part_with_ids:
+                asked.extend([*waiting, *kinds])
+            waiting = []
+        elif in_last_part_with_ids:
+            asked.extend(kinds)
+        else:
+            waiting.extend(kinds)
+    return tuple(kind for kind in kind_terms if kind in asked)
+
+
+def record_is_of_kind(kind: str, text: str) -> bool:
+    """Return whether a record text is a record of the given kind."""
+    return _KIND_PATTERNS[kind].search(text) is not None
+
+
 def named_ids_not_in_records(query: str, texts: Iterable[str]) -> list[str]:
     """Return the labels of the ids a question names that no given record holds, at most ten.
 
-    A question that names no id gives an empty list, whatever the records.
+    A question that names no id gives an empty list, whatever the records. An
+    id the question asks about as one kind of record (kinds_asked_for) must be
+    held by a record of that kind; when only records of another kind hold it,
+    the label names the kind: "user 42 (prediction)".
     """
     names = named_ids(query)
     if not names:
         return []
     record_texts: Sequence[str] = list(texts)
-    missing = [
-        named.label
-        for named in names
-        if not any(record_holds(named, text) for text in record_texts)
-    ]
+    missing: list[str] = []
+    for named in names:
+        holders = [text for text in record_texts if record_holds(named, text)]
+        if not holders:
+            missing.append(named.label)
+            continue
+        missing.extend(
+            f"{named.label} ({kind})"
+            for kind in kinds_asked_for(query, named)
+            if not any(record_is_of_kind(kind, text) for text in holders)
+        )
     return missing[:MAX_NAMED_IDS_NOT_FOUND]

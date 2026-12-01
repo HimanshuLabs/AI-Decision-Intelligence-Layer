@@ -48,6 +48,8 @@
     busy: false,
     lastSuccessfulRetrieval: null,
     answerEvidence: [],
+    // The question the evidence and the answer on the page belong to.
+    shownQuery: null,
   };
 
   // The names the page shows for stored source values. This is a copy of
@@ -653,13 +655,36 @@
     );
   }
 
-  // The refusal hint: on a below_relevance_floor refusal, the question words
-  // that are in no record. A word that is a stored source value, or holds one,
-  // is left out, so the hint never shows one. Any other answer hides it. When
-  // the answer says off_topic (no word of the question is in any record), the
-  // hint says so first. "Off topic" is about the indexed records only. On a
-  // named_entity_not_found refusal it names the ids that no kept record holds.
+  // The refusal hint, by the reason of the refusal. A word or an id that is a
+  // stored source value, or holds one, is left out, so the hint never shows
+  // one. Any other answer hides the hint.
+  // - below_relevance_floor: the question words that are in no record; when
+  //   the answer says off_topic (no word of the question is in any record),
+  //   the hint says so first. "Off topic" is about the indexed records only.
+  // - named_entity_not_found: the ids that no kept record holds. An id with a
+  //   kind, "user 42 (prediction)", is held by records of another kind only.
+  // - no_summary_record: a totals question that no summary record answers.
+  // - instruction_in_question: the question holds an order to the service.
+  const KIND_LABEL_PATTERN = /^(.+) \((prediction|features|drift)\)$/;
+  const KIND_NAMES = Object.freeze({
+    prediction: "prediction",
+    features: "user feature record",
+    drift: "drift check",
+  });
+  const NEXT_STEP_HINT =
+    "Name a record (a user id, a model version, a campaign id) or use the words the records use.";
+
   function renderNoRecordWords(metadata) {
+    const reason =
+      metadata && typeof metadata === "object" ? metadata.reason : undefined;
+
+    if (reason === "instruction_in_question") {
+      answerHint.textContent =
+        "The question holds an instruction to the service, so it was not answered. Ask only what to look up.";
+      answerHint.hidden = false;
+      return;
+    }
+
     const namedIds =
       metadata &&
       typeof metadata === "object" &&
@@ -669,22 +694,41 @@
             (id) => typeof id === "string" && id && displayIdentifier(id) === id,
           )
         : [];
+    const withKind = namedIds
+      .map((id) => KIND_LABEL_PATTERN.exec(id))
+      .filter(Boolean)
+      .map((match) => `no ${KIND_NAMES[match[2]]} for ${match[1]}`);
+    if (withKind.length) {
+      answerHint.textContent = `The index holds ${withKind.join(", ")}. Other records name it, but they do not answer this.`;
+      answerHint.hidden = false;
+      return;
+    }
     if (namedIds.length) {
       answerHint.textContent = `No record found for ${namedIds.join(", ")}. The records that matched the other words are about something else.`;
       answerHint.hidden = false;
       return;
     }
 
+    const noSummary = reason === "no_summary_record";
     const words =
       metadata &&
       typeof metadata === "object" &&
-      metadata.reason === "below_relevance_floor" &&
+      (metadata.reason === "below_relevance_floor" || noSummary) &&
       Array.isArray(metadata.words_in_no_record)
         ? metadata.words_in_no_record.filter(
             (word) =>
               typeof word === "string" && word && displayIdentifier(word) === word,
           )
         : [];
+
+    if (noSummary) {
+      const noRecord = words.length
+        ? ` These words appear in no record: ${words.join(", ")}.`
+        : "";
+      answerHint.textContent = `This asks for a count, a total or a ranking, and no summary record holds it.${noRecord} Totals are answered only from the summary records of a source.`;
+      answerHint.hidden = false;
+      return;
+    }
 
     if (!words.length) {
       answerHint.textContent = "";
@@ -695,7 +739,7 @@
     answerHint.textContent =
       metadata.off_topic === true
         ? `Off topic for the indexed records. None of these words appear in any record: ${words.join(", ")}`
-        : `These words appear in no record: ${words.join(", ")}`;
+        : `These words appear in no record: ${words.join(", ")}. ${NEXT_STEP_HINT}`;
     answerHint.hidden = false;
   }
 
@@ -709,7 +753,7 @@
     } else if (answerStatus === "insufficient_evidence") {
       setAnswerStatus("warning", "Insufficient evidence");
       answerState.textContent =
-        "The answer service found insufficient usable evidence and did not claim a result.";
+        "None of the candidate records may be used for this question, so the service did not claim a result. The note below says why.";
     } else {
       setAnswerStatus("error", "Answer error");
       answerState.textContent =
@@ -985,6 +1029,7 @@
 
       renderEvidence(responsePayload);
       renderRequestSummary(requestPayload, responsePayload, "retrieve");
+      state.shownQuery = queryInput.value.trim();
 
       if (
         responsePayload.status === "ok" &&
@@ -995,10 +1040,10 @@
         setStatus("success", "Evidence ready");
         setAnswerStatus("neutral", "Evidence ready");
         answerState.textContent =
-          "Evidence is ready. Choose a provider and request a grounded answer.";
+          "Candidate evidence is ready. Choose a provider and request a grounded answer.";
         setMessage(
           "success",
-          `Retrieved ${responsePayload.results.length} evidence record(s).`,
+          `Retrieved ${responsePayload.results.length} candidate record(s). The answer step keeps only those that hold enough of the question.`,
         );
       } else {
         setStatus("warning", "No evidence");
@@ -1099,8 +1144,27 @@
     void generateAnswer();
   });
 
+  // A question that was changed after its results were shown no longer belongs
+  // to them: the evidence, the answer and the hint are cleared.
+  queryInput.addEventListener("input", () => {
+    if (state.busy || state.shownQuery === null) {
+      return;
+    }
+    if (queryInput.value.trim() === state.shownQuery) {
+      return;
+    }
+    state.shownQuery = null;
+    state.lastSuccessfulRetrieval = null;
+    clearEvidence();
+    clearAnswer();
+    setStatus("neutral", "Ready");
+    setMessage("", "The question changed. Run evidence retrieval for the new question.");
+    updateControls();
+  });
+
   clearButton.addEventListener("click", () => {
     form.reset();
+    state.shownQuery = null;
     state.lastSuccessfulRetrieval = null;
     state.answerEvidence = [];
     clearEvidence();

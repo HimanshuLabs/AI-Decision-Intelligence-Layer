@@ -223,7 +223,7 @@ def test_the_record_side_and_keyword_search_are_unchanged() -> None:
         "involved",
     )
     assert TERM_RULE_VERSION == "terms_v1"
-    assert QUESTION_RULE_VERSION == "question_v3"
+    assert QUESTION_RULE_VERSION == "question_v4"
 
 
 @pytest.mark.parametrize("question", NOW_ANSWERED)
@@ -291,8 +291,7 @@ def test_the_words_in_no_record_are_as_typed_lower_cased_and_once_each(
 ) -> None:
     assert statistics.words_in_no_record("show something from mlOps") == ("mlops",)
     assert statistics.words_in_no_record("mlops MLOPS zebra mlops") == ("mlops", "zebra")
-    assert statistics.words_in_no_record("Why was model version v007 rolled back?") == (
-        "rolled",
-    )
+    # "rolled back" meets the joined name rolled_back of the index since question_v4
+    assert statistics.words_in_no_record("Why was model version v007 rolled back?") == ()
     assert statistics.words_in_no_record("Which users had anomalous predictions?") == ()
     assert statistics.words_in_no_record("model version v007") == ()

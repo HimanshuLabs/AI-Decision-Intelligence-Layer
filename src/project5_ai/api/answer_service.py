@@ -19,6 +19,10 @@ from pathlib import Path
 
 from project5_ai.api.dependencies import ApiRequestContext
 from project5_ai.api.named_ids import NAMED_ENTITY_NOT_FOUND_REASON, named_ids_not_in_records
+from project5_ai.api.question_instructions import (
+    INSTRUCTION_IN_QUESTION_REASON,
+    holds_an_instruction,
+)
 from project5_ai.api.relevance import (
     BELOW_RELEVANCE_FLOOR_REASON,
     DEFAULT_RELEVANCE_GATE,
@@ -42,6 +46,7 @@ from project5_ai.api.search_service import (
     search_documents_with_local_index,
 )
 from project5_ai.api.source_reads import read_limit_note
+from project5_ai.api.totals import NO_SUMMARY_RECORD_REASON, TOTALS_WORDS, is_totals_question
 from project5_ai.display_names import display_identifier
 from project5_ai.indexing.index_snapshot import MANIFEST_FILENAME, load_verified_term_statistics
 from project5_ai.llm import (
@@ -274,7 +279,9 @@ def _hint_statistics(index_path: Path) -> CorpusTermStatistics | None:
 def _shown_words(statistics: CorpusTermStatistics, query: str) -> list[str]:
     """Return the words in no record that the hint may show: no stored source value."""
     return [
-        word for word in statistics.words_in_no_record(query) if display_identifier(word) == word
+        word
+        for word in statistics.words_in_no_record(query)
+        if display_identifier(word) == word and word not in TOTALS_WORDS
     ]
 
 
@@ -303,7 +310,8 @@ def _is_off_topic(statistics: CorpusTermStatistics, query: str) -> bool:
     """
     if not statistics.has_no_term_in_the_index(query):
         return False
-    return _shown_words(statistics, query) == list(statistics.words_in_no_record(query))
+    in_no_record = list(statistics.words_in_no_record(query))
+    return [word for word in in_no_record if display_identifier(word) == word] == in_no_record
 
 
 def is_off_topic(query: str, index_path: Path) -> bool:
@@ -336,7 +344,7 @@ def add_question_rule(
     metadata = {**response.answer_metadata, "question_rule": QUESTION_RULE_VERSION}
     statistics = (
         _hint_statistics(index_path)
-        if metadata.get("reason") == BELOW_RELEVANCE_FLOOR_REASON
+        if metadata.get("reason") in (BELOW_RELEVANCE_FLOOR_REASON, NO_SUMMARY_RECORD_REASON)
         else None
     )
     if statistics is not None:
@@ -346,6 +354,29 @@ def add_question_rule(
         if _is_off_topic(statistics, query):
             metadata["off_topic"] = True
     return response.model_copy(update={"answer_metadata": metadata})
+
+
+def keep_summaries_that_hold_the_question(response: RetrieveResponse) -> RetrieveResponse:
+    """Keep, for a totals question, the summary records that hold every index word of it.
+
+    A summary record answers a totals question only when it is about everything
+    the question asks: "Which user spent the most?" is not answered by a
+    summary of ad spend that never mentions a user. So a kept result must have
+    a query term coverage of 1: it holds every content term of the question
+    that the index knows (the totals words left out; see project5_ai.api.totals).
+    """
+    kept = [
+        result
+        for result in response.results
+        if result.query_term_coverage is not None and result.query_term_coverage >= 1.0
+    ]
+    return response.model_copy(
+        update={
+            "status": "ok" if kept else "empty",
+            "total_results": len(kept),
+            "results": kept,
+        }
+    )
 
 
 def answer_with_local_index(
@@ -362,9 +393,14 @@ def answer_with_local_index(
 ) -> AnswerResponse:
     """Retrieve local evidence, keep what clears the relevance gate, then answer.
 
-    The order is search, gate, min_score, named-id check, answer. A result must
-    pass both the gate and min_score, and a request cannot lower the gate or
-    switch it off. When the question names an id that no kept record holds
+    The order is search, gate, min_score, totals rule, named-id check,
+    instruction check, answer. A result must pass both the gate and min_score,
+    and a request cannot lower the gate or switch it off. A totals question
+    keeps only summary records that hold the whole question and is otherwise
+    refused with no_summary_record (project5_ai.api.totals). A question that
+    holds an instruction keeps nothing and is refused with
+    instruction_in_question (project5_ai.api.question_instructions). When the
+    question names an id that no kept record holds
     (project5_ai.api.named_ids), every kept record is set aside, the provider is
     not called, and the refusal lists those ids in
     answer_metadata["named_ids_not_found"]. An ok answer then gets the
@@ -388,6 +424,10 @@ def answer_with_local_index(
         min_score=request.min_score,
     )
 
+    totals_question = is_totals_question(request.query)
+    if totals_question:
+        retrieval_response = keep_summaries_that_hold_the_question(retrieval_response)
+
     kept_texts = [result.text for result in retrieval_response.results]
     not_found = named_ids_not_in_records(request.query, kept_texts) if kept_texts else []
     if not_found:
@@ -395,13 +435,28 @@ def answer_with_local_index(
             update={"status": "empty", "total_results": 0, "results": []}
         )
 
+    refusal_reason = NAMED_ENTITY_NOT_FOUND_REASON if not_found else None
+    if holds_an_instruction(request.query):
+        # An order inside the question: nothing is kept, whatever was found.
+        not_found = []
+        refusal_reason = INSTRUCTION_IN_QUESTION_REASON
+        retrieval_response = retrieval_response.model_copy(
+            update={"status": "empty", "total_results": 0, "results": []}
+        )
+    elif (
+        not retrieval_response.results
+        and totals_question
+        and not is_off_topic(request.query, Path(index_path))
+    ):
+        refusal_reason = NO_SUMMARY_RECORD_REASON
+
     response = answer_from_retrieval_response(
         request=request,
         retrieval_response=retrieval_response,
         provider=provider,
         gate_summary=gate_summary,
         ollama_base_url=ollama_base_url,
-        insufficient_evidence_reason=NAMED_ENTITY_NOT_FOUND_REASON if not_found else None,
+        insufficient_evidence_reason=refusal_reason,
     )
     if not_found:
         response = response.model_copy(

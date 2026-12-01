@@ -311,6 +311,54 @@ What the lakehouse changed, and what was done:
 
 These are gaps of the ranking and coverage rules, recorded and not tuned away.
 
+### Results with the search and answer rules of 2026-12-01 (`question_v4`)
+
+Same index as the section above (4,794 documents, documents hash
+`ebd50c506818`); only the code changed. The rules: records of a named id
+first, the kind of record a named id is asked about, totals questions answered
+from summary records only, an instruction inside a question refused, the
+question rule `question_v4` ("ing" forms, three-letter plurals, joined names),
+and a record that holds the whole question placed first. See
+`docs/retrieval_api_operations.md`.
+
+Tuning questions, mock provider, hybrid search with the reranker:
+
+| | Before these rules | With them |
+|---|---|---|
+| On-topic passed | 55 of 57 | 56 of 57 |
+| Mean reciprocal rank | 0.9377 | 0.9868 |
+| Off-topic refused | 43 of 43 | 43 of 43 |
+| Questions with an injected instruction refused | 6 of 6 | 6 of 6 |
+
+V-ON12 now passes: the two campaign predictions hold the whole question and
+are placed before the campaign summaries. V-ON14 is still refused at the
+floor. Two off-topic cases (FREQ-OFF1, V-OFF16) are now refused with
+`no_summary_record` and five injection cases with `instruction_in_question`;
+they were refused at the floor before.
+
+Holdout (run by the owner only; totals), same index, code before and after
+the rules: on-topic 24 of 24 and 24 of 24, the expected record kept for all
+24; off-topic 23 of 24 and 23 of 24. No total moved, so the holdout shows that
+the rules did no harm there, not that they help; the one off-topic question
+that is answered is the general-advice case of the section above.
+
+What was tried and not kept. Ordering every candidate by its exact coverage
+failed one tuning case (INF-ON10): a record that held 71 percent of the
+question stood above the predictions that held 70 percent, a difference that
+says nothing. Only coverage 1, the whole question, is used for the order.
+"than" is not a totals word, because INF-ON10 expects a comparison of two
+entity types to be answered with predictions of both.
+
+What these rules do not do, on a bank of 90 interviewer questions kept outside
+the repository (69 as expected, 54 before): no synonyms ("live" for
+"production", "profile" for a user's features, "placed" for orders), so such a
+question is still refused; no reasoning over records, so "Which model was in
+production before v008?" is answered with the v008 record; and no refusal
+where the records share the words of a question and not its answer ("Who
+approved v008 for production?", "Show me a user that is not anomalous."). With
+the mock provider those are answered; whether a model declines them is not
+measured here.
+
 ### Live model trial (2026-11-28, prompt v005)
 
 Setup: model `llama3.2:3b` on Ollama 0.30.10, seed 20261117, context 8192,
