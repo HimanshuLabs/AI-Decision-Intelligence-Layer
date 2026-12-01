@@ -221,3 +221,13 @@ def test_a_question_with_an_instruction_is_refused_whatever_was_found(index_dir:
     assert response.answer_metadata["provider_called"] is False
     assert response.results == []
     assert "named_ids_not_found" not in response.answer_metadata
+
+
+def test_which_summary_is_the_summary_of_a_whole_source() -> None:
+    from project5_ai.api.totals import is_overall_summary_record, summary_rank
+
+    channel = SUMMARY.replace("campaign_totals", "campaign_channel_email")
+    assert is_overall_summary_record(SUMMARY) is True
+    assert is_overall_summary_record(channel) is False
+    assert is_overall_summary_record(USER_42) is False
+    assert [summary_rank(text) for text in (SUMMARY, channel, USER_42)] == [0, 1, 2]

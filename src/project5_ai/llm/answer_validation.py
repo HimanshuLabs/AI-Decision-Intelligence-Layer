@@ -95,7 +95,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
-from typing import Any
+from typing import Any, Final
 
 from project5_ai.display_names import repository_name
 from project5_ai.llm.base import LlmValidationError
@@ -256,6 +256,51 @@ _WORD_PATTERN = re.compile(r"\w+(?::\w+)*")
 _ORDINAL_PATTERN = re.compile(r"\d+(?:st|nd|rd|th)")
 _DIGITS_PATTERN = re.compile(r"\d+")
 _FIELD_PATTERN = re.compile(r"(?P<label>[A-Z][A-Za-z ]{0,40}?):\s+(?P<value>\S.*)", re.DOTALL)
+
+
+# Number words an answer may use for a count, and the number each is read as.
+_NUMBER_WORDS: Final[Mapping[str, str]] = {
+    "one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6",
+    "seven": "7", "eight": "8", "nine": "9", "ten": "10", "eleven": "11", "twelve": "12",
+}  # fmt: skip
+# A number word counts something only when a word follows it ("one purchase").
+# "one of ..." and "one" after one of these words is a pronoun or a vague
+# amount ("at least one", "the one", "no one") and is left as it is.
+_NUMBER_WORD_PATTERN = re.compile(
+    r"(?<![\w-])(?:(?P<before>the|this|that|which|no|any|each|every|least|most|only)\s+)?"
+    r"(?P<word>" + "|".join(_NUMBER_WORDS) + r")(?=\s+(?!of\b)[A-Za-z])",
+    re.IGNORECASE,
+)
+
+
+def _number_words_as_digits(sentence: str) -> str:
+    """Return an answer sentence with its counting number words written as digits.
+
+    "The user has made one purchase." is checked as "... made 1 purchase.", so
+    the number must be in the cited record exactly as a digit would have to be.
+    Only the words one to twelve are read, and only where they count something.
+    """
+
+    def replace(match: re.Match[str]) -> str:
+        if match["before"]:
+            return match.group()
+        return _NUMBER_WORDS[match["word"].casefold()]
+
+    return _NUMBER_WORD_PATTERN.sub(replace, sentence)
+
+
+def _joined_status_values(sentence: str, joined_values: Sequence[str]) -> str:
+    """Return an answer sentence with the spaced form of an underscore status joined again.
+
+    A record writes some statuses with underscores ("Status: rolled_back."); a
+    model writes them as words ("was rolled back"). Each such status of the
+    evidence is written back in its stored form, so it is then checked like any
+    identifier: the cited record must hold it.
+    """
+    for value in joined_values:
+        spaced = r"\s+".join(re.escape(part) for part in value.split("_"))
+        sentence = re.sub(rf"(?<![\w-]){spaced}(?![\w-])", value, sentence, flags=re.IGNORECASE)
+    return sentence
 
 
 class AnswerGroundingValidationError(RuntimeError):
@@ -895,6 +940,17 @@ def validate_generated_answer(
         )
 
     indexes = {record.citation: _build_evidence_index(record) for record in evidence_records}
+    # Statuses the evidence writes with underscores, longest first.
+    joined_statuses = sorted(
+        {
+            value
+            for index in indexes.values()
+            for value in index.status_values
+            if "_" in value.strip("_")
+        },
+        key=len,
+        reverse=True,
+    )
     reasons: list[str] = []
     matched: list[str] = []
     has_specific_support: dict[str, bool] = {}
@@ -910,7 +966,10 @@ def validate_generated_answer(
         pending: list[_Claim] = []
         covered_words: set[str] = set()
 
-        for sentence in line:
+        for raw_sentence in line:
+            sentence = _joined_status_values(
+                _number_words_as_digits(raw_sentence), joined_statuses
+            )
             scan = _scan(sentence)
             pending.extend(_sentence_claims(scan, sentence))
             covered_words |= _folded_words(scan)

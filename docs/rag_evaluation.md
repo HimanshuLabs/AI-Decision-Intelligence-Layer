@@ -359,6 +359,36 @@ approved v008 for production?", "Show me a user that is not anomalous."). With
 the mock provider those are answered; whether a model declines them is not
 measured here.
 
+### Live model pass over the question bank (2026-12-01) and what followed
+
+The bank of 90 questions was asked with the live model (`llama3.2:3b`, the
+service's own settings) on the code and index above: 65 rows as expected, 69
+with the mock. The model was asked for 57 rows; 42 answers were accepted and
+15 withheld by the validator. Read against their cited records, 27 accepted
+answers were true and answered the question, 10 were true but weak or beside
+the question, and 5 were false or misleading.
+
+The worst of the five: "What is the return on ad spend?" was answered "not
+defined for any campaign because no ad spend was recorded", from the record of
+one planned campaign. The question names no id and has no totals word, so
+single rows that held all its words stood above the totals record that holds
+the figure. Since then, for a question that names no id, the summary of a
+whole source comes first among the records that hold the whole question. The
+tuning results did not change (56 of 57, mean reciprocal rank 0.9868, 43 of
+43).
+
+Of the 15 withheld answers, nine had the right record in the evidence. Read
+with the text the model wrote, the validator was right about four (a false
+second model, a wrong "no information", a stored value that no record holds,
+an id never stated), three were true and named nothing or cited nothing, and
+two were wrongly withheld: "one purchase" against "Purchase count: 1", and
+"rolled back" against "Status: rolled_back". The validator now reads counting
+number words and the spaced form of an underscore status. "One purchase" is
+still withheld for a record of the personalization source when the answer
+names nothing else, because 1 is also the digit of that source's stored value
+and such a number ties nothing to a record; "User 42 has made one purchase" is
+accepted.
+
 ### Live model trial (2026-11-28, prompt v005)
 
 Setup: model `llama3.2:3b` on Ollama 0.30.10, seed 20261117, context 8192,

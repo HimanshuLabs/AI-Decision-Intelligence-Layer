@@ -160,3 +160,82 @@ def test_the_order_holds_without_the_reranker_too(index_dir: Path) -> None:
     results = search(index_dir, "How engaged is user 9?", rerank=False)
 
     assert "User id: 9." in results[0]["text"]
+
+
+SUMMARY_TEXTS = (
+    "Batch-Lakehouse-Marketing-Analytics campaign performance record 11 from "
+    "mart_campaign_performance. Campaign id: 11. Ad spend: INR 0.00. "
+    "Return on ad spend (ROAS): not defined (no ad spend).",
+    "Batch-Lakehouse-Marketing-Analytics campaign performance record 12 from "
+    "mart_campaign_performance. Campaign id: 12. Ad spend: INR 5.00. "
+    "Return on ad spend (ROAS): 2.0000.",
+    "Batch-Lakehouse-Marketing-Analytics KPI summary campaign_channel_email: marketing "
+    "channel email. Ad spend: INR 5.00. Return on ad spend (ROAS): 2.0000.",
+    "Batch-Lakehouse-Marketing-Analytics KPI summary campaign_totals: marketing campaign "
+    "totals. Total ad spend: INR 5.00. Overall return on ad spend (ROAS): 1.6307.",
+    "Batch-Lakehouse-Marketing-Analytics KPI summary funnel_totals: funnel totals. "
+    "Sessions: 9. The ad channel is not part of it.",
+    *[USER.format(n=n) for n in range(1, 9)],
+)
+
+
+@pytest.fixture(scope="module")
+def summary_index_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    lines = [
+        json.dumps(
+            {
+                "document_id": f"chunk_{number:03d}",
+                "text": text,
+                "metadata": {"source_record_id": f"rec_{number:03d}"},
+            }
+        )
+        + "\n"
+        for number, text in enumerate(SUMMARY_TEXTS, start=1)
+    ]
+    path = tmp_path_factory.mktemp("summaries") / "vector_index"
+    write_index_snapshot(
+        path,
+        vectors=np.zeros((len(lines), 4), dtype=np.float64),
+        document_lines=lines,
+        manifest={
+            "embedding_model": "deterministic-hash-embedding",
+            "embedding_model_version": "local-v001",
+            "backend_name": "local_numpy",
+            "collection_name": "project5_local",
+            "dimension": 4,
+            "index_version": "local-index-v001",
+            "vector_count": len(lines),
+            "vector_dtype": "float64",
+        },
+    )
+    return path
+
+
+def test_a_question_that_names_no_id_gets_the_summary_of_the_whole_source_first(
+    summary_index_dir: Path,
+) -> None:
+    results = search(summary_index_dir, "What is the return on ad spend?", top_k=4)
+
+    assert [result["query_term_coverage"] for result in results] == [1.0, 1.0, 1.0, 1.0]
+    assert "KPI summary campaign_totals:" in results[0]["text"]
+    assert "KPI summary campaign_channel_email:" in results[1]["text"]
+    assert all("campaign performance record" in result["text"] for result in results[2:])
+
+
+def test_a_summary_that_holds_only_a_part_of_the_question_is_not_moved(
+    summary_index_dir: Path,
+) -> None:
+    results = search(summary_index_dir, "What is the return on ad spend?", top_k=5)
+
+    # funnel_totals holds "ad" and nothing else of the question: it stays below
+    assert "KPI summary funnel_totals:" in results[4]["text"]
+    assert results[4]["query_term_coverage"] < 1.0
+
+
+def test_a_question_that_names_an_id_keeps_the_record_of_that_id_first(
+    summary_index_dir: Path,
+) -> None:
+    results = search(summary_index_dir, "What is the return on ad spend of campaign 12?")
+
+    assert "Campaign id: 12." in results[0]["text"]
+    assert results[0]["named_first"] is True

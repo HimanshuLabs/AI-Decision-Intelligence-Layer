@@ -45,6 +45,9 @@ TOTALS_WORDS: Final[frozenset[str]] = frozenset(
 _WORD_PATTERN = re.compile(r"[A-Za-z]+")
 # How the text of a record shows that it is a summary record.
 _SUMMARY_RECORD_PATTERN = re.compile(r"\bKPI summary\b")
+# The summary of a whole source names itself "<subject>_totals" (campaign_totals,
+# revenue_totals); a summary of one group of it does not (campaign_channel_email).
+_OVERALL_SUMMARY_PATTERN = re.compile(r"\bKPI summary [a-z0-9_]+_totals:")
 # A summary record names itself in its opening words.
 _SUMMARY_OPENING_LENGTH: Final[int] = 160
 
@@ -66,3 +69,15 @@ def without_totals_words(query: str) -> str:
 def is_summary_record(text: str) -> bool:
     """Return whether a record text is a summary record: one about all the rows of a source."""
     return _SUMMARY_RECORD_PATTERN.search(text[:_SUMMARY_OPENING_LENGTH]) is not None
+
+
+def is_overall_summary_record(text: str) -> bool:
+    """Return whether a record text is the summary of a whole source, not of one group of it."""
+    return _OVERALL_SUMMARY_PATTERN.search(text[:_SUMMARY_OPENING_LENGTH]) is not None
+
+
+def summary_rank(text: str) -> int:
+    """Return 0 for the summary of a whole source, 1 for another summary, 2 for any other record."""
+    if is_overall_summary_record(text):
+        return 0
+    return 1 if is_summary_record(text) else 2
