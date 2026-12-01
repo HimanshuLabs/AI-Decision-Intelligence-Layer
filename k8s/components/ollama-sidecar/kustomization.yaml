@@ -1,0 +1,72 @@
+# Optional: Ollama with llama3.2:3b as a second container of the API pod. The API
+# reaches it on loopback, 127.0.0.1:11434: its default address and the only kind
+# of address it accepts. Include it from an overlay:
+#
+#   components:
+#     - <path to the repository>/k8s/components/ollama-sidecar
+#
+# Needs the local image project5-ollama:llama3.2-3b (scripts/build_ollama_image.sh)
+# loaded into the node. Ollama has no readiness probe: a slow or stopped Ollama
+# never takes the API out of service; an Ollama answer is then refused as
+# provider_unavailable and the other providers keep answering.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+patches:
+  - target:
+      kind: Deployment
+      name: project5-rag-api
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/-
+        value:
+          name: ollama
+          image: project5-ollama:llama3.2-3b
+          imagePullPolicy: Never
+          env:
+            - name: OLLAMA_HOST
+              value: 127.0.0.1:11434
+            - name: HOME
+              value: /home/ollama
+          securityContext:
+            runAsUser: 10001
+            runAsGroup: 10001
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: "1"
+              memory: 3Gi
+            limits:
+              cpu: "4"
+              memory: 5Gi
+          livenessProbe:
+            exec:
+              command:
+                - ollama
+                - list
+            initialDelaySeconds: 20
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+          volumeMounts:
+            - name: ollama-home
+              mountPath: /home/ollama
+            - name: ollama-tmp
+              mountPath: /tmp
+      - op: add
+        path: /spec/template/spec/volumes/-
+        value:
+          name: ollama-home
+          emptyDir:
+            sizeLimit: 1Gi
+      - op: add
+        path: /spec/template/spec/volumes/-
+        value:
+          name: ollama-tmp
+          emptyDir:
+            sizeLimit: 1Gi
