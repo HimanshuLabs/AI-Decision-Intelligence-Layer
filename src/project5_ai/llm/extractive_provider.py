@@ -24,7 +24,10 @@ How a record and its fields are chosen:
   most question weight not yet held, a question word in a field's label
   weighing fully and one in its value only or as a word form half. A later
   field must name a new question word in its label, or add at least 35 percent
-  of what the first field added. At most four fields are chosen.
+  of what the first field added. At most four fields are chosen. On a tie,
+  a label that spells out a question word ("Return on ad spend (ROAS)" for
+  "ROAS") comes before one that adds qualifiers ("ROAS the ad platform
+  reports").
 - Some fields (notes, message, latency, dataset ids, prediction source and
   status, event timestamp) answer only when a question word is in their label.
 - When no field adds to the question, the record's key field answers it (the
@@ -178,6 +181,22 @@ def _identity(sentences, text=""):
     ]
 
 
+_SPELLED_OUT = re.compile(r"^(?P<long>[^()]+)\((?P<short>[^()]+)\)\s*$")
+
+
+def _spells_out(label, terms):
+    """Return whether a label spells out a question word: "return on ad spend (roas)", "roas".
+
+    Such a label names the thing itself and wins a tie over a label that holds the
+    same word with qualifiers ("roas the ad platform reports").
+    """
+    match = _SPELLED_OUT.match(label)
+    if not match:
+        return False
+    short = text_terms(match["short"].replace("_", " "))
+    return bool(short) and short <= set(terms)
+
+
 def _with_base_forms(words):
     """Return the words with their base forms, so "finished" in a label meets "finish"."""
     out = set(words)
@@ -240,6 +259,8 @@ def _record_lines(query, terms, idf, text, entity):
         def extra(f):
             if f[3] is None:
                 return 99
+            if _spells_out(f[3], terms):
+                return 0
             return len(text_terms(f[3].replace("_", " ")) - set(terms) - _QUIET_LABEL_WORDS)
 
         best = max(
