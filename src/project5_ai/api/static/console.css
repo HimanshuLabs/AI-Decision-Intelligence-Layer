@@ -585,3 +585,134 @@ button:disabled {
     margin-bottom: 0.65rem;
   }
 }
+
+/* Layout of the question, its buttons and the folded settings */
+
+.console-header {
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 1.5rem clamp(1rem, 4vw, 4rem) 0.5rem;
+}
+
+.console-subtitle {
+  max-width: 46rem;
+  margin-bottom: 0;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+  margin-top: 0.9rem;
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 0.2rem;
+}
+
+#ask-question {
+  min-width: 7rem;
+}
+
+/* A checkbox keeps its own size; only its row has the size of a field. */
+.field.checkbox-field {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.checkbox-field input {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  min-height: 0;
+  padding: 0;
+}
+
+/* The state of a panel, shown as a pill at the right of its heading. */
+.status-badge {
+  flex: none;
+  padding: 0.25rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.status-badge.success {
+  border-color: #2f9e5b;
+  color: var(--success);
+}
+
+.status-badge.warning {
+  color: var(--warning);
+}
+
+.status-badge.error {
+  color: var(--danger);
+}
+
+#retrieval-form {
+  margin-top: 1rem;
+}
+
+.filter-fieldset {
+  min-width: 0;
+  margin: 1rem 0 0;
+  padding: 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 0.55rem;
+}
+
+.filter-fieldset legend {
+  padding: 0 0.4rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.request-summary-panel pre {
+  overflow-wrap: anywhere;
+  margin: 0.8rem 0 0;
+  color: #c8d8ef;
+  font-family: var(--mono);
+  font-size: 0.76rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+/* The question and the answer sit side by side and end at their own height. */
+.query-panel,
+.answer-panel {
+  align-self: start;
+}
+
+/* An evidence card shows the start of its record until it is opened. */
+.evidence-card:not(.is-open) .evidence-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.evidence-card:not(.is-open) .lineage-grid {
+  display: none;
+}
+
+.evidence-toggle {
+  min-height: 2rem;
+  padding: 0.3rem 0.7rem;
+  font-size: 0.8rem;
+}
+
+@media (max-width: 620px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+

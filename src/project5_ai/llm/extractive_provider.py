@@ -1,0 +1,458 @@
+"""The extractive answer provider: the answer is the fields of the records that answer the question.
+
+A language model writes a sentence and can write a false one; the mock
+provider only names the top record. This provider writes neither: it quotes,
+from the evidence records the service kept, the record that answers the
+question and the fields of it that do, each line with the citation label of
+its record. Every word of an answer comes from a record, except that a false
+field whose label holds a status word is written with "Not" ("Approved for
+production: false" as "Not approved for production"), the form the grounding
+validator reads as a negation. The answer is checked by the grounding
+validator like the answer of any other provider.
+
+How a record and its fields are chosen:
+
+- The question's terms are the terms of the question rule (base forms, word
+  forms, joined names; project5_ai.retrieval.coverage). A term weighs its
+  inverse document frequency in the index; a term that is in no record weighs
+  1, so it can only tip a choice ("finish" and "Training finished at").
+- A record names what it is about with its identity: the model version, the
+  entity type and id, the user, campaign, product or customer id, the subject
+  of a drift check, the sentence of a rollback or a sample event, or the
+  description of a summary. The identity is always shown.
+- Fields are chosen one at a time: each next field is the one that adds the
+  most question weight not yet held, a question word in a field's label
+  weighing fully and one in its value only or as a word form half. A later
+  field must name a new question word in its label, or add at least 35 percent
+  of what the first field added. At most four fields are chosen.
+- Some fields (notes, message, latency, dataset ids, prediction source and
+  status, event timestamp) answer only when a question word is in their label.
+- When no field adds to the question, the record's key field answers it (the
+  status of a model or a drift check, the label of a prediction); a record
+  without one (a user's features) lists its fields.
+- The record that holds the most question weight answers; on a tie, the one
+  that holds the question in more of its fields, then the higher ranked.
+- A question that names an id is answered from a record that holds it; a
+  question that asks about a named id as two kinds of record ("features and
+  an anomalous prediction") gets one line from a record of each kind.
+- A question with a ranking word (most, top, highest, lowest and the like) is
+  answered from a ranking summary when one was kept: its order sentence and
+  its first rank.
+- A list question (it names no id and has a plural content word, or "any",
+  "all" or "list") gets one line per record of the kind of the best record,
+  up to five, when the best record is not a summary. Lines that differ only
+  in the entity they are about are shown once, unless the question asks for
+  the entities.
+
+What it does not do: it does not combine records into a new statement, so a
+comparison, a count over rows or an order in time ("before v008") is not
+answered beyond the records it quotes; and it quotes the record the search
+kept, so a question whose records share its words and not its answer gets a
+true quote about something else. The refusal rules before it (relevance
+floor, named ids, totals, instructions) are unchanged.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping, Sequence
+from time import perf_counter
+from typing import Any, Final
+
+from project5_ai.api.named_ids import (
+    kinds_asked_for,
+    named_ids,
+    record_holds,
+    record_is_of_kind,
+)
+from project5_ai.api.totals import is_summary_record
+from project5_ai.llm.answer_validation import STATUS_WORDS, split_sentences
+from project5_ai.llm.base import (
+    LlmFinishReason,
+    LlmGenerationRequest,
+    LlmGenerationResult,
+    LlmProvider,
+    LlmProviderUnavailableError,
+    LlmTokenUsage,
+)
+from project5_ai.llm.mock_provider import estimate_token_count
+from project5_ai.llm.prompts import RetrievedEvidenceForPrompt
+from project5_ai.retrieval.coverage import (
+    CorpusTermStatistics,
+    _raw_and_folded_content_terms,
+    base_form_candidates,
+    text_terms,
+)
+
+EXTRACTIVE_PROVIDER_NAME: Final[str] = "extractive"
+EXTRACTIVE_MODEL_NAME: Final[str] = "extractive-answer"
+EXTRACTIVE_MODEL_VERSION: Final[str] = "v001"
+
+NO_RECORD_ANSWER: Final[str] = (
+    "Insufficient evidence: retrieval returned no usable context for this question."
+)
+MAX_FIELDS_PER_RECORD: Final[int] = 4
+MAX_LISTED_FIELDS: Final[int] = 8
+MAX_LIST_LINES: Final[int] = 5
+LATER_FIELD_SHARE: Final[float] = 0.35
+LIST_SCORE_SHARE: Final[float] = 0.5
+LABEL_WEIGHT: Final[float] = 1.0
+VALUE_WEIGHT: Final[float] = 0.5
+TERM_IN_NO_RECORD_WEIGHT: Final[float] = 1.0
+
+_FIELD_PATTERN = re.compile(r"^(?P<label>[A-Z][A-Za-z ()'-]{0,60}?):\s+(?P<value>\S.*)$", re.DOTALL)
+_SUMMARY_HEAD = re.compile(r"KPI summary [a-z0-9_]+: (?P<what>[^.]+)\.")
+_EVENT_HEAD = re.compile(r"(?P<what>streaming event record \S+) from ")
+_IDENTITY_SENTENCES = (
+    re.compile(r"^Model \S+ version v\d+$"),
+    re.compile(r"^Rollback from "),
+    re.compile(r"^User \S+ performed event "),
+)
+_EVENT_SENTENCE = _IDENTITY_SENTENCES[2]
+
+IDENTITY_LABELS: Final[frozenset[str]] = frozenset(
+    {
+        "user id", "entity type", "entity id", "campaign id", "campaign name", "customer id",
+        "product id", "product name", "revenue date", "event type", "subject",
+    }
+)  # fmt: skip
+# Fields that answer only when a question word is in their label.
+QUIET_LABELS: Final[frozenset[str]] = frozenset(
+    {
+        "domain tag", "event timestamp", "latency ms", "as of date", "dataset snapshot id",
+        "training dataset id", "prediction source", "prediction status", "notes", "message",
+        "named campaigns only",
+    }
+)  # fmt: skip
+# The field that answers for a record of these kinds when no field adds to the question.
+KEY_LABELS: Final[Mapping[str, str]] = {
+    "model_metadata": "status",
+    "prediction_outputs": "prediction label",
+    "drift_validation_rollback": "status",
+}
+RANKING_WORDS: Final[frozenset[str]] = frozenset(
+    {"most", "top", "highest", "best", "least", "lowest", "worst", "fewest", "largest", "biggest"}
+)
+# Words that name the entities a list is about: such a list is never shown once.
+ENTITY_WORDS: Final[frozenset[str]] = frozenset(
+    {
+        "user", "users", "customer", "customers", "product", "products", "campaign", "campaigns",
+        "entity", "entities", "funnel_day", "web_customer", "day", "days", "event", "events",
+        "model", "models", "version", "versions", "feature", "features", "subject", "subjects",
+    }
+)  # fmt: skip
+# Fields never shown: they say where a record came from, not what it holds.
+_NEVER_LABELS: Final[frozenset[str]] = frozenset({"domain tag", "as of date"})
+# Label words that say how a value is computed, not what it is about.
+_QUIET_LABEL_WORDS: Final[frozenset[str]] = frozenset(
+    {"total", "overall", "average", "the", "of", "a", "an", "with", "in", "for", "and", "per"}
+)
+
+
+def _sentences(text):
+    out = []
+    for s in split_sentences(text)[1:]:
+        s = s.strip().rstrip(".").strip()
+        m = _FIELD_PATTERN.match(s)
+        label = " ".join(m["label"].split()).casefold() if m else None
+        out.append((s, label))
+    return out
+
+
+def _identity(sentences, text=""):
+    head = _SUMMARY_HEAD.search(text[:200])
+    if head:
+        what = head["what"].strip()
+        return [what[0].upper() + what[1:]]
+    event = _EVENT_HEAD.search(text[:200])
+    if event:
+        what = event["what"].strip()
+        return [what[0].upper() + what[1:]] + [
+            s for s, label in sentences if label is None and _IDENTITY_SENTENCES[2].match(s)
+        ]
+    return [
+        s
+        for s, label in sentences
+        if (label in IDENTITY_LABELS)
+        or (label is None and any(p.match(s) for p in _IDENTITY_SENTENCES))
+    ]
+
+
+def _with_base_forms(words):
+    """Return the words with their base forms, so "finished" in a label meets "finish"."""
+    out = set(words)
+    for w in words:
+        out.update(base_form_candidates(w))
+    return frozenset(out)
+
+
+def _field_terms(terms, s, label):
+    """Return {term: weight} of the question terms a field holds.
+
+    A term weighs 1 in the field's label and 0.5 in its value only.
+    """
+    if label is None or label in _NEVER_LABELS or label in IDENTITY_LABELS:
+        return {}
+    words = text_terms(label.replace("_", " "))
+    base_words = _with_base_forms(words)
+    value_words = text_terms(s[len(label) + 1 :].replace("_", " "))
+    held = {}
+    for t in terms:
+        parts = [p for p in t.split("_") if p]
+        if t in words or all(p in words for p in parts):
+            held[t] = LABEL_WEIGHT
+        elif (
+            t in base_words or t in value_words or (parts and all(p in value_words for p in parts))
+        ):
+            held[t] = VALUE_WEIGHT
+    # a field that answers only when asked by name needs its label to hold a question word
+    if label in QUIET_LABELS and LABEL_WEIGHT not in held.values():
+        return {}
+    return held
+
+
+def _record_lines(query, terms, idf, text, entity):
+    """Return (identity, chosen field sentences, score) for one record.
+
+    Fields are chosen greedily: each next field is the one that adds the most
+    question weight not yet held by the identity or an earlier field; a field
+    that adds nothing is not shown. The score is the question weight held.
+    """
+    sents = _sentences(text)
+    ident = _identity(sents, text)
+    covered = {t: 1.0 for t in terms if t in text_terms(" ".join(ident).replace("_", " "))}
+    key = KEY_LABELS.get(entity)
+    first_gain = 0.0
+    fields = [(i, s, _field_terms(terms, s, label), label) for i, (s, label) in enumerate(sents)]
+    chosen = []
+    while len(chosen) < MAX_FIELDS_PER_RECORD:
+
+        def gain(f):
+            return sum(
+                idf(t) * (w - covered.get(t, 0.0))
+                for t, w in f[2].items()
+                if w > covered.get(t, 0.0)
+            )
+
+        def held(f):
+            return sum(1 for w in f[2].values() if w == 1.0)
+
+        def extra(f):
+            if f[3] is None:
+                return 99
+            return len(text_terms(f[3].replace("_", " ")) - set(terms) - _QUIET_LABEL_WORDS)
+
+        best = max(
+            (f for f in fields if f not in chosen),
+            key=lambda f: (round(gain(f), 6), f[3] == key, -extra(f), held(f), -f[0]),
+            default=None,
+        )
+        if best is None or gain(best) <= 0:
+            break
+        # a later field must name a new question word in its label, or add a
+        # real part of what the first field added
+        names_new = any(w == 1.0 and covered.get(t, 0.0) < 1.0 for t, w in best[2].items())
+        if chosen and not names_new and gain(best) < LATER_FIELD_SHARE * first_gain:
+            break
+        if not chosen:
+            first_gain = gain(best)
+        chosen.append(best)
+        for t, w in best[2].items():
+            covered[t] = max(covered.get(t, 0.0), w)
+    key = KEY_LABELS.get(entity)
+    # no field adds to the question: the record's key field answers it, or,
+    # for a record without one (a user's features), its fields are listed
+    if not chosen and not key:
+        chosen = [
+            f
+            for f in fields
+            if f[3] is not None and f[3] not in QUIET_LABELS and f[3] not in IDENTITY_LABELS
+        ][:MAX_LISTED_FIELDS]
+    if key and not any(f[3] == key for f in chosen):
+        chosen += [f for f in fields if f[3] == key][:1]
+    chosen.sort(key=lambda f: f[0])
+    status = next((s[len(lab) + 2 :].casefold() for s, lab in sents if lab == "status"), None)
+    body = [_as_written(f[1], f[3], status) for f in chosen if f[1] not in ident]
+    body = [b for b in body if b]
+    score = sum(idf(t) * w for t, w in covered.items())
+    # a record that holds the question in more of its fields wins a tie
+    depth = sum(sum(f[2].values()) for f in fields)
+    return ident, body, (round(score, 6), depth)
+
+
+def _is_list(query, named):
+    if named:
+        return False
+    raw = re.findall(r"[A-Za-z]+", query.casefold())
+    if {"any", "all", "list"} & set(raw):
+        return True
+    return any(raw_word != folded for raw_word, folded in _raw_and_folded_content_terms(query))
+
+
+def extractive_answer(query, results, statistics):  # noqa: C901
+    """Return the answer text, citing each record it quotes, or None when there is no record."""
+    if not results:
+        return None
+    pair = statistics.question_term_pair(query)
+    terms = list(dict.fromkeys([*(pair.question_rule or ()), *(pair.plural_rule or ())]))
+
+    # a question word that is in no record weighs little: it can only meet a field
+    # through a word form ("finish" and "Training finished at")
+    def idf(term):
+        if statistics.is_in_index(term):
+            return statistics.inverse_document_frequency(term)
+        return TERM_IN_NO_RECORD_WEIGHT
+
+    named = named_ids(query)
+    words = set(re.findall(r"[a-z]+", query.casefold()))
+    candidates = list(enumerate(results, start=1))
+    if named:
+        held = [(i, r) for i, r in candidates if any(record_holds(n, r.text) for n in named)]
+        candidates = held or candidates
+    # a ranking question is answered from a ranking record when one was kept
+    if words & RANKING_WORDS:
+        rankings = [(i, r) for i, r in candidates if "first." in r.text and "Rank 1:" in r.text]
+        if rankings:
+            best = max(
+                rankings,
+                key=lambda x: (
+                    sum(idf(t) for t in terms if t in text_terms(x[1].text.split("Rank 1:")[0])),
+                    -x[0],
+                ),
+            )
+            i, r = best
+            sents = [s.strip() for s in split_sentences(r.text)[1:]]
+            order = next((s for s in sents if "first" in s), "")
+            first = next((s for s in sents if s.startswith("Rank 1:")), "")
+            return f"{order} {first} [{i}]".strip()
+    lines = []
+    for i, r in candidates:
+        entity = (r.metadata or {}).get("source_entity")
+        ident, body, score = _record_lines(query, terms, idf, r.text, entity)
+        lines.append((score, i, entity, ident, body))
+    top = max(lines, key=lambda x: (x[0], -x[1]))
+    top_is_summary = is_summary_record(results[top[1] - 1].text)
+
+    def line(x):
+        return ". ".join([*x[3], *x[4]]) + f". [{x[1]}]"
+
+    if _is_list(query, named) and not top_is_summary:
+        same = sorted(
+            [x for x in lines if x[2] == top[2] and x[0][0] >= LIST_SCORE_SHARE * top[0][0]][
+                :MAX_LIST_LINES
+            ],
+            key=lambda x: x[1],
+        )
+        # records that all give the same fields say one thing, shown once, unless
+        # the question asks which entities they are
+        asks_for_entities = bool(set(re.findall(r"[a-z_]+", query.casefold())) & ENTITY_WORDS)
+        if (
+            len({tuple(x[4]) for x in same}) == 1
+            and len(same) > 1
+            and same[0][4]
+            and not asks_for_entities
+        ):
+            same = [min(same, key=lambda x: x[1])]
+        return "\n".join(line(x) for x in same)
+    # a question that asks about a named id as two kinds of record (its features
+    # and its prediction) gets one line from a record of each kind
+    if named:
+        kinds = {k for n in named for k in kinds_asked_for(query, n)}
+        if len(kinds) > 1:
+            per_kind = []
+            for kind in sorted(kinds):
+                of_kind = [x for x in lines if record_is_of_kind(kind, results[x[1] - 1].text)]
+                if of_kind:
+                    per_kind.append(max(of_kind, key=lambda x: (x[0], -x[1])))
+            if per_kind:
+                return "\n".join(
+                    line(x)
+                    for x in sorted({x[1]: x for x in per_kind}.values(), key=lambda x: x[1])
+                )
+    return line(top)
+
+
+def _as_written(sentence, label, status):
+    """Return a field as the reply writes it, or "" when it would read as another status.
+
+    A false field whose label holds a status word is written with "Not"
+    ("Approved for production: false" as "Not approved for production"), the
+    form the grounding validator reads as a negation. A field that is not a
+    status but whose label holds a status word other than the record's own
+    ("Archived at" on a retired model) is left out: it would read as that status.
+    """
+    if label is None:
+        return sentence
+    label_words = set(re.findall(r"[a-z_]+", label))
+    value = sentence[len(label) + 1 :].strip().casefold()
+    if label_words & STATUS_WORDS:
+        if value == "false":
+            return (
+                "Not "
+                + sentence[: len(label)].strip()[0].lower()
+                + sentence[: len(label)].strip()[1:]
+            )
+        if value == "true":
+            return sentence
+        if (
+            label != "status"
+            and status is not None
+            and not (label_words & STATUS_WORDS) <= {status}
+        ):
+            return ""
+    return sentence
+
+
+class ExtractiveProvider(LlmProvider):
+    """Answer provider that quotes the record fields that answer the question; no model runs."""
+
+    def __init__(self, statistics: CorpusTermStatistics | None = None) -> None:
+        self._statistics = statistics
+
+    @property
+    def provider_name(self) -> str:
+        return EXTRACTIVE_PROVIDER_NAME
+
+    @property
+    def model_name(self) -> str:
+        return EXTRACTIVE_MODEL_NAME
+
+    @property
+    def model_version(self) -> str:
+        return EXTRACTIVE_MODEL_VERSION
+
+    def generate(self, request: LlmGenerationRequest) -> LlmGenerationResult:
+        """Refuse: this provider answers from evidence records, not from a prompt."""
+        raise LlmProviderUnavailableError(
+            "The extractive provider answers from evidence records; call generate_from_evidence."
+        )
+
+    def generate_from_evidence(
+        self,
+        request: LlmGenerationRequest,
+        *,
+        question: str,
+        evidence: Sequence[RetrievedEvidenceForPrompt],
+    ) -> LlmGenerationResult:
+        """Return the extractive answer for the question from the evidence records."""
+        started_at = perf_counter()
+        if self._statistics is None:
+            raise LlmProviderUnavailableError(
+                "The extractive provider needs the index term statistics."
+            )
+        content = extractive_answer(question, list(evidence), self._statistics)
+        metadata: dict[str, Any] = {"extractive": True, "evidence_count": len(evidence)}
+        return LlmGenerationResult(
+            request_id=request.request_id,
+            provider_name=self.provider_name,
+            model_name=self.model_name,
+            model_version=self.model_version,
+            prompt_version=request.prompt_version,
+            content=content or NO_RECORD_ANSWER,
+            finish_reason=LlmFinishReason.STOP,
+            usage=LlmTokenUsage(
+                input_tokens=0, output_tokens=estimate_token_count(content or NO_RECORD_ANSWER)
+            ),
+            latency_ms=(perf_counter() - started_at) * 1000,
+            metadata=metadata,
+        )

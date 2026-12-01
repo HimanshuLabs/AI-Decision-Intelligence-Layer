@@ -75,7 +75,8 @@ def test_console_includes_only_supported_retrieval_modes_and_filters() -> None:
     ):
         assert f'name="{field_name}"' in text
 
-    assert 'value="mock" selected' in text
+    assert 'value="extractive" selected' in text
+    assert 'value="mock"' in text
     assert 'value="ollama"' in text
     assert 'min="1"' in text
     assert 'max="50"' in text

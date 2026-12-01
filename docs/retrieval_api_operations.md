@@ -570,6 +570,7 @@ Purpose:
 - Generates an answer only after retrieval.
 - Uses `mock` as the default provider.
 - Allows optional local Ollama generation with `llm_provider="ollama"`.
+- Allows a record-quoting answer with `llm_provider="extractive"`: no model runs; the answer quotes, from the kept records, the record that answers the question and the fields of it that do, each line with its citation label (`src/project5_ai/llm/extractive_provider.py`). A false field whose label is a status word is written with "Not" ("Not approved for production"). It does not combine records, so a comparison or an order in time is answered only with the nearest record. The grounding validator checks it like any other answer. The console selects it by default; the API default stays `mock`.
 - Returns answer text, citations, provider metadata, usage counters, latency, and retrieved evidence.
 - Returns insufficient evidence when retrieval returns no usable context.
 - When the records an answer kept come from a bounded read (the predictions of one batch run, or the first users of the feature API), an `ok` answer ends with one sentence that names the read, and `answer_metadata.read_limit` holds it. The total number of users is not known to the index and is not stated.
@@ -608,6 +609,17 @@ Expected behavior with the current local sample index:
 - `results` contains retrieved evidence when `include_evidence=true`.
 - `answer_metadata.evidence_document_ids` preserves source document IDs.
 - `debug_trace.details.implementation="local_cli_adapter"` when `debug=true`.
+
+Record-quoting request (no model):
+
+```bash
+curl -s -X POST http://127.0.0.1:8005/answer \
+  -H 'Content-Type: application/json' \
+  -d '{"query": "Is v003 approved for production?", "llm_provider": "extractive"}' | jq -r .answer
+```
+
+The answer is one line per quoted record, for example
+`Model isolation_forest version v003. Status: retired. Not approved for production. [1]`.
 
 Optional local Ollama request:
 
@@ -823,7 +835,7 @@ below the floor.
 | `rerank` | Enables deterministic heuristic reranking when true. |
 | `debug` | Includes API trace details when true. |
 | `min_score` | `/retrieve` and `/answer`. Optional minimum evidence score after retrieval. |
-| `llm_provider` | `/answer` only. `mock` by default; `ollama` for local Ollama runtime. |
+| `llm_provider` | `/answer` only. `mock` by default; `ollama` for local Ollama runtime; `extractive` quotes the record fields that answer, with no model. |
 | `include_evidence` | `/answer` only. When false, hides retrieved evidence records while preserving counts and citations. |
 
 Supported API filter fields currently include:

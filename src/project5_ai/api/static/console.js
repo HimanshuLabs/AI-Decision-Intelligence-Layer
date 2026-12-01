@@ -13,6 +13,8 @@
   const rerankInput = document.getElementById("rerank");
   const providerSelect = document.getElementById("llm_provider");
 
+  const askButton = document.getElementById("ask-question");
+  const exampleSelect = document.getElementById("example-question");
   const runButton = document.getElementById("run-retrieval");
   const clearButton = document.getElementById("clear-console");
   const answerButton = document.getElementById("generate-answer");
@@ -201,6 +203,8 @@
   }
 
   function updateControls() {
+    askButton.disabled = state.busy;
+    exampleSelect.disabled = state.busy;
     runButton.disabled = state.busy;
     clearButton.disabled = state.busy;
     answerButton.disabled = state.busy || !state.lastSuccessfulRetrieval;
@@ -220,7 +224,7 @@
   function clearEvidence() {
     evidenceList.replaceChildren();
     evidenceState.textContent =
-      "Run a retrieval query to inspect evidence, scores, and source lineage.";
+      "Ask a question to inspect its evidence, scores, and source lineage.";
     setEvidenceCount(0);
   }
 
@@ -231,7 +235,7 @@
     );
     answerMetadata.replaceChildren();
     answerState.textContent =
-      "Run successful evidence retrieval before requesting an answer.";
+      "Ask a question to see a grounded answer here.";
     setAnswerStatus("neutral", "Awaiting evidence");
     renderNoRecordWords(null);
   }
@@ -522,7 +526,22 @@
       );
     }
 
-    card.append(header, cardMeta, evidenceText, lineage);
+    // A card shows the start of its record; the button opens the whole
+    // record and its lineage, and closes them again.
+    const toggle = createElement(
+      "button",
+      "secondary-button evidence-toggle",
+      "Show full record",
+    );
+    toggle.type = "button";
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.addEventListener("click", () => {
+      const isOpen = card.classList.toggle("is-open");
+      toggle.textContent = isOpen ? "Show less" : "Show full record";
+      toggle.setAttribute("aria-expanded", String(isOpen));
+    });
+
+    card.append(header, cardMeta, evidenceText, toggle, lineage);
     return card;
   }
 
@@ -562,6 +581,10 @@
 
     if (!card) {
       return;
+    }
+
+    if (!card.classList.contains("is-open")) {
+      card.querySelector(".evidence-toggle")?.click();
     }
 
     card.classList.remove("evidence-highlight");
@@ -1040,7 +1063,7 @@
         setStatus("success", "Evidence ready");
         setAnswerStatus("neutral", "Evidence ready");
         answerState.textContent =
-          "Candidate evidence is ready. Choose a provider and request a grounded answer.";
+          "Candidate evidence is ready. Request a grounded answer from it here.";
         setMessage(
           "success",
           `Retrieved ${responsePayload.results.length} candidate record(s). The answer step keeps only those that hold enough of the question.`,
@@ -1144,6 +1167,47 @@
     void generateAnswer();
   });
 
+  // Ask: retrieval and then the answer, in one step. When retrieval finds
+  // nothing or fails, its own message stays and no answer is requested.
+  async function askQuestion() {
+    if (state.busy) {
+      return;
+    }
+    await runRetrieval();
+    if (state.lastSuccessfulRetrieval) {
+      await generateAnswer();
+    }
+  }
+
+  askButton.addEventListener("click", () => {
+    void askQuestion();
+  });
+
+  // Enter asks; Shift+Enter starts a new line in the question.
+  queryInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      void askQuestion();
+    }
+  });
+
+  // An example question is put in the question box; nothing is asked until
+  // the person asks.
+  queryInput.addEventListener("input", () => {
+    if (exampleSelect.value && exampleSelect.value !== queryInput.value) {
+      exampleSelect.value = "";
+    }
+  });
+
+  exampleSelect.addEventListener("change", () => {
+    if (!exampleSelect.value) {
+      return;
+    }
+    queryInput.value = exampleSelect.value;
+    queryInput.dispatchEvent(new Event("input", { bubbles: true }));
+    queryInput.focus();
+  });
+
   // A question that was changed after its results were shown no longer belongs
   // to them: the evidence, the answer and the hint are cleared.
   queryInput.addEventListener("input", () => {
@@ -1158,7 +1222,7 @@
     clearEvidence();
     clearAnswer();
     setStatus("neutral", "Ready");
-    setMessage("", "The question changed. Run evidence retrieval for the new question.");
+    setMessage("", "The question changed. Ask again for the new question.");
     updateControls();
   });
 

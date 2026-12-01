@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 SearchMode = Literal["vector", "keyword", "hybrid"]
 ApiStatus = Literal["ok", "empty", "error"]
-AnswerProvider = Literal["mock", "ollama"]
+AnswerProvider = Literal["mock", "ollama", "extractive"]
 AnswerStatus = Literal["ok", "insufficient_evidence", "error"]
 
 

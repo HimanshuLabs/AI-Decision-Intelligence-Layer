@@ -8,7 +8,10 @@ This adapter is the API-facing composition layer:
 4. return an AnswerResponse with traceable retrieval and generation metadata.
 
 The safe default provider is mock. Ollama is optional and only required when the
-request selects llm_provider="ollama" and retrieved evidence exists.
+request selects llm_provider="ollama" and retrieved evidence exists. The
+extractive provider runs no model: it quotes the fields of the kept records that
+answer the question (project5_ai.llm.extractive_provider), weighing the
+question's terms with the index term statistics.
 """
 
 from __future__ import annotations
@@ -58,6 +61,7 @@ from project5_ai.llm import (
     generate_grounded_answer,
 )
 from project5_ai.llm.answer_service import EMPTY_RETRIEVAL_REASON
+from project5_ai.llm.extractive_provider import ExtractiveProvider
 from project5_ai.llm.ollama_provider import OLLAMA_DEFAULT_BASE_URL
 from project5_ai.retrieval.coverage import (
     QUESTION_RULE_VERSION,
@@ -96,17 +100,24 @@ def build_answer_provider(
     provider_name: str,
     *,
     ollama_base_url: str = OLLAMA_DEFAULT_BASE_URL,
+    index_path: Path | None = None,
 ) -> LlmProvider:
     """Build an LLM provider from the API provider selector.
 
-    ollama_base_url is a server setting. A request selects a provider by name
-    and can never give an address.
+    ollama_base_url and index_path are server settings. A request selects a
+    provider by name and can never give an address or a path. The extractive
+    provider reads the term statistics of the index at index_path; without
+    them it is unavailable.
     """
     if provider_name == "mock":
         return MockLlmProvider()
 
     if provider_name == "ollama":
         return OllamaProvider(base_url=ollama_base_url)
+
+    if provider_name == "extractive":
+        statistics = _hint_statistics(index_path) if index_path is not None else None
+        return ExtractiveProvider(statistics)
 
     raise AnswerServiceError(
         f"Unsupported LLM provider: {provider_name}",
@@ -193,6 +204,7 @@ def answer_from_retrieval_response(
     gate_summary: GateSummary | None = None,
     ollama_base_url: str = OLLAMA_DEFAULT_BASE_URL,
     insufficient_evidence_reason: str | None = None,
+    index_path: Path | None = None,
 ) -> AnswerResponse:
     """Generate an answer from an already-built retrieval response.
 
@@ -204,6 +216,7 @@ def answer_from_retrieval_response(
     active_provider = provider or build_answer_provider(
         request.llm_provider,
         ollama_base_url=ollama_base_url,
+        index_path=index_path,
     )
 
     try:
@@ -457,6 +470,7 @@ def answer_with_local_index(
         gate_summary=gate_summary,
         ollama_base_url=ollama_base_url,
         insufficient_evidence_reason=refusal_reason,
+        index_path=Path(index_path),
     )
     if not_found:
         response = response.model_copy(
