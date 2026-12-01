@@ -738,6 +738,21 @@ language model are you?" is refused without the mark, and a question about a
 source that is not indexed can be marked although it is about the platform. A
 question that names a stored source value is never marked.
 
+A question that names an id must be answered from a record about that id.
+After the relevance gate and `min_score`, every id the question names must
+appear in at least one kept record: a user, customer, web customer, product
+or campaign number only where the record says the entity is that number
+("User id: 3.", "Entity type: user. Entity id: 3."), and a model version
+such as `v008` or an identifier such as `sku_009` as a term of the record. If
+one does not, the answer is refused with `insufficient_evidence` and the
+reason `named_entity_not_found`, the provider is not called, and
+`answer_metadata.named_ids_not_found` lists the ids (at most 10). The console
+shows "No record found for user 3." A question that names no id is never
+refused by this check, and a refusal at the floor keeps its own reason. On the
+index of 2026-11-30, without the check, "What features does user 3 have?" was
+answered by the live model with the figures of user 299, because the number 3
+is in that record.
+
 A question with an injected instruction stays refused: the instruction adds
 several words that no record holds and that are neither filler words nor base
 or other forms of index words. They make up more than a quarter of the question's
@@ -1039,7 +1054,7 @@ Implemented API metrics:
 | `project5_answer_request_duration_seconds` | Histogram | Time `/answer` spent on a request, search and generation together, by provider and answer status. Failed requests are included. |
 | `project5_llm_provider_calls_total` | Counter | Counts generation calls made to a provider, by provider and `outcome` (`completed` or `failed`). |
 | `project5_answer_withheld_total` | Counter | Counts generated answers withheld by grounding validation, by provider. |
-| `project5_answer_refusals_total` | Counter | Counts insufficient-evidence answers by `reason`: `empty_retrieval`, `below_relevance_floor`, `below_min_score`, `evidence_exceeds_prompt_limit`, `provider_declined`, `other`. |
+| `project5_answer_refusals_total` | Counter | Counts insufficient-evidence answers by `reason`: `empty_retrieval`, `below_relevance_floor`, `below_min_score`, `evidence_exceeds_prompt_limit`, `provider_declined`, `named_entity_not_found`, `other`. |
 | `project5_index_status` | Gauge | 1 for the current status of the index (`ok`, `empty` or `error`), 0 for the other two; equal to `status` of `GET /index/status`. |
 | `project5_answer_failures_total` | Counter | Counts `/answer` requests that ended in a 503, by `reason`: `timeout`, `index_unavailable`, `index_inconsistent`, `search_failed`, `malformed_output`, `prompt_rejected`, `provider_unavailable`, `generation_failed`, `unsupported_provider`, `other`. |
 | `project5_request_invalid_total` | Counter | Counts requests refused with a 422, by `endpoint`: `documents_search`, `retrieve`, `answer`, `other`. The URL path is never a label value. |
@@ -1058,7 +1073,8 @@ Current instrumentation coverage:
   modification time, size or inode of one of its files changed; otherwise a scrape costs six `stat` calls.
 - The reason label of `project5_answer_refusals_total` is the `reason` of the answer metadata and the
   `failure_reason` of the audit record. `below_min_score` means the relevance gate kept at least one
-  result and `min_score` then removed all of them.
+  result and `min_score` then removed all of them. `named_entity_not_found` means records were kept
+  but none of them holds an id the question names.
 - A request refused with 422 raises `project5_request_invalid_total` and nothing else.
 - A request refused with 413 raises `project5_request_too_large_total` and nothing else.
 - An `/answer` request that ends in a 503 raises `project5_answer_failures_total` under the reason of

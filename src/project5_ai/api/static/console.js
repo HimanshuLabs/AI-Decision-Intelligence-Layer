@@ -657,8 +657,24 @@
   // that are in no record. A word that is a stored source value, or holds one,
   // is left out, so the hint never shows one. Any other answer hides it. When
   // the answer says off_topic (no word of the question is in any record), the
-  // hint says so first. "Off topic" is about the indexed records only.
+  // hint says so first. "Off topic" is about the indexed records only. On a
+  // named_entity_not_found refusal it names the ids that no kept record holds.
   function renderNoRecordWords(metadata) {
+    const namedIds =
+      metadata &&
+      typeof metadata === "object" &&
+      metadata.reason === "named_entity_not_found" &&
+      Array.isArray(metadata.named_ids_not_found)
+        ? metadata.named_ids_not_found.filter(
+            (id) => typeof id === "string" && id && displayIdentifier(id) === id,
+          )
+        : [];
+    if (namedIds.length) {
+      answerHint.textContent = `No record found for ${namedIds.join(", ")}. The records that matched the other words are about something else.`;
+      answerHint.hidden = false;
+      return;
+    }
+
     const words =
       metadata &&
       typeof metadata === "object" &&

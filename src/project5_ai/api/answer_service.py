@@ -18,6 +18,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from project5_ai.api.dependencies import ApiRequestContext
+from project5_ai.api.named_ids import NAMED_ENTITY_NOT_FOUND_REASON, named_ids_not_in_records
 from project5_ai.api.relevance import (
     BELOW_RELEVANCE_FLOOR_REASON,
     DEFAULT_RELEVANCE_GATE,
@@ -186,12 +187,14 @@ def answer_from_retrieval_response(
     provider: LlmProvider | None = None,
     gate_summary: GateSummary | None = None,
     ollama_base_url: str = OLLAMA_DEFAULT_BASE_URL,
+    insufficient_evidence_reason: str | None = None,
 ) -> AnswerResponse:
     """Generate an answer from an already-built retrieval response.
 
     When there is no evidence left, the outcome is insufficient evidence, the
     provider is not called, and the reason says why nothing was left; see
-    no_evidence_reason.
+    no_evidence_reason. A caller that removed the evidence for its own reason
+    passes that reason instead.
     """
     active_provider = provider or build_answer_provider(
         request.llm_provider,
@@ -202,7 +205,8 @@ def answer_from_retrieval_response(
         answer_result = generate_grounded_answer(
             retrieval_response=retrieval_response,
             provider=active_provider,
-            insufficient_evidence_reason=no_evidence_reason(
+            insufficient_evidence_reason=insufficient_evidence_reason
+            or no_evidence_reason(
                 gate_summary=gate_summary,
                 retrieval_response=retrieval_response,
             ),
@@ -358,10 +362,14 @@ def answer_with_local_index(
 ) -> AnswerResponse:
     """Retrieve local evidence, keep what clears the relevance gate, then answer.
 
-    The order is search, gate, min_score, answer. A result must pass both the
-    gate and min_score, and a request cannot lower the gate or switch it off.
-    An ok answer then gets the read-limit sentence when its records come from a
-    bounded read (add_read_limit); it changes nothing that was retrieved.
+    The order is search, gate, min_score, named-id check, answer. A result must
+    pass both the gate and min_score, and a request cannot lower the gate or
+    switch it off. When the question names an id that no kept record holds
+    (project5_ai.api.named_ids), every kept record is set aside, the provider is
+    not called, and the refusal lists those ids in
+    answer_metadata["named_ids_not_found"]. An ok answer then gets the
+    read-limit sentence when its records come from a bounded read
+    (add_read_limit); it changes nothing that was retrieved.
     """
     search_response = search_documents_with_local_index(
         request=request,
@@ -380,13 +388,27 @@ def answer_with_local_index(
         min_score=request.min_score,
     )
 
+    kept_texts = [result.text for result in retrieval_response.results]
+    not_found = named_ids_not_in_records(request.query, kept_texts) if kept_texts else []
+    if not_found:
+        retrieval_response = retrieval_response.model_copy(
+            update={"status": "empty", "total_results": 0, "results": []}
+        )
+
     response = answer_from_retrieval_response(
         request=request,
         retrieval_response=retrieval_response,
         provider=provider,
         gate_summary=gate_summary,
         ollama_base_url=ollama_base_url,
+        insufficient_evidence_reason=NAMED_ENTITY_NOT_FOUND_REASON if not_found else None,
     )
+    if not_found:
+        response = response.model_copy(
+            update={
+                "answer_metadata": {**response.answer_metadata, "named_ids_not_found": not_found}
+            }
+        )
     # The records in the prompt are the first evidence_count kept results.
     response = add_read_limit(
         response,
