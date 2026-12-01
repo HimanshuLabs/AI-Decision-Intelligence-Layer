@@ -135,6 +135,42 @@ The local-only index overlay is intentionally created from ignored local files.
 Do not add generated index content to Git, the portable base manifests, or the
 container image.
 
+## Optional Ollama container
+
+The answer providers are `extractive` (the console's default: it quotes the
+record fields that answer, no model), `mock` and `ollama`. The API accepts an
+Ollama address on loopback only, so in Kubernetes Ollama runs as a second
+container of the API pod, not as a service of its own. The optional component
+`k8s/components/ollama-sidecar` adds it; the base manifests stay without it.
+
+Build the image (Ollama with `llama3.2:3b` built in; the model files are copied
+from a local Ollama and each is checked against its sha256) and load it:
+
+```bash
+scripts/build_ollama_image.sh
+kind load docker-image project5-ollama:llama3.2-3b --name project5-local
+```
+
+Then add the component to the overlay that is applied:
+
+```yaml
+components:
+  - <path to the repository>/k8s/components/ollama-sidecar
+```
+
+The container listens on 127.0.0.1:11434 inside the pod (the API's default
+address), runs as uid 10001 on a read-only root filesystem, and writes only to
+two `emptyDir` folders. It requests 1 CPU and 3 GiB and is limited to 4 CPUs and
+5 GiB; the API container keeps its own bounds. It has a liveness probe and no
+readiness probe, so a slow or stopped Ollama never takes the API out of
+service: an Ollama answer is then refused with `provider_unavailable` and the
+other providers keep answering.
+
+The image is about 10 GB, most of it GPU libraries of the base image that a
+kind node cannot use. On CPU only, with 4 CPUs, a run of 21 questions on
+2026-12-02 took a median of 31 seconds per answer (at most 54), against 2 to
+4 seconds for the extractive answer; the provider stops a call at 120 seconds.
+
 ## Not implemented
 
 The following are not implemented by this local runtime:
