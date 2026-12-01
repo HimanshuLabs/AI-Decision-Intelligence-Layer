@@ -69,7 +69,7 @@ carries no index.
 
 ## Validated API behavior
 
-On 2026-12-01 the pod ran the image built at commit 8cc82f1, with its
+On 2026-12-01 the pod ran the image built at commit 5bc5953, with its
 dependencies installed at the versions of `constraints.txt`, and the
 4,794-document index of 2026-12-01 mounted read-only. The code in the pod and
 the mounted index files were checked against the commit and the live index. The
