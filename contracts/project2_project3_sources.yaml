@@ -1,15 +1,42 @@
 contract_version: 1
 source_project: project2_project3
 source_project_name: "Batch-Lakehouse-Marketing-Analytics"
-contract_status: planned
+contract_status: marts_verified
 runtime_availability: unverified
 availability_policy: "AI-Decision-Intelligence-Layer must verify Batch-Lakehouse-Marketing-Analytics local files, dbt artifacts, and PostgreSQL sources before ingestion. Missing sources must be marked unavailable, not fabricated."
 
 description: >
   Batch-Lakehouse-Marketing-Analytics is the batch lakehouse and marketing analytics platform. Its warehouse layer is
   part of the same repository: the warehouse, marts, SCD2, dbt, PostgreSQL, reporting,
-  and Power BI layer. This contract documents expected source boundaries only; it
-  does not prove that Batch-Lakehouse-Marketing-Analytics is currently running or locally restored.
+  and Power BI layer. The marts source was verified on the date recorded under
+  verification. The warehouse, file, dbt and Power BI sources are expected
+  boundaries only. Nothing here proves that Batch-Lakehouse-Marketing-Analytics is
+  currently running or locally restored.
+
+verification:
+  scope: "Five relations of schema marts, listed under the source project3.postgres.marts. No other source in this file."
+  verified_on: "2026-12-01"
+  verified_as: p2_reader
+  verified_against: "127.0.0.1:5434/marketing_analytics"
+  what_was_verified:
+    - "Each of the five relations is readable by the reader role, and its column names, types and order give the column_signature_md5 recorded for it."
+    - "A run with --mode lakehouse read 1,435 records in one read-only snapshot, as of 2026-06-18: 39 from mart_campaign_performance, 149 from mart_product_sales and 152 from mart_revenue_daily (all of their rows), 1,050 from mart_customer_360 (a truncated slice: the customers with an id from 5 to 1054, out of 399,999 rows, without the personal columns), and 45 KPI summary records computed by the 17 fixed statements in src/project5_ai/sources/project2_summaries.py."
+    - "The index was built from empty in a new directory with every source of this repository: 4,794 documents, each one chunk. A repeat lakehouse run upserted 0 and skipped 1,435."
+  what_a_signature_covers: "Column names, data types and their order. Not the rows. The row counts above are what that run read; they are not checked again."
+  not_asserted:
+    - "That Batch-Lakehouse-Marketing-Analytics is running or reachable now. The reader checks the signatures again before every read."
+    - "That the data in Batch-Lakehouse-Marketing-Analytics is correct or complete."
+    - "Anything about the warehouse schema, the lakehouse files, the dbt artifacts or the Power BI layer."
+    - "Anything about Real-time-personalization-pipeline or ML-Pipeline-Anomaly-Detection."
+
+mart_contract:
+  schema: marts
+  schema_version: project3.marts.v1
+  signature_rule: "md5 of column_name:data_type pairs joined by a comma, in ordinal order"
+  read_rules:
+    - "A relation read as rows selects its read columns by name, never all columns."
+    - "mart_customer_360 never selects the columns under columns_never_read. The membership tier is used only in totals by tier. Web activity is read from no mart except through the funnel summaries."
+    - "mart_marketing_funnel is read only through summary statements."
 
 local_assumptions:
   repository_hint: "Batch-Lakehouse-Marketing-Analytics"
@@ -78,15 +105,65 @@ sources:
     source_entity: marts_schema
     source_type: schema
     status: optional
-    availability: unverified
+    availability: verified
+    verified_on: "2026-12-01"
     domain_tag: reporting_marts
     expected_host: 127.0.0.1
     expected_port: 5434
     expected_database: marketing_analytics
     expected_schema: marts
-    description: "Expected reporting marts from the warehouse layer of Batch-Lakehouse-Marketing-Analytics for business-facing analytics."
-    ingestion_mode: planned_snapshot_or_incremental
+    description: "Reporting marts from the warehouse layer of Batch-Lakehouse-Marketing-Analytics for business-facing analytics."
+    ingestion_mode: snapshot_on_request
     rag_role: "Curated KPI and reporting context for natural language decision intelligence."
+    reader_role: p2_reader
+    summary_record_source_id: project3.postgres.marts.kpi_summary
+    relations:
+      - relation: mart_campaign_performance
+        record_source_id: project3.postgres.marts.campaign_performance
+        domain_tag: marketing_campaigns
+        read: rows
+        column_count: 42
+        read_column_count: 35
+        column_signature_md5: 534bca09ce00ab8ad7383a27c7191228
+      - relation: mart_product_sales
+        record_source_id: project3.postgres.marts.product_sales
+        domain_tag: product_sales
+        read: rows
+        column_count: 30
+        read_column_count: 23
+        column_signature_md5: 3c67e6af455dfa20a831caa9ea715f51
+      - relation: mart_revenue_daily
+        record_source_id: project3.postgres.marts.revenue_daily
+        domain_tag: daily_revenue
+        read: rows
+        column_count: 27
+        read_column_count: 27
+        column_signature_md5: c5d3c2f686e85881b588107fb1752edb
+      - relation: mart_marketing_funnel
+        record_source_id: null
+        domain_tag: marketing_funnel
+        read: summaries_only
+        column_count: 27
+        read_column_count: 0
+        column_signature_md5: 5fac13337da547dee67341e46cd0982c
+      - relation: mart_customer_360
+        record_source_id: project3.postgres.marts.customer_360
+        domain_tag: customer_value
+        read: rows_slice
+        slice: "customer ids 5 to 1054"
+        column_count: 40
+        read_column_count: 23
+        column_signature_md5: b517cb043d2f8a438c1805922b0d3553
+        columns_never_read:
+          - customer_name
+          - email
+          - gender
+          - age
+          - loyalty_points
+          - preferred_language
+          - home_city
+          - home_state
+          - country
     required_metadata:
       - source_project
       - source_system
@@ -148,6 +225,7 @@ sources:
 validation:
   required_behavior:
     - "Do not ingest Batch-Lakehouse-Marketing-Analytics data unless the source is locally verified."
+    - "Read the marts only as p2_reader, in a read-only session, after the column signatures match."
     - "If PostgreSQL, files, dbt artifacts, or reports are unavailable, mark the source unavailable."
     - "Do not synthesize Batch-Lakehouse-Marketing-Analytics records for production indexing."
     - "Sample fallback data may be used only for deterministic tests and must be labeled sample."
@@ -161,10 +239,13 @@ validation:
 
 checkpoint_notes:
   implemented_now:
-    - "Source contract file only."
+    - "Source contract file."
+    - "Mart column contract: names, types, order, and signature of five relations of schema marts."
+    - "Read-only reader for those relations and 17 fixed summary statements, run with --mode lakehouse."
+    - "The records read can be indexed by the local pipeline. The live run is recorded under verification."
   not_implemented_now:
-    - "No Batch-Lakehouse-Marketing-Analytics connector."
-    - "No PostgreSQL reader."
+    - "No reader for the warehouse schema."
+    - "No lakehouse file scanner."
     - "No dbt artifact parser."
     - "No report parser."
-    - "No RAG indexing."
+    - "No indexing of the warehouse schema, the lakehouse files, the dbt artifacts or the Power BI layer."

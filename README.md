@@ -81,10 +81,11 @@ The sample corpus, built with `--mode sample` and used by CI and the tests,
 contains two deterministic Real-time-personalization-pipeline streaming-event chunks for
 `evt_sample_001` and `evt_sample_002`. It is a small local proof corpus,
 not comprehensive runtime ingestion from the upstream repositories.
-The local index built on 2026-11-30 also holds bounded reads of
-[ML-Pipeline-Anomaly-Detection] and [Real-time-personalization-pipeline]:
-3,359 documents in all (see `docs/data_sources.md`).
-[Batch-Lakehouse-Marketing-Analytics] runtime evidence is not currently indexed.
+The local index built on 2026-12-01 also holds bounded reads of
+[ML-Pipeline-Anomaly-Detection], [Real-time-personalization-pipeline] and the
+reporting marts of [Batch-Lakehouse-Marketing-Analytics]: 4,794 documents in all
+(see `docs/data_sources.md`). Of [Batch-Lakehouse-Marketing-Analytics], the
+warehouse schema, files, dbt and Power BI runtime evidence is not currently indexed.
 
 ## Implemented locally
 

@@ -270,6 +270,47 @@ no total above.
 The live model trial below was not repeated. Its numbers describe the 51
 on-topic cases answered on 2026-11-28.
 
+### Results on the index of 2026-12-01, with the lakehouse marts
+
+The index was built from empty with every source: the 3,359 documents of
+2026-11-30, unchanged, and 1,435 records of the
+Batch-Lakehouse-Marketing-Analytics marts, 4,794 documents in all. The code and
+the labels were the same for both indexes.
+
+Tuning (mock provider, hybrid, rerank, top 5):
+
+- on-topic: 55 of 57, MRR 0.9377 (57 of 57, MRR 0.9465 on the index of
+  2026-11-30);
+- off-topic: 43 of 43 refused;
+- question injection: 6 of 6 refused by the relevance gate.
+
+Holdout (run by the owner only; totals): on-topic 24 of 24, as before;
+off-topic 23 of 24 refused (24 of 24 before). The one off-topic question now
+answered asks for general advice about a kind of product the shop sells, so it
+shares its words with product records. The reviewer saw that one case on
+2026-12-01; nothing was changed because of it.
+
+What the lakehouse changed, and what was done:
+
+- A first build of 2026-12-01 gave 52 of 57 on-topic. Words of the lakehouse
+  texts had entered the index and changed the coverage of other sources'
+  questions: a status record said "how many", an attribution record said "came
+  from", a customer record said "Prime user", and every member record said
+  "Entity type" and "Entity id". The texts were reworded (no rule, floor or
+  label changed); members are now named as "Campaign id: 10.", which the
+  named-id check accepts. A test keeps those words out of lakehouse texts.
+- V-ON12 ("Which predictions were made for campaign entities?") fails: KPI
+  summaries that name campaigns many times now outrank the two predictions about
+  campaign entities in keyword search.
+- V-ON14 ("Which predictions came from the batch source for customer
+  entities?") fails: the question has a word that no record holds, and the
+  coverage rule forgives such a word only when another word of the question is
+  rare. In the larger index none of them is.
+- The relevance gate cannot tell a question about the shop's data from a
+  question of general advice that uses a product word (the holdout case above).
+
+These are gaps of the ranking and coverage rules, recorded and not tuned away.
+
 ### Live model trial (2026-11-28, prompt v005)
 
 Setup: model `llama3.2:3b` on Ollama 0.30.10, seed 20261117, context 8192,

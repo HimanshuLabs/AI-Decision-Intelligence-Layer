@@ -63,7 +63,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--mode",
-        choices=("sample", "local", "project4", "project1"),
+        choices=("sample", "local", "project4", "project1", "lakehouse"),
         default="sample",
         help="Extraction mode passed to scripts/extract_sources.py.",
     )
@@ -285,8 +285,8 @@ def selected_stage_names(stage: str, mode: str = "sample") -> list[str]:
     """Return stage names to run for a requested stage selector.
 
     The evaluate stage runs the sample-corpus evaluation dataset, so it is not
-    part of a full ML-Pipeline-Anomaly-Detection run or a full Real-time-personalization-pipeline
-    run.
+    part of a full ML-Pipeline-Anomaly-Detection run, a full Real-time-personalization-pipeline
+    run or a full Batch-Lakehouse-Marketing-Analytics run.
     """
     if stage == "all":
         stages = [
@@ -300,7 +300,7 @@ def selected_stage_names(stage: str, mode: str = "sample") -> list[str]:
             "alerts",
             "status",
         ]
-        if mode in ("project4", "project1"):
+        if mode in ("project4", "project1", "lakehouse"):
             stages.remove("evaluate")
         return stages
     return [stage]

@@ -13,6 +13,10 @@ Modes:
 - project1: read the first users, by ascending user_id, of the Real-time-personalization-pipeline
   feature API on 127.0.0.1, and nothing else. A failed read exits non-zero and leaves the
   previous extract file untouched.
+- lakehouse: read the Batch-Lakehouse-Marketing-Analytics marts through the read-only reader,
+  and nothing else: every campaign, product and day of revenue, a bounded slice of the
+  customers without their personal columns, and the KPI summaries the fixed statements
+  compute. A failed read exits non-zero and leaves the previous extract file untouched.
 
 A bounded read says so. Every source of the summary carries record_count,
 slice_limit and truncated, and the completion line ends with the number of
@@ -45,9 +49,20 @@ from project5_ai.sources.project1_features_reader import (
     Project1FeaturesReaderError,
     build_project1_feature_records,
 )
+from project5_ai.sources.project2_marts import (
+    KPI_SUMMARY_SOURCE_ID,
+    LAKEHOUSE_ROW_MARTS,
+)
 from project5_ai.sources.project2_project3_adapter import (
     build_project2_project3_source_adapters,
+    default_project2_project3_postgres_config,
 )
+from project5_ai.sources.project2_reader import (
+    LakehouseMartReader,
+    LakehouseReaderError,
+    read_message,
+)
+from project5_ai.sources.project2_records import build_lakehouse_records
 from project5_ai.sources.project4_adapter import (
     build_project4_source_adapters,
     default_project4_postgres_config,
@@ -247,6 +262,59 @@ def build_project1_extraction_results() -> tuple[ExtractionResult, ...]:
     )
 
 
+def build_lakehouse_mart_reader() -> LakehouseMartReader:
+    """Build the read-only reader for the Batch-Lakehouse-Marketing-Analytics marts."""
+    return LakehouseMartReader(config=default_project2_project3_postgres_config())
+
+
+def build_lakehouse_extraction_results() -> tuple[ExtractionResult, ...]:
+    """Read the Batch-Lakehouse-Marketing-Analytics marts and nothing else.
+
+    Either every mart and every summary is read and converted, or an error is
+    raised and no result is returned. The feature pipeline and the anomaly
+    platform are never touched.
+    """
+    read = build_lakehouse_mart_reader().read_all()
+    records_by_source = build_lakehouse_records(read)
+    document_ids: set[str] = set()
+
+    for records in records_by_source.values():
+        for record in records:
+            document_id = build_document_id(record.to_source_metadata())
+            if document_id in document_ids:
+                raise LakehouseReaderError(
+                    f"Two Batch-Lakehouse-Marketing-Analytics records map to the same document "
+                    f"id {document_id}."
+                )
+            document_ids.add(document_id)
+
+    results: list[ExtractionResult] = []
+    for mart in LAKEHOUSE_ROW_MARTS:
+        mart_read = read.marts[mart.relation_name]
+        results.append(
+            successful_extraction(
+                mart.source_id,
+                records_by_source[mart.source_id],
+                message=f"{read_message(mart, mart_read)} As of {read.as_of.isoformat()}.",
+                truncated=mart_read.truncated,
+                slice_limit=mart_read.slice_limit,
+            )
+        )
+    summary_records = records_by_source[KPI_SUMMARY_SOURCE_ID]
+    results.append(
+        successful_extraction(
+            KPI_SUMMARY_SOURCE_ID,
+            summary_records,
+            message=(
+                f"Built {len(summary_records)} KPI summary records from "
+                f"{len(read.summaries)} fixed statements on the marts, in the snapshot of "
+                f"the rows. As of {read.as_of.isoformat()}."
+            ),
+        )
+    )
+    return tuple(results)
+
+
 def collect_successful_records(
     results: tuple[ExtractionResult, ...],
 ) -> tuple[ExtractedSourceRecord, ...]:
@@ -320,7 +388,7 @@ def build_argument_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--mode",
-        choices=("sample", "local", "project4", "project1"),
+        choices=("sample", "local", "project4", "project1", "lakehouse"),
         default="sample",
         help="Extraction mode to run.",
     )
@@ -371,6 +439,16 @@ def main(argv: list[str] | None = None) -> int:
         except (Project1FeaturesReaderError, ValueError) as error:
             print(
                 f"Real-time-personalization-pipeline extraction failed: {error} "
+                "Nothing was written; the previous extract file is untouched.",
+                file=sys.stderr,
+            )
+            return 1
+    elif args.mode == "lakehouse":
+        try:
+            results = build_lakehouse_extraction_results()
+        except (LakehouseReaderError, ValueError) as error:
+            print(
+                f"Batch-Lakehouse-Marketing-Analytics extraction failed: {error} "
                 "Nothing was written; the previous extract file is untouched.",
                 file=sys.stderr,
             )

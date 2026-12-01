@@ -476,7 +476,7 @@ alerts
 status
 ```
 
-`--mode project4` and `--mode project1` leave out `evaluate`, whose questions describe the sample corpus.
+`--mode project4`, `--mode project1` and `--mode lakehouse` leave out `evaluate`, whose questions describe the sample corpus.
 
 The runner delegates to the existing stage scripts:
 
@@ -566,6 +566,34 @@ run_mode project1
 ```
 
 The read takes the first 1,000 users and is reported as truncated when more exist; see `docs/data_sources.md`.
+
+### Batch-Lakehouse-Marketing-Analytics marts run
+
+`--mode lakehouse` reads the `marts` schema of [Batch-Lakehouse-Marketing-Analytics]
+on `127.0.0.1:5434` as `p2_reader`, so its database must be running. The password
+comes only from a pgpass file of its own; `PGPASSWORD` must not be set. The read
+takes about four minutes: the marts are views the lakehouse computes on each read.
+
+```bash
+PGPASS2="$HOME/.config/project5/project2.pgpass"
+stat -c '%a %U' "$PGPASS2"                                 # expect 600 and your user
+
+run_lakehouse() {
+  docker run --rm --network host \
+    --user "$(id -u):$(id -g)" -e HOME=/tmp \
+    -v "$PWD":/src:ro \
+    -v "${GEN:-$PWD/data/generated}":/generated \
+    -v "$PGPASS2":/run/project2.pgpass:ro \
+    -e PGPASSFILE=/run/project2.pgpass \
+    python:3.14-slim sh -c 'mkdir /tmp/w && tar -C /src --exclude=./.venv --exclude=./.git --exclude=./data/generated --exclude=./.venv-airflow --exclude=./.airflow-local -cf - . | tar -C /tmp/w -xf - && ln -s /generated /tmp/w/data/generated && cd /tmp/w && python -m venv /tmp/venv && /tmp/venv/bin/pip install -q pip==25.3 && /tmp/venv/bin/pip install -q -e ".[project4]" --constraint constraints.txt && /tmp/venv/bin/python scripts/run_local_pipeline.py --repo-root . --mode lakehouse --pretty '"$*"
+}
+
+run_lakehouse
+```
+
+The `project4` extra is the database driver; the anomaly platform is not read.
+A second run on unchanged marts reports `upserted=0`. The customer read is a
+truncated slice and says so in `source_reads`; see `docs/data_sources.md`.
 
 ### Rebuilding the index after a source was replaced
 

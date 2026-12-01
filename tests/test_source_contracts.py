@@ -83,19 +83,37 @@ def test_every_contract_states_the_no_fabrication_policy(relative_path: str) -> 
     assert "not fabricated" in policy
 
 
-def test_project2_contract_stays_planned_and_unverified() -> None:
-    text = _read_contract("contracts/project2_project3_sources.yaml")
-    contract = yaml.safe_load(text)
-
-    assert contract["contract_status"] == "planned"
-    assert {source["availability"] for source in contract["sources"]} == {"unverified"}
-    assert all(source["ingestion_mode"].startswith("planned_") for source in contract["sources"])
-    assert "verification" not in contract
-    assert "verified_on" not in text
+PROJECT2_MARTS_SOURCE_ID = "project3.postgres.marts"
 
 
-def test_project2_contract_still_states_that_nothing_is_indexed() -> None:
-    assert "No RAG indexing." in _read_contract("contracts/project2_project3_sources.yaml")
+def test_project2_contract_verifies_the_marts_and_nothing_else() -> None:
+    contract = yaml.safe_load(_read_contract("contracts/project2_project3_sources.yaml"))
+    sources = {source["source_id"]: source for source in contract["sources"]}
+    marts = sources.pop(PROJECT2_MARTS_SOURCE_ID)
+
+    assert contract["contract_status"] == "marts_verified"
+    assert marts["availability"] == "verified"
+    assert marts["verified_on"] == contract["verification"]["verified_on"] == "2026-12-01"
+    assert marts["ingestion_mode"] == "snapshot_on_request"
+    assert marts["reader_role"] == contract["verification"]["verified_as"] == "p2_reader"
+    assert contract["verification"]["scope"].startswith("Five relations of schema marts")
+    assert len(sources) == 4
+    for source in sources.values():
+        assert source["availability"] == "unverified"
+        assert source["ingestion_mode"].startswith("planned_")
+        assert "verified_on" not in source
+
+
+def test_project2_contract_states_what_is_indexed_and_what_is_not() -> None:
+    contract = yaml.safe_load(_read_contract("contracts/project2_project3_sources.yaml"))
+    notes = contract["checkpoint_notes"]
+
+    assert "No RAG indexing." not in _read_contract("contracts/project2_project3_sources.yaml")
+    assert any("--mode lakehouse" in note for note in notes["implemented_now"])
+    assert any(
+        "warehouse schema" in note and "dbt" in note and "Power BI" in note
+        for note in notes["not_implemented_now"]
+    )
 
 
 def test_contracts_include_rag_metadata_and_source_ids() -> None:
