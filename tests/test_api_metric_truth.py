@@ -764,6 +764,7 @@ def test_refusal_reasons_are_a_fixed_set_and_anything_else_is_other() -> None:
         "below_min_score",
         EVIDENCE_TOO_LARGE_REASON,
         PROVIDER_DECLINED_REASON,
+        "named_entity_not_found",
         "other",
     )
     assert counters(registry) == {
