@@ -38,7 +38,7 @@ Current local boundaries:
 Not implemented now:
 
 - No Real-time-personalization-pipeline ingestion by default. The user features can be read on request through the Real-time-personalization-pipeline feature API with `--mode project1`; the live run of 2026-11-30 is recorded in `contracts/project1_sources.yaml` under `verification`.
-- No Batch-Lakehouse-Marketing-Analytics ingestion
+- No Batch-Lakehouse-Marketing-Analytics ingestion by default. Five relations of its `marts` schema can be read on request with `--mode lakehouse`; the live run of 2026-12-01 is recorded in `contracts/project2_project3_sources.yaml` under `verification`. Its warehouse schema, files, dbt artifacts and Power BI layer are not read.
 - No ML-Pipeline-Anomaly-Detection ingestion by default. The three integration views can be read on request with `--mode project4`; the live run of 2026-11-30 is recorded in `contracts/project4_sources.yaml` under `verification`.
 - No production indexing
 - No LLM answer generation
@@ -190,9 +190,50 @@ Expected source categories:
 |---|---|---|---|
 | `project2.files.lakehouse_outputs` | Local dataset | planned, unverified | Batch lakehouse evidence |
 | `project3.postgres.warehouse` | PostgreSQL schema | planned, unverified | Trusted dimensional warehouse context |
-| `project3.postgres.marts` | PostgreSQL schema | planned, unverified | Curated KPI/reporting context |
+| `project3.postgres.marts` | PostgreSQL schema | verified 2026-12-01 | Curated KPI/reporting context |
 | `project3.dbt.artifacts` | dbt metadata artifacts | planned, unverified | Transformation lineage and test evidence |
 | `project3.reporting.powerbi` | Report context | planned, unverified | Business-facing semantic context only |
+
+### Reading the marts
+
+`--mode lakehouse` reads five relations of the `marts` schema as `p2_reader`, in
+one read-only, repeatable-read session, and nothing else. Before any row is read
+the column signature of each relation is computed from the database catalog and
+compared with the contract; a changed relation stops the whole read.
+
+| Relation | Read | Records |
+|---|---|---|
+| `mart_campaign_performance` | every row | one per campaign, plus the two rows that are not a campaign: orders with no campaign, and orders whose campaign id is not in the campaign list |
+| `mart_product_sales` | every row | one per product, plus the same two kinds of row |
+| `mart_revenue_daily` | every row | one per day |
+| `mart_customer_360` | a bounded slice: customer ids 5 to 1054 | one per customer, without name, e-mail, gender, age, loyalty points, language, city, state, country or membership tier |
+| `mart_marketing_funnel` | only through summaries | none of its own |
+
+Besides the rows, 17 fixed statements in
+`src/project5_ai/sources/project2_summaries.py` compute KPI summary records in the
+same snapshot: campaign totals and where all revenue came from, top and bottom
+campaigns, every channel, campaign statuses, revenue totals, each month, top and
+lowest days, the funnel in all and per channel, top products, each category, and
+customers by tier, value segment and segment. Their rules:
+
+- A campaign, product or customer total, rate or ranking covers named members
+  only. Overall return on ad spend is the revenue of named campaigns divided by
+  their ad spend (1.6307 on 2026-12-01); the revenue of orders with no campaign,
+  and of orders with an unknown campaign id, is stated in a record of its own.
+- A rate is computed from sums, never as an average of rates.
+- A campaign with no ad spend has no return on ad spend and is left out of
+  rankings by it.
+- A month the data covers only in part says so.
+- Every record states the date it is as of: the last day the lakehouse holds
+  revenue for. Every amount is in INR.
+- Web activity is not read from the campaign, product or customer relations: the
+  lakehouse computes it from every web event on each read. The funnel summaries
+  carry it per channel; the Real-time-personalization-pipeline records carry it
+  per user.
+
+The password is never handled here: libpq reads it from the pgpass file named by
+`PGPASSFILE` (mode `0600`, host field `127.0.0.1`), and the reader refuses to run
+while `PGPASSWORD` is set.
 
 Batch-Lakehouse-Marketing-Analytics validation requirements:
 

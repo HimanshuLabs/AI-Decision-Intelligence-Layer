@@ -94,6 +94,26 @@ def test_a_user_number_counts_only_where_the_record_says_it_is_that_user() -> No
     assert record_holds(named_ids("web customer 47366")[0], PREDICTION_WEB_CUSTOMER) is True
 
 
+def test_a_lakehouse_member_counts_where_the_record_names_its_id() -> None:
+    campaign = "Batch-Lakehouse-Marketing-Analytics campaign record 10. Campaign id: 10."
+    customer = "Batch-Lakehouse-Marketing-Analytics customer value record 57. Customer id: 57."
+    product = "Batch-Lakehouse-Marketing-Analytics product sales record 107. Product id: 107."
+
+    assert named_ids_not_in_records("What is the ROAS of campaign 10?", [campaign]) == []
+    assert named_ids_not_in_records("What did customer 57 spend?", [customer]) == []
+    assert named_ids_not_in_records("How many units of product 107 sold?", [product]) == []
+    assert named_ids_not_in_records("What is the ROAS of campaign 1?", [campaign]) == [
+        "campaign 1"
+    ]
+    # A user is not a lakehouse customer, and a customer id is not a user id.
+    assert named_ids_not_in_records("How many events does user 57 have?", [customer]) == [
+        "user 57"
+    ]
+    assert named_ids_not_in_records("What did web customer 57 buy?", [customer]) == [
+        "web customer 57"
+    ]
+
+
 def test_versions_and_identifiers_count_as_terms_of_the_record() -> None:
     assert named_ids_not_in_records("When was v008 promoted?", [REGISTRY_V007]) == ["v008"]
     assert named_ids_not_in_records("baseline of v007", [REGISTRY_V007]) == []

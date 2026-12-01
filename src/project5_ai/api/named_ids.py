@@ -16,9 +16,10 @@ What counts as a named id (the words are matched case-insensitively):
 - an entity word followed by a number: "user 3", "users 11", "customer 100311",
   "web customer 47366" (also "web_customer 47366"), "product 107",
   "campaign 30". A record holds it only when the record says that entity is
-  that number: "User id: 3." or "user feature record 3 from" for a user, or
-  "Entity type: <type>. Entity id: <number>." for every type. Any other place
-  where the number occurs does not count.
+  that number: "User id: 3." or "user feature record 3 from" for a user,
+  "Campaign id: 30.", "Product id: 107." or "Customer id: 100311." for a
+  record of the lakehouse marts, or "Entity type: <type>. Entity id: <number>."
+  for every type. Any other place where the number occurs does not count.
 - a model version such as "v008" or "isolation_forest:v008": a record holds it
   when the version is one of the record's terms.
 - an identifier with a letter, a digit and an underscore, such as "sku_009",
@@ -50,6 +51,8 @@ _ENTITY_PATTERN = re.compile(
     re.IGNORECASE,
 )
 _VERSION_PATTERN = re.compile(r"(?<![a-z0-9_])v\d{1,6}(?![a-z0-9_])", re.IGNORECASE)
+# Entity types the lakehouse mart records name as "<Type> id: <number>.".
+_MART_ENTITY_TYPES = frozenset({"campaign", "product", "customer"})
 _IDENTIFIER_PATTERN = re.compile(r"\b(?=\w*[a-z])(?=\w*\d)\w+_\w+\b", re.IGNORECASE)
 
 
@@ -95,6 +98,8 @@ def record_holds(named: NamedId, text: str) -> bool:
     patterns = [rf"Entity type: {entity_type}\. Entity id: {value}\."]
     if named.entity_type == "user":
         patterns += [rf"\bUser id: {value}\.", rf"\buser feature record {value} from\b"]
+    if named.entity_type in _MART_ENTITY_TYPES:
+        patterns.append(rf"\b{named.entity_type.capitalize()} id: {value}\.")
     return any(re.search(pattern, text) for pattern in patterns)
 
 

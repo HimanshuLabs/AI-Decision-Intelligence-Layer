@@ -6,7 +6,9 @@ import json
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any, Final
 
+from project5_ai.documents.lakehouse_templates import LAKEHOUSE_RENDERERS
 from project5_ai.serialization import scalar_to_text
+from project5_ai.sources.project2_marts import LAKEHOUSE_SOURCE_PROJECT
 from project5_ai.sources.project4_views import (
     DRIFT_VALIDATION_ROLLBACK_VIEW,
     MODEL_METADATA_VIEW,
@@ -356,5 +358,8 @@ def render_source_record_text(record: Mapping[str, Any]) -> str:
 
     if source_project == "project4" and domain_tag in PROJECT4_VIEW_RENDERERS:
         return PROJECT4_VIEW_RENDERERS[domain_tag](record)
+
+    if source_project == LAKEHOUSE_SOURCE_PROJECT and domain_tag in LAKEHOUSE_RENDERERS:
+        return LAKEHOUSE_RENDERERS[domain_tag](record)
 
     return render_generic_record(record)
