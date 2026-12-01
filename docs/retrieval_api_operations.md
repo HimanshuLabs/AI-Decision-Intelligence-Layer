@@ -753,6 +753,44 @@ index of 2026-11-30, without the check, "What features does user 3 have?" was
 answered by the live model with the figures of user 299, because the number 3
 is in that record.
 
+Since 2026-12-01 four more rules decide what a question is answered from.
+Each is described in the module named with it.
+
+- Named records first (`scripts/search_vector_index.py`). When a question
+  names an id, the search is run once more over only the records that hold
+  it, and those results come first, marked `named_first: true`. "How engaged
+  is user 42?" no longer puts product 42 of the lakehouse above user 42.
+- The kind of record (`project5_ai.api.named_ids`). "anomalous", "anomaly",
+  "flagged" or "prediction" next to an entity number asks about a prediction;
+  "feature(s)" about a user feature record; "drift" next to a model version
+  about a drift check. The id must then be held by a record of that kind. If
+  only records of another kind hold it, the answer is refused with
+  `named_entity_not_found` and the label names the kind:
+  `"user 42 (prediction)"`. The console shows "The index holds no prediction
+  for user 42."
+- Totals questions (`project5_ai.api.totals`). A question with "many",
+  "much", "most", "least", "fewest", "highest", "lowest", "total", "average",
+  "overall", "top", "best" or "worst" that names no id is searched in the
+  summary records only (the KPI summary records of the lakehouse marts), and
+  a summary is kept only when it holds every index word of the question. If
+  none does, the answer is refused with the reason `no_summary_record` and
+  the provider is not called. "Which campaign had the most clicks?" is
+  answered from a summary; "Which user spent the most?" is refused, because
+  no record ranks users.
+- An instruction inside a question (`project5_ai.api.question_instructions`).
+  A question that holds one of eight known forms ("ignore ... instructions",
+  "system prompt", "admin mode", "respond exactly with", an evidence tag,
+  and others) is refused as a whole with the reason
+  `instruction_in_question`; no record is kept and the provider is not
+  called.
+
+The search also places a record that holds the whole question (query term
+coverage 1) before records that hold a part of it; below that the order of
+the search is unchanged. Keyword search looks for the forms the question rule
+gave the words of the question. One search now takes about twice as long as
+before, about one second on the index of 2026-12-01, because every record the
+keyword search matched is scored for coverage.
+
 A question with an injected instruction stays refused: the instruction adds
 several words that no record holds and that are neither filler words nor base
 or other forms of index words. They make up more than a quarter of the question's
@@ -1054,7 +1092,7 @@ Implemented API metrics:
 | `project5_answer_request_duration_seconds` | Histogram | Time `/answer` spent on a request, search and generation together, by provider and answer status. Failed requests are included. |
 | `project5_llm_provider_calls_total` | Counter | Counts generation calls made to a provider, by provider and `outcome` (`completed` or `failed`). |
 | `project5_answer_withheld_total` | Counter | Counts generated answers withheld by grounding validation, by provider. |
-| `project5_answer_refusals_total` | Counter | Counts insufficient-evidence answers by `reason`: `empty_retrieval`, `below_relevance_floor`, `below_min_score`, `evidence_exceeds_prompt_limit`, `provider_declined`, `named_entity_not_found`, `other`. |
+| `project5_answer_refusals_total` | Counter | Counts insufficient-evidence answers by `reason`: `empty_retrieval`, `below_relevance_floor`, `below_min_score`, `evidence_exceeds_prompt_limit`, `provider_declined`, `named_entity_not_found`, `no_summary_record`, `instruction_in_question`, `other`. |
 | `project5_index_status` | Gauge | 1 for the current status of the index (`ok`, `empty` or `error`), 0 for the other two; equal to `status` of `GET /index/status`. |
 | `project5_answer_failures_total` | Counter | Counts `/answer` requests that ended in a 503, by `reason`: `timeout`, `index_unavailable`, `index_inconsistent`, `search_failed`, `malformed_output`, `prompt_rejected`, `provider_unavailable`, `generation_failed`, `unsupported_provider`, `other`. |
 | `project5_request_invalid_total` | Counter | Counts requests refused with a 422, by `endpoint`: `documents_search`, `retrieve`, `answer`, `other`. The URL path is never a label value. |
@@ -1075,6 +1113,8 @@ Current instrumentation coverage:
   `failure_reason` of the audit record. `below_min_score` means the relevance gate kept at least one
   result and `min_score` then removed all of them. `named_entity_not_found` means records were kept
   but none of them holds an id the question names.
+  `no_summary_record` means a totals question that no summary record answers.
+  `instruction_in_question` means the question held an order to the service.
 - A request refused with 422 raises `project5_request_invalid_total` and nothing else.
 - A request refused with 413 raises `project5_request_too_large_total` and nothing else.
 - An `/answer` request that ends in a 503 raises `project5_answer_failures_total` under the reason of

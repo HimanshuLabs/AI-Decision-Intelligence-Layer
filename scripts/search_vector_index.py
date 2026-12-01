@@ -13,8 +13,11 @@ It does not call an LLM. Retrieval remains the source of truth.
 from __future__ import annotations
 
 import argparse
+import dataclasses
+import functools
 import json
 import sys
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -24,6 +27,12 @@ SRC_ROOT = PROJECT_ROOT / "src"
 if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
+from project5_ai.api.named_ids import named_ids, record_holds  # noqa: E402
+from project5_ai.api.totals import (  # noqa: E402
+    is_summary_record,
+    is_totals_question,
+    without_totals_words,
+)
 from project5_ai.embeddings import deterministic_text_embedding  # noqa: E402
 from project5_ai.embeddings.deterministic import DETERMINISTIC_MODEL_VERSION  # noqa: E402
 from project5_ai.indexing.index_snapshot import (  # noqa: E402
@@ -47,6 +56,7 @@ from project5_ai.retrieval.hybrid import (  # noqa: E402
 from project5_ai.retrieval.keyword import (  # noqa: E402
     KeywordSearchDocument,
     KeywordSearchRequest,
+    KeywordSearchResult,
     LocalKeywordIndex,
 )
 from project5_ai.retrieval.reranker import (  # noqa: E402
@@ -611,185 +621,88 @@ def emit_results(
         print(json.dumps(payload, sort_keys=True))
 
 
-def run() -> int:
-    """Run local vector index search."""
-    args = parse_args()
+def search_snapshot(
+    *,
+    args: argparse.Namespace,
+    snapshot: LoadedIndexSnapshot,
+    vector_filter: VectorStoreFilter,
+    candidate_count: int,
+    keyword_query: str,
+    coverage_of: Callable[[str], float],
+) -> tuple[str, list[dict[str, Any]]]:
+    """Search one snapshot in the mode of the arguments; return the summary line and the results."""
+    summary, payloads = _search_snapshot_pool(
+        args=args,
+        snapshot=snapshot,
+        vector_filter=vector_filter,
+        candidate_count=candidate_count,
+        keyword_query=keyword_query,
+        coverage_of=coverage_of,
+    )
+    return summary, most_covering_first(payloads, coverage_of=coverage_of)[: args.top_k]
 
-    try:
-        index_dir = args.index_dir
-        snapshot = load_index_snapshot(index_dir, require_vectors=args.mode != "keyword")
-        if snapshot is None:
-            raise FileNotFoundError(f"missing vector index file: {index_dir / MANIFEST_FILENAME}")
-        manifest = snapshot.manifest
-        statistics = term_statistics_for_snapshot(snapshot)
-        query_terms = statistics.question_term_pair(args.query)
-        candidate_count = candidate_pool_size(top_k=args.top_k, rerank=args.rerank)
-        filter_mapping = parse_filter_mapping(args.filter)
-        vector_filter = build_search_filter(
-            args=args,
-            filter_mapping=filter_mapping,
-        )
 
-        if args.mode == "hybrid":
-            store = build_store_from_snapshot(snapshot=snapshot)
+def holds_whole_question(payload: dict[str, Any]) -> bool:
+    """Return whether a result holds every content term of the question that the index knows."""
+    return payload[SEARCH_RESULT_COVERAGE_KEY] >= 1.0
 
-            dimension = manifest.get("dimension")
-            if not isinstance(dimension, int) or dimension <= 0:
-                raise ValueError("manifest dimension must be a positive integer.")
 
-            model_version = query_embedding_model_version(snapshot)
-            query_vector = deterministic_text_embedding(
-                args.query,
-                dimension=dimension,
-                model_version=model_version,
-            )
+def most_covering_first(
+    payloads: list[dict[str, Any]], *, coverage_of: Callable[[str], float]
+) -> list[dict[str, Any]]:
+    """Order the candidates of one search by how much of the question each holds.
 
-            vector_results = store.search(
-                VectorSearchRequest(
-                    query_vector=query_vector,
-                    top_k=candidate_count,
-                    filters=vector_filter,
-                )
-            )
+    The record that holds more of the question's weighted terms comes first;
+    records that hold the same share keep the order the search gave them. Each
+    result gets its query term coverage here.
+    """
+    for payload in payloads:
+        payload[SEARCH_RESULT_COVERAGE_KEY] = coverage_of(str(payload.get("text") or ""))
+    return sorted(payloads, key=lambda payload: not holds_whole_question(payload))
 
-            keyword_index = build_keyword_index_from_snapshot(
-                snapshot=snapshot,
-                vector_filter=vector_filter,
-            )
-            keyword_results = keyword_index.search(
-                KeywordSearchRequest(query=args.query, top_k=candidate_count)
-            )
 
-            vector_candidates = []
-            for rank, result in enumerate(vector_results, start=1):
-                candidate = vector_result_to_hybrid_candidate(
-                    document_id=result.document_id,
-                    score=result.score,
-                    text=result.text,
-                    metadata=dict(result.metadata),
-                    rank=rank,
-                )
-                if candidate is not None:
-                    vector_candidates.append(candidate)
+def keyword_candidates_by_coverage(
+    *,
+    keyword_index: LocalKeywordIndex,
+    query: str,
+    candidate_count: int,
+    coverage_of: Callable[[str], float],
+) -> list[KeywordSearchResult]:
+    """Return the keyword candidates of a search: most of the question first, then keyword score.
 
-            keyword_candidates = [
-                keyword_result_to_hybrid_candidate(
-                    document_id=result.document_id,
-                    score=result.score,
-                    text=result.text,
-                    metadata=dict(result.metadata),
-                    rank=result.rank,
-                    matched_terms=list(result.matched_terms),
-                    term_frequencies=dict(result.term_frequencies),
-                )
-                for result in keyword_results
-            ]
+    Keyword search scores a record by how often it holds the words of the
+    question, so a record that repeats one common word can stand above a record
+    that holds every word once. Here every record the keyword search matched is
+    ordered by its query term coverage first and by its keyword score second,
+    and the first candidate_count of them are the candidates. Their ranks are
+    the ranks of that order.
+    """
+    if keyword_index.document_count == 0:
+        return []
+    matched = keyword_index.search(
+        KeywordSearchRequest(query=query, top_k=keyword_index.document_count)
+    )
+    ordered = sorted(matched, key=lambda result: (coverage_of(result.text) < 1.0, result.rank))
+    return [
+        dataclasses.replace(result, rank=rank)
+        for rank, result in enumerate(ordered[:candidate_count], start=1)
+    ]
 
-            hybrid_results = fuse_hybrid_results(
-                vector_candidates=vector_candidates,
-                keyword_candidates=keyword_candidates,
-                config=HybridFusionConfig(top_k=candidate_count),
-            )
 
-            payloads = [
-                {
-                    "document_id": result.document_id,
-                    "score": score_for_output(result.fused_score),
-                    "fused_score": score_for_output(result.fused_score),
-                    "text": result.text,
-                    "metadata": dict(result.metadata),
-                    "matched_channels": [
-                        channel.value for channel in result.matched_channels
-                    ],
-                    "vector_score": result.vector_score,
-                    "keyword_score": result.keyword_score,
-                    "vector_rank": result.vector_rank,
-                    "keyword_rank": result.keyword_rank,
-                    "score_details": dict(result.score_details),
-                    "search_mode": "hybrid",
-                }
-                for result in hybrid_results
-            ]
-            payloads = maybe_rerank_payloads(
-                query=args.query,
-                payloads=payloads,
-                enabled=args.rerank,
-                top_k=args.top_k,
-            )
-
-            emit_results(
-                args=args,
-                summary=(
-                    f"query={quoted_query(args.query)} "
-                    f"collection={store.collection_name} "
-                    f"backend=hybrid_local "
-                    f"mode=hybrid "
-                    f"top_k={args.top_k} "
-                    f"rerank={str(args.rerank).lower()} "
-                    f"vector_results={len(vector_results)} "
-                    f"keyword_results={len(keyword_results)} "
-                    f"results={len(payloads)}"
-                ),
-                payloads=payloads,
-                statistics=statistics,
-                query_terms=query_terms,
-            )
-
-            return 0
-
-        if args.mode == "keyword":
-            collection_name = manifest.get("collection_name")
-            if not isinstance(collection_name, str) or not collection_name.strip():
-                raise ValueError("manifest missing collection_name.")
-
-            keyword_index = build_keyword_index_from_snapshot(
-                snapshot=snapshot,
-                vector_filter=vector_filter,
-            )
-            keyword_results = keyword_index.search(
-                KeywordSearchRequest(query=args.query, top_k=candidate_count)
-            )
-
-            payloads = [
-                {
-                    "document_id": result.document_id,
-                    "score": score_for_output(result.score),
-                    "text": result.text,
-                    "metadata": dict(result.metadata),
-                    "matched_terms": list(result.matched_terms),
-                    "term_frequencies": dict(result.term_frequencies),
-                    "search_mode": "keyword",
-                }
-                for result in keyword_results
-            ]
-            payloads = maybe_rerank_payloads(
-                query=args.query,
-                payloads=payloads,
-                enabled=args.rerank,
-                top_k=args.top_k,
-            )
-
-            emit_results(
-                args=args,
-                summary=(
-                    f"query={quoted_query(args.query)} "
-                    f"collection={collection_name} "
-                    f"backend=local_keyword "
-                    f"mode=keyword "
-                    f"top_k={args.top_k} "
-                    f"rerank={str(args.rerank).lower()} "
-                    f"results={len(payloads)}"
-                ),
-                payloads=payloads,
-                statistics=statistics,
-                query_terms=query_terms,
-            )
-
-            return 0
-
+def _search_snapshot_pool(
+    *,
+    args: argparse.Namespace,
+    snapshot: LoadedIndexSnapshot,
+    vector_filter: VectorStoreFilter,
+    candidate_count: int,
+    keyword_query: str,
+    coverage_of: Callable[[str], float],
+) -> tuple[str, list[dict[str, Any]]]:
+    """Search one snapshot; return the summary line and every candidate, reranked when asked."""
+    if args.mode == "hybrid":
         store = build_store_from_snapshot(snapshot=snapshot)
 
-        dimension = manifest.get("dimension")
+        dimension = snapshot.manifest.get("dimension")
         if not isinstance(dimension, int) or dimension <= 0:
             raise ValueError("manifest dimension must be a positive integer.")
 
@@ -800,12 +713,109 @@ def run() -> int:
             model_version=model_version,
         )
 
-        request = VectorSearchRequest(
-            query_vector=query_vector,
-            top_k=candidate_count,
-            filters=vector_filter,
+        vector_results = store.search(
+            VectorSearchRequest(
+                query_vector=query_vector,
+                top_k=candidate_count,
+                filters=vector_filter,
+            )
         )
-        results = store.search(request)
+
+        keyword_index = build_keyword_index_from_snapshot(
+            snapshot=snapshot,
+            vector_filter=vector_filter,
+        )
+        keyword_results = keyword_candidates_by_coverage(
+            keyword_index=keyword_index,
+            query=keyword_query,
+            candidate_count=candidate_count,
+            coverage_of=coverage_of,
+        )
+
+        vector_candidates = []
+        for rank, result in enumerate(vector_results, start=1):
+            candidate = vector_result_to_hybrid_candidate(
+                document_id=result.document_id,
+                score=result.score,
+                text=result.text,
+                metadata=dict(result.metadata),
+                rank=rank,
+            )
+            if candidate is not None:
+                vector_candidates.append(candidate)
+
+        keyword_candidates = [
+            keyword_result_to_hybrid_candidate(
+                document_id=result.document_id,
+                score=result.score,
+                text=result.text,
+                metadata=dict(result.metadata),
+                rank=result.rank,
+                matched_terms=list(result.matched_terms),
+                term_frequencies=dict(result.term_frequencies),
+            )
+            for result in keyword_results
+        ]
+
+        hybrid_results = fuse_hybrid_results(
+            vector_candidates=vector_candidates,
+            keyword_candidates=keyword_candidates,
+            config=HybridFusionConfig(top_k=candidate_count),
+        )
+
+        payloads = [
+            {
+                "document_id": result.document_id,
+                "score": score_for_output(result.fused_score),
+                "fused_score": score_for_output(result.fused_score),
+                "text": result.text,
+                "metadata": dict(result.metadata),
+                "matched_channels": [
+                    channel.value for channel in result.matched_channels
+                ],
+                "vector_score": result.vector_score,
+                "keyword_score": result.keyword_score,
+                "vector_rank": result.vector_rank,
+                "keyword_rank": result.keyword_rank,
+                "score_details": dict(result.score_details),
+                "search_mode": "hybrid",
+            }
+            for result in hybrid_results
+        ]
+        payloads = maybe_rerank_payloads(
+            query=args.query,
+            payloads=payloads,
+            enabled=args.rerank,
+        )
+
+        summary = (
+            f"query={quoted_query(args.query)} "
+            f"collection={store.collection_name} "
+            f"backend=hybrid_local "
+            f"mode=hybrid "
+            f"top_k={args.top_k} "
+            f"rerank={str(args.rerank).lower()} "
+            f"vector_results={len(vector_results)} "
+            f"keyword_results={len(keyword_results)} "
+            f"results={len(payloads)}"
+        )
+        return summary, payloads
+
+    if args.mode == "keyword":
+        collection_name = snapshot.manifest.get("collection_name")
+        if not isinstance(collection_name, str) or not collection_name.strip():
+            raise ValueError("manifest missing collection_name.")
+
+        keyword_index = build_keyword_index_from_snapshot(
+            snapshot=snapshot,
+            vector_filter=vector_filter,
+        )
+        keyword_results = keyword_candidates_by_coverage(
+            keyword_index=keyword_index,
+            query=keyword_query,
+            candidate_count=candidate_count,
+            coverage_of=coverage_of,
+        )
 
         payloads = [
             {
@@ -813,32 +823,220 @@ def run() -> int:
                 "score": score_for_output(result.score),
                 "text": result.text,
                 "metadata": dict(result.metadata),
-                "search_mode": "vector",
+                "matched_terms": list(result.matched_terms),
+                "term_frequencies": dict(result.term_frequencies),
+                "search_mode": "keyword",
             }
-            for result in results
+            for result in keyword_results
         ]
         payloads = maybe_rerank_payloads(
             query=args.query,
             payloads=payloads,
             enabled=args.rerank,
-            top_k=args.top_k,
         )
 
+        summary = (
+            f"query={quoted_query(args.query)} "
+            f"collection={collection_name} "
+            f"backend=local_keyword "
+            f"mode=keyword "
+            f"top_k={args.top_k} "
+            f"rerank={str(args.rerank).lower()} "
+            f"results={len(payloads)}"
+        )
+        return summary, payloads
+
+    store = build_store_from_snapshot(snapshot=snapshot)
+
+    dimension = snapshot.manifest.get("dimension")
+    if not isinstance(dimension, int) or dimension <= 0:
+        raise ValueError("manifest dimension must be a positive integer.")
+
+    model_version = query_embedding_model_version(snapshot)
+    query_vector = deterministic_text_embedding(
+        args.query,
+        dimension=dimension,
+        model_version=model_version,
+    )
+
+    request = VectorSearchRequest(
+        query_vector=query_vector,
+        top_k=candidate_count,
+        filters=vector_filter,
+    )
+    results = store.search(request)
+
+    payloads = [
+        {
+            "document_id": result.document_id,
+            "score": score_for_output(result.score),
+            "text": result.text,
+            "metadata": dict(result.metadata),
+            "search_mode": "vector",
+        }
+        for result in results
+    ]
+    payloads = maybe_rerank_payloads(
+        query=args.query,
+        payloads=payloads,
+        enabled=args.rerank,
+    )
+
+    summary = (
+        f"query={quoted_query(args.query)} "
+        f"collection={store.collection_name} "
+        f"backend={store.backend_name} "
+        f"top_k={args.top_k} "
+        f"rerank={str(args.rerank).lower()} "
+        f"results={len(payloads)}"
+    )
+    return summary, payloads
+
+
+# Key of a result that was placed first because it holds an id the question names.
+NAMED_FIRST_KEY = "named_first"
+
+
+def snapshot_of_named_records(
+    *, query: str, snapshot: LoadedIndexSnapshot
+) -> LoadedIndexSnapshot | None:
+    """Return the part of a snapshot whose records hold an id the question names.
+
+    None when the question names no id, when no record holds one, or when every
+    record does: there is then nothing to place first. A record counts when it
+    holds at least one named id, by the rules of project5_ai.api.named_ids.
+    """
+    names = named_ids(query)
+    if not names:
+        return None
+    rows = [
+        row
+        for row, document in enumerate(snapshot.documents)
+        if isinstance(document.get("text"), str)
+        and any(record_holds(named, document["text"]) for named in names)
+    ]
+    if not rows or len(rows) == len(snapshot.documents):
+        return None
+    return dataclasses.replace(
+        snapshot,
+        documents=[snapshot.documents[row] for row in rows],
+        vectors=None if snapshot.vectors is None else snapshot.vectors[rows],
+    )
+
+
+def snapshot_of_summary_records(snapshot: LoadedIndexSnapshot) -> LoadedIndexSnapshot:
+    """Return the part of a snapshot that holds its summary records; it can be empty."""
+    rows = [
+        row
+        for row, document in enumerate(snapshot.documents)
+        if isinstance(document.get("text"), str) and is_summary_record(document["text"])
+    ]
+    return dataclasses.replace(
+        snapshot,
+        documents=[snapshot.documents[row] for row in rows],
+        vectors=None if snapshot.vectors is None else snapshot.vectors[rows],
+    )
+
+
+def named_records_first(
+    *,
+    args: argparse.Namespace,
+    snapshot: LoadedIndexSnapshot,
+    vector_filter: VectorStoreFilter,
+    candidate_count: int,
+    keyword_query: str,
+    coverage_of: Callable[[str], float],
+    payloads: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Place the records that hold an id the question names before every other result.
+
+    A question that names something ("user 9", "v008", "campaign 10") is about
+    that thing. The same search is run once more over only the records that
+    hold a named id, and its results come first, in their own order and marked
+    with NAMED_FIRST_KEY; the results of the search over everything follow,
+    without those already placed, up to top_k in all. A question that names no
+    id, or an id that no record holds, gets the results unchanged.
+
+    The score of a result is the score of the search it came from, so across
+    the two parts of the list the scores are not in descending order.
+    """
+    named_snapshot = snapshot_of_named_records(query=args.query, snapshot=snapshot)
+    if named_snapshot is None:
+        return payloads
+    _summary, first = search_snapshot(
+        args=args,
+        snapshot=named_snapshot,
+        vector_filter=vector_filter,
+        candidate_count=candidate_count,
+        keyword_query=keyword_query,
+        coverage_of=coverage_of,
+    )
+    for payload in first:
+        payload[NAMED_FIRST_KEY] = True
+    placed = {payload.get("document_id") for payload in first}
+    rest = [payload for payload in payloads if payload.get("document_id") not in placed]
+    return [*first, *rest][: args.top_k]
+
+
+def run() -> int:
+    """Run local vector index search."""
+    args = parse_args()
+
+    try:
+        index_dir = args.index_dir
+        snapshot = load_index_snapshot(index_dir, require_vectors=args.mode != "keyword")
+        if snapshot is None:
+            raise FileNotFoundError(f"missing vector index file: {index_dir / MANIFEST_FILENAME}")
+        statistics = term_statistics_for_snapshot(snapshot)
+        # A totals question is searched in the summary records only, and its
+        # totals words are no part of its coverage; see project5_ai.api.totals.
+        totals_question = is_totals_question(args.query)
+        query_terms = statistics.question_term_pair(
+            without_totals_words(args.query) if totals_question else args.query
+        )
+        candidate_count = candidate_pool_size(top_k=args.top_k, rerank=args.rerank)
+        filter_mapping = parse_filter_mapping(args.filter)
+        vector_filter = build_search_filter(
+            args=args,
+            filter_mapping=filter_mapping,
+        )
+
+        if totals_question:
+            snapshot = snapshot_of_summary_records(snapshot)
+        # Keyword search also looks for the forms the question rule gave the
+        # words of the question (anomalous: anomaly; trained: training).
+        keyword_query = " ".join(
+            dict.fromkeys([args.query, *query_terms.question_rule, *query_terms.plural_rule])
+        )
+
+        @functools.cache
+        def coverage_of(text: str) -> float:
+            return statistics.guarded_coverage(question=query_terms, text=text)
+
+        summary, payloads = search_snapshot(
+            args=args,
+            snapshot=snapshot,
+            vector_filter=vector_filter,
+            candidate_count=candidate_count,
+            keyword_query=keyword_query,
+            coverage_of=coverage_of,
+        )
+        payloads = named_records_first(
+            args=args,
+            snapshot=snapshot,
+            vector_filter=vector_filter,
+            candidate_count=candidate_count,
+            keyword_query=keyword_query,
+            coverage_of=coverage_of,
+            payloads=payloads,
+        )
         emit_results(
             args=args,
-            summary=(
-                f"query={quoted_query(args.query)} "
-                f"collection={store.collection_name} "
-                f"backend={store.backend_name} "
-                f"top_k={args.top_k} "
-                f"rerank={str(args.rerank).lower()} "
-                f"results={len(payloads)}"
-            ),
+            summary=summary,
             payloads=payloads,
             statistics=statistics,
             query_terms=query_terms,
         )
-
         return 0
 
     except FileNotFoundError as exc:

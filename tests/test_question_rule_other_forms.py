@@ -60,9 +60,9 @@ def best(statistics: CorpusTermStatistics, question: str) -> float:
     [
         ("spent", ("spend",)),
         ("made", ("make",)),
-        ("engaged", ("engagement", "engagment")),
-        ("rolled", ("rollement", "rollment", "rolment")),
-        ("training", ("trainment", "trainement")),
+        ("engaged", ("engagement", "engagment", "engageing", "engaging")),
+        ("rolled", ("rollement", "rollment", "rolment", "rolleing", "rolling", "roling")),
+        ("training", ("trainment", "trainement", "training", "traineing")),
         ("model", ()),
         ("spent2", ()),
         ("zz_spent", ()),
@@ -108,15 +108,23 @@ def test_made_meets_make_when_a_record_holds_it_and_is_dropped_otherwise() -> No
     assert without_make.question_terms("batch made") == ("batch",)
 
 
-def test_two_words_are_not_joined_into_a_name_with_an_underscore(
+def test_neighbouring_words_meet_the_joined_name_the_index_holds(
     statistics: CorpusTermStatistics,
 ) -> None:
     assert statistics.is_in_index("rolled_back") is True
     assert statistics.is_in_index("funnel_day") is True
-    assert statistics.question_terms("rolled back") == ("rolled",)
-    assert statistics.question_terms("funnel days") == ("funnel", "day")
-    assert statistics.words_in_no_record("Were any funnel days flagged?") == ("funnel", "days")
-    assert best(statistics, "Were any funnel days flagged?") < FLOOR
+    assert statistics.question_terms("rolled back") == ("rolled_back",)
+    assert statistics.question_terms("funnel days") == ("funnel_day",)
+    assert statistics.question_terms("Did the campaign budget drift?") == (
+        "campaign_budget",
+        "drift",
+    )
+    assert statistics.words_in_no_record("Were any funnel days flagged?") == ()
+    assert best(statistics, "Were any funnel days flagged?") >= FLOOR
+    # words that form no name the index holds stay as they are
+    assert statistics.question_terms("purchase count") == ("purchase", "count")
+    # the rule before the question rule is unchanged
+    assert statistics.plural_question_terms("funnel days") == ("funnel", "day")
 
 
 def test_the_record_side_is_unchanged_by_the_later_tries() -> None:
