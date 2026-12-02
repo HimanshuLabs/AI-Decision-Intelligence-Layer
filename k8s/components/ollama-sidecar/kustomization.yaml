@@ -35,6 +35,12 @@ patches:
               value: "1"
             - name: OLLAMA_MAX_LOADED_MODELS
               value: "1"
+            # The model runner keeps past prompts in memory, up to 8192 MiB by
+            # default, more than the 5 GiB limit: it was killed after enough
+            # different questions. 0 turns that cache off; the working memory of
+            # the answer being written is separate and unchanged.
+            - name: LLAMA_ARG_CACHE_RAM
+              value: "0"
           securityContext:
             runAsUser: 10001
             runAsGroup: 10001

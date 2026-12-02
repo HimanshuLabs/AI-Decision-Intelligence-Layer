@@ -81,6 +81,11 @@ def test_ollama_answers_one_request_at_a_time_with_one_model() -> None:
     assert "OLLAMA_MAX_LOADED_MODELS=1" in recipe
 
 
+def test_the_model_runner_keeps_no_cache_of_past_prompts() -> None:
+    assert env(ollama_container())["LLAMA_ARG_CACHE_RAM"] == "0"
+    assert "LLAMA_ARG_CACHE_RAM=0" in DOCKERFILE.read_text(encoding="utf-8")
+
+
 def test_ollama_uses_the_local_image_with_the_api_model() -> None:
     container = ollama_container()
 
