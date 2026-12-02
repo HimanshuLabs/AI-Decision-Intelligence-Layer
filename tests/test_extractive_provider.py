@@ -60,6 +60,17 @@ CAMPAIGN_10 = (
     "Google Search New Arrivals 10. Channel: google. ROAS the ad platform reports: 2.0501. "
     "Return on ad spend (ROAS): 4.3968."
 )
+CUSTOMER_TOTALS = (
+    "Batch-Lakehouse-Marketing-Analytics KPI summary customer_totals: all customers. "
+    "Domain tag: marketing_kpi_summary. Customers: 400000. "
+    "Average lifetime value of a customer: INR 7857.33. "
+    "Average lifetime value of a customer with at least one order: INR 8270.11."
+)
+REVENUE_TOTALS = (
+    "Batch-Lakehouse-Marketing-Analytics KPI summary revenue_totals: revenue and orders of the "
+    "whole period. Domain tag: marketing_kpi_summary. Orders: 1147842. "
+    "Average order value: INR 2738.11."
+)
 RANKING = (
     "Batch-Lakehouse-Marketing-Analytics KPI summary product_ranking: products by revenue. "
     "Domain tag: marketing_kpi_summary. In order of product revenue, top first. "
@@ -156,6 +167,17 @@ def test_a_label_that_spells_out_the_question_word_wins_a_tie() -> None:
     ) == (
         "Campaign id: 10. Campaign name: Google Search New Arrivals 10. "
         "ROAS the ad platform reports: 2.0501. [1]"
+    )
+
+
+def test_the_record_whose_label_names_the_question_wins_a_tie() -> None:
+    records = evidence(
+        CUSTOMER_TOTALS, REVENUE_TOTALS, entities=("marts_kpi_summary", "marts_kpi_summary")
+    )
+    stats = statistics(CUSTOMER_TOTALS, REVENUE_TOTALS, USER_FEATURES)
+
+    assert extractive_answer("What is the average order value?", records, stats) == (
+        "Revenue and orders of the whole period. Average order value: INR 2738.11. [2]"
     )
 
 

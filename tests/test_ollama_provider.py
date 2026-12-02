@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import http.client
 import json
+import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -29,6 +31,7 @@ from project5_ai.llm import (
     LlmValidationError,
     OllamaProvider,
 )
+from project5_ai.llm import ollama_provider as ollama_provider_module
 
 
 class OllamaMockHandler(BaseHTTPRequestHandler):
@@ -365,6 +368,51 @@ def test_ollama_provider_raises_unavailable_when_chat_api_is_down() -> None:
 
     with pytest.raises(LlmProviderUnavailableError, match="Ollama API unavailable"):
         provider.generate(build_request())
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        ConnectionResetError(104, "Connection reset by peer"),
+        http.client.RemoteDisconnected("Remote end closed connection without response"),
+        http.client.IncompleteRead(b"{"),
+    ],
+)
+def test_ollama_provider_raises_unavailable_when_the_connection_is_lost(
+    monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    def lose_the_connection(*args: Any, **kwargs: Any) -> Any:
+        raise error
+
+    monkeypatch.setattr(ollama_provider_module, "_open", lose_the_connection)
+    provider = OllamaProvider()
+
+    with pytest.raises(LlmProviderUnavailableError, match="connection lost"):
+        provider.generate(build_request())
+    with pytest.raises(LlmProviderUnavailableError, match="connection lost"):
+        provider.list_models()
+
+
+def test_ollama_provider_raises_unavailable_when_ollama_closes_without_a_response() -> None:
+    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+    port = listener.getsockname()[1]
+
+    def accept_and_close() -> None:
+        connection, _ = listener.accept()
+        connection.recv(65536)
+        connection.close()
+
+    thread = threading.Thread(target=accept_and_close, daemon=True)
+    thread.start()
+    provider = OllamaProvider(base_url=f"http://127.0.0.1:{port}", timeout_seconds=5)
+    try:
+        with pytest.raises(LlmProviderUnavailableError, match="connection lost"):
+            provider.generate(build_request())
+    finally:
+        thread.join(timeout=5)
+        listener.close()
 
 
 def test_ollama_provider_sends_a_fixed_seed_and_context_size(

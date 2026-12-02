@@ -161,7 +161,11 @@ components:
 The container listens on 127.0.0.1:11434 inside the pod (the API's default
 address), runs as uid 10001 on a read-only root filesystem, and writes only to
 two `emptyDir` folders. It requests 1 CPU and 3 GiB and is limited to 4 CPUs and
-5 GiB; the API container keeps its own bounds. It has a liveness probe and no
+5 GiB; the API container keeps its own bounds. It answers one request at a
+time with one model loaded (`OLLAMA_NUM_PARALLEL=1`,
+`OLLAMA_MAX_LOADED_MODELS=1`): without that, Ollama reserved working memory
+for several requests and was killed at the 5 GiB limit (3 times in a run of
+the 90-question bank on 2026-12-02). It has a liveness probe and no
 readiness probe, so a slow or stopped Ollama never takes the API out of
 service: an Ollama answer is then refused with `provider_unavailable` and the
 other providers keep answering.

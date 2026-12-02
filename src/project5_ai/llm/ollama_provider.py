@@ -11,6 +11,7 @@ Default AI-Decision-Intelligence-Layer model decision:
 
 from __future__ import annotations
 
+import http.client
 import json
 import urllib.error
 import urllib.request
@@ -113,6 +114,13 @@ def _post_json(
         raise LlmProviderUnavailableError(f"Ollama API unavailable: {exc}") from exc
     except TimeoutError as exc:
         raise LlmProviderUnavailableError("Ollama API request timed out.") from exc
+    except (ConnectionError, http.client.HTTPException) as exc:
+        # Ollama closed the connection before a whole response: it stopped or
+        # restarted (a model runner killed for memory, say). Like a refused
+        # connection, the answer is refused as provider_unavailable, never a 500.
+        raise LlmProviderUnavailableError(
+            f"Ollama API connection lost: {type(exc).__name__}"
+        ) from exc
 
     try:
         decoded = json.loads(raw_body)
@@ -135,6 +143,13 @@ def _get_json(*, url: str, timeout_seconds: float) -> dict[str, Any]:
         raise LlmProviderUnavailableError(f"Ollama API unavailable: {exc}") from exc
     except TimeoutError as exc:
         raise LlmProviderUnavailableError("Ollama API request timed out.") from exc
+    except (ConnectionError, http.client.HTTPException) as exc:
+        # Ollama closed the connection before a whole response: it stopped or
+        # restarted (a model runner killed for memory, say). Like a refused
+        # connection, the answer is refused as provider_unavailable, never a 500.
+        raise LlmProviderUnavailableError(
+            f"Ollama API connection lost: {type(exc).__name__}"
+        ) from exc
 
     try:
         decoded = json.loads(raw_body)
