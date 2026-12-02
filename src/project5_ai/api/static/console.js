@@ -203,6 +203,9 @@
   }
 
   function updateControls() {
+    // The question cannot change while its request runs, so the answer shown
+    // always belongs to the question in the box.
+    queryInput.readOnly = state.busy;
     askButton.disabled = state.busy;
     exampleSelect.disabled = state.busy;
     runButton.disabled = state.busy;
@@ -545,15 +548,18 @@
     return card;
   }
 
-  function renderEvidence(payload, citations = []) {
+  // fromAnswer: the records are those the answer kept; when it kept none,
+  // the answer panel gives the reason, so no search advice is shown here.
+  function renderEvidence(payload, citations = [], fromAnswer = false) {
     const results = Array.isArray(payload.results) ? payload.results : [];
 
     evidenceList.replaceChildren();
     setEvidenceCount(results.length);
 
     if (payload.status === "empty" || results.length === 0) {
-      evidenceState.textContent =
-        "No evidence cards were returned. Adjust the query, mode, score threshold, or metadata filters.";
+      evidenceState.textContent = fromAnswer
+        ? "No record was kept for this question. The answer panel says why."
+        : "No evidence cards were returned. Adjust the query, mode, score threshold, or metadata filters.";
       return;
     }
 
@@ -636,20 +642,24 @@
       "Provider",
       firstDefined(payload.provider_name, providerSelect.value),
     );
+    // The engine that wrote the answer, not a model of the indexed records.
+    // The record-quoting answer uses no prompt.
     appendDetailItem(
       answerMetadata,
-      "Model",
+      "Answer engine",
       firstDefined(payload.model_name, "—"),
     );
     appendDetailItem(
       answerMetadata,
-      "Model version",
+      "Engine version",
       firstDefined(payload.model_version, "—"),
     );
     appendDetailItem(
       answerMetadata,
       "Prompt version",
-      firstDefined(payload.prompt_version, "—"),
+      payload.provider_name === "extractive"
+        ? "not used"
+        : firstDefined(payload.prompt_version, "—"),
     );
     appendDetailItem(
       answerMetadata,
@@ -1042,19 +1052,23 @@
     return responsePayload;
   }
 
+  function showValidationError(error) {
+    state.lastSuccessfulRetrieval = null;
+    state.answerEvidence = [];
+    clearAnswer();
+    clearEvidence();
+    setStatus("error", "Validation error");
+    setMessage("error", error.message);
+    updateControls();
+  }
+
   async function runRetrieval() {
     let requestPayload;
 
     try {
       requestPayload = buildRetrievalPayload();
     } catch (error) {
-      state.lastSuccessfulRetrieval = null;
-      state.answerEvidence = [];
-      clearAnswer();
-      clearEvidence();
-      setStatus("error", "Validation error");
-      setMessage("error", error.message);
-      updateControls();
+      showValidationError(error);
       return;
     }
 
@@ -1123,9 +1137,11 @@
     }
 
     setBusy(true);
+    setStatus("neutral", "Answering");
+    setMessage("", "Searching the records and writing the answer…");
     setAnswerStatus("neutral", "Generating");
     answerState.textContent =
-      "Retrieving evidence again with the same controls, then generating grounded output.";
+      "Searching the records with these controls, then answering from the records kept.";
 
     try {
       const responsePayload = await fetchJson(ANSWER_ENDPOINT, requestPayload);
@@ -1134,7 +1150,7 @@
         ? responsePayload.results
         : [];
 
-      renderEvidence(responsePayload, responsePayload.citations);
+      renderEvidence(responsePayload, responsePayload.citations, true);
       renderAnswer(responsePayload);
       renderRequestSummary(requestPayload, responsePayload, "answer");
 
@@ -1158,7 +1174,7 @@
       setStatus("error", "Answer error");
       setAnswerStatus("error", "Answer error");
       answerState.textContent =
-        "Answer generation failed. Retrieval evidence remains available for inspection.";
+        "The answer request failed. Ask again, or use Show evidence only.";
       setMessage("error", error.message);
     } finally {
       setBusy(false);
@@ -1188,16 +1204,28 @@
     void generateAnswer();
   });
 
-  // Ask: retrieval and then the answer, in one step. When retrieval finds
-  // nothing or fails, its own message stays and no answer is requested.
+  // Ask: one request to the answer endpoint, which searches the records and
+  // returns the answer with the records it kept. Show evidence only searches
+  // without an answer.
   async function askQuestion() {
     if (state.busy) {
       return;
     }
-    await runRetrieval();
-    if (state.lastSuccessfulRetrieval) {
-      await generateAnswer();
+
+    let requestPayload;
+
+    try {
+      requestPayload = buildRetrievalPayload();
+    } catch (error) {
+      showValidationError(error);
+      return;
     }
+
+    clearEvidence();
+    clearAnswer();
+    state.lastSuccessfulRetrieval = requestPayload;
+    state.shownQuery = queryInput.value.trim();
+    await generateAnswer();
   }
 
   askButton.addEventListener("click", () => {

@@ -37,7 +37,7 @@
                 name="query"
                 rows="3"
                 required
-                placeholder="Example: show Real-time-personalization-pipeline streaming events"
+                placeholder="Example: Which model version is active in production?"
               ></textarea>
             </label>
 
@@ -204,7 +204,7 @@
           <div class="panel-heading">
             <div>
               <p class="eyebrow">Grounded answer</p>
-              <h2 id="grounded-answer-title">Generation after evidence</h2>
+              <h2 id="grounded-answer-title">Answer</h2>
             </div>
             <span id="answer-status" class="status-badge neutral">
               Awaiting evidence
@@ -222,7 +222,7 @@
               Provider
               <select id="llm_provider" name="llm_provider">
                 <option value="extractive" selected>Records: quotes the lines that answer, no model</option>
-                <option value="ollama">Ollama: a local model writes the answer (about 30 s)</option>
+                <option value="ollama">Ollama: a local model writes the answer (about 15 s)</option>
                 <option value="mock">Mock: names the top record, for tests</option>
               </select>
             </label>
@@ -265,7 +265,7 @@
           <div class="panel-heading">
             <div>
               <p class="eyebrow">Index and embeddings</p>
-              <h2 id="index-inspector-title">Safe index summary</h2>
+              <h2 id="index-inspector-title">Index summary</h2>
             </div>
             <button
               id="refresh-index-summary"
