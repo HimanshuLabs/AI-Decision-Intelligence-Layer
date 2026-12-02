@@ -165,7 +165,10 @@ two `emptyDir` folders. It requests 1 CPU and 3 GiB and is limited to 4 CPUs and
 time with one model loaded (`OLLAMA_NUM_PARALLEL=1`,
 `OLLAMA_MAX_LOADED_MODELS=1`): without that, Ollama reserved working memory
 for several requests and was killed at the 5 GiB limit (3 times in a run of
-the 90-question bank on 2026-12-02). It has a liveness probe and no
+the 90-question bank on 2026-12-02). Its model runner also keeps past prompts
+in memory, up to 8192 MiB by default, which outgrows the limit after enough
+different questions; `LLAMA_ARG_CACHE_RAM=0` turns that cache off (the runner
+held 4.9 GiB after 21 questions without it). It has a liveness probe and no
 readiness probe, so a slow or stopped Ollama never takes the API out of
 service: an Ollama answer is then refused with `provider_unavailable` and the
 other providers keep answering.
