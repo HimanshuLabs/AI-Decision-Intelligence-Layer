@@ -26,18 +26,7 @@ body {
   font-family: var(--sans);
 }
 
-.app-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 2rem;
-  padding: 2rem clamp(1rem, 4vw, 4rem);
-  border-bottom: 1px solid var(--border);
-  background: linear-gradient(120deg, #101a2d, #0b1220);
-}
-
-.eyebrow,
-.panel-kicker {
+.eyebrow {
   margin: 0 0 0.35rem;
   color: var(--accent);
   font-family: var(--mono);
@@ -60,13 +49,6 @@ h1 {
 h2 {
   margin-bottom: 0;
   font-size: 1.05rem;
-}
-
-.subheading,
-.inactive-panel p {
-  margin-bottom: 0;
-  color: var(--muted);
-  line-height: 1.55;
 }
 
 .console-grid {
@@ -93,23 +75,11 @@ h2 {
 
 .panel-heading,
 .evidence-heading,
-.actions,
 .checkbox-field {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-}
-
-.control-grid,
-.filter-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.85rem;
-}
-
-.filter-grid {
-  margin-top: 0.9rem;
 }
 
 .field {
@@ -184,11 +154,6 @@ button:disabled {
   background: var(--surface-muted);
 }
 
-.actions {
-  justify-content: flex-start;
-  margin-top: 1rem;
-}
-
 .advanced-filters {
   margin-top: 1rem;
   padding: 0.85rem;
@@ -203,10 +168,8 @@ button:disabled {
   font-weight: 700;
 }
 
-.status-chip,
 .count-chip,
-.score-pill,
-.mode-pill {
+.score-chip {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -219,54 +182,22 @@ button:disabled {
   white-space: nowrap;
 }
 
-.status-idle {
-  color: var(--muted);
-}
-
-.status-loading {
-  color: var(--warning);
-}
-
-.status-success {
-  color: var(--success);
-}
-
-.status-error {
-  color: var(--danger);
-}
-
-.json-panel,
-.rerank-details {
-  overflow: auto;
-  margin: 0.8rem 0 0;
-  padding: 0.85rem;
-  border: 1px solid var(--border);
-  border-radius: 0.55rem;
-  background: #09111f;
-  color: #c8d8ef;
-  font-family: var(--mono);
-  font-size: 0.76rem;
-  line-height: 1.5;
-  white-space: pre-wrap;
-}
-
 .console-message {
   min-height: 1.4rem;
   margin-top: 0.7rem;
   color: var(--muted);
 }
 
-.console-message.message-error {
+.console-message.error {
   color: var(--danger);
 }
 
-.console-message.message-success {
-  color: var(--success);
+.console-message.warning {
+  color: var(--warning);
 }
 
-.inactive-panel {
-  border-style: dashed;
-  background: #0f1828;
+.console-message.success {
+  color: var(--success);
 }
 
 .evidence-state {
@@ -351,16 +282,6 @@ button:disabled {
   grid-column: 1 / -1;
 }
 
-.rerank-block {
-  margin-top: 0.8rem;
-}
-
-.rerank-block h4 {
-  margin: 0 0 0.35rem;
-  color: var(--accent);
-  font-size: 0.78rem;
-}
-
 @media (max-width: 980px) {
   .console-grid {
     grid-template-columns: 1fr;
@@ -376,15 +297,12 @@ button:disabled {
 }
 
 @media (max-width: 620px) {
-  .app-header,
   .panel-heading,
   .evidence-heading,
   .evidence-card-header {
     flex-direction: column;
   }
 
-  .control-grid,
-  .filter-grid,
   .lineage-grid {
     grid-template-columns: 1fr;
   }
@@ -393,8 +311,6 @@ button:disabled {
     justify-content: flex-start;
   }
 }
-
-/* Console-C extensions */
 
 /* Console-C extensions */
 
@@ -431,7 +347,7 @@ button:disabled {
 .answer-content {
   min-height: 5rem;
   padding: 0.9rem;
-  border: 1px solid var(--panel-border);
+  border: 1px solid var(--border);
   border-radius: 0.6rem;
   line-height: 1.65;
   white-space: pre-wrap;
@@ -501,7 +417,7 @@ button:disabled {
 .index-item {
   min-width: 0;
   padding: 0.7rem;
-  border: 1px solid var(--panel-border);
+  border: 1px solid var(--border);
   border-radius: 0.5rem;
 }
 
@@ -524,7 +440,7 @@ button:disabled {
 .source-reads-list {
   margin-top: 0.9rem;
   padding-top: 0.8rem;
-  border-top: 1px solid var(--panel-border);
+  border-top: 1px solid var(--border);
 }
 
 .watermark-list h3,
@@ -547,7 +463,7 @@ button:disabled {
 
 .operations-links a {
   padding: 0.55rem 0.75rem;
-  border: 1px solid var(--panel-border);
+  border: 1px solid var(--border);
   border-radius: 0.45rem;
   color: var(--accent);
   text-decoration: none;
@@ -556,14 +472,6 @@ button:disabled {
 .operations-links a:hover,
 .operations-links a:focus-visible {
   text-decoration: underline;
-}
-
-.status-badge.warning {
-  border-color: #d1a11d;
-}
-
-.status-badge.error {
-  border-color: #c95b62;
 }
 
 @media (max-width: 720px) {
@@ -650,10 +558,12 @@ button:disabled {
 }
 
 .status-badge.warning {
+  border-color: #d1a11d;
   color: var(--warning);
 }
 
 .status-badge.error {
+  border-color: #c95b62;
   color: var(--danger);
 }
 
@@ -715,4 +625,3 @@ button:disabled {
     grid-template-columns: 1fr;
   }
 }
-
