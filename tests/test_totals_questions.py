@@ -135,7 +135,8 @@ def test_what_a_summary_record_is() -> None:
 def test_a_totals_question_is_answered_from_a_summary_that_holds_the_whole_question(
     index_dir: Path,
 ) -> None:
-    response = answer(index_dir, [record(SUMMARY, 1.0)], "Which campaign had the most clicks?")
+    ranked = SUMMARY + " Rank 1: campaign 7, clicks 9."
+    response = answer(index_dir, [record(ranked, 1.0)], "Which campaign had the most clicks?")
 
     # the record was kept and given to the provider
     assert response.answer_metadata["provider_called"] is True

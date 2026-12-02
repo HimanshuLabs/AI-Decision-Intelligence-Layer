@@ -795,6 +795,28 @@ Each is described in the module named with it.
   and others) is refused as a whole with the reason
   `instruction_in_question`; no record is kept and the provider is not
   called.
+- A question the kept records are about but cannot answer
+  (`project5_ai.api.answerability`), refused with the reason
+  `not_answerable_from_records`; `answer_metadata.not_answerable` says which:
+  `who` (a "who" question and no kept record names someone, as "Who approved
+  v008 for production?"), `negated_status` (every kept record has the status
+  the question rules out, as "a user that is not anomalous" when only
+  anomalies are indexed), `comparison` ("Do anomalous users spend more than
+  normal users?": records cannot be combined into that) or `which_product`,
+  `which_campaign`, `which_customer`, `which_user` (no kept record names one,
+  as "Which product did user 42 view?" with a record that only counts views).
+
+Before the search, a question is put in the records' words
+(`project5_ai.api.question_resolution`), for `/retrieve` and `/answer` alike:
+"live" is searched as "production" next to "model" or "version", and
+"profile" as "features" next to "user" or "customer"; "the production model"
+is searched as "model" and the version the records say is in production when
+the question asks about its other records (drift, predictions, anomalies, a
+rollback); and "before v008" or "after v005" is searched as the version
+promoted just before or after it, by the "Promoted at" time of the model
+records (a rollback can promote an older version later). The response echoes
+the question as asked; an answer names the changes in
+`answer_metadata.question_as_searched` and `question_resolutions`.
 
 The search also places a record that holds the whole question (query term
 coverage 1) before records that hold a part of it; below that the order of
@@ -1116,7 +1138,7 @@ Implemented API metrics:
 | `project5_answer_request_duration_seconds` | Histogram | Time `/answer` spent on a request, search and generation together, by provider and answer status. Failed requests are included. |
 | `project5_llm_provider_calls_total` | Counter | Counts generation calls made to a provider, by provider and `outcome` (`completed` or `failed`). |
 | `project5_answer_withheld_total` | Counter | Counts generated answers withheld by grounding validation, by provider. |
-| `project5_answer_refusals_total` | Counter | Counts insufficient-evidence answers by `reason`: `empty_retrieval`, `below_relevance_floor`, `below_min_score`, `evidence_exceeds_prompt_limit`, `provider_declined`, `named_entity_not_found`, `no_summary_record`, `instruction_in_question`, `other`. |
+| `project5_answer_refusals_total` | Counter | Counts insufficient-evidence answers by `reason`: `empty_retrieval`, `below_relevance_floor`, `below_min_score`, `evidence_exceeds_prompt_limit`, `provider_declined`, `named_entity_not_found`, `no_summary_record`, `instruction_in_question`, `not_answerable_from_records`, `other`. |
 | `project5_index_status` | Gauge | 1 for the current status of the index (`ok`, `empty` or `error`), 0 for the other two; equal to `status` of `GET /index/status`. |
 | `project5_answer_failures_total` | Counter | Counts `/answer` requests that ended in a 503, by `reason`: `timeout`, `index_unavailable`, `index_inconsistent`, `search_failed`, `malformed_output`, `prompt_rejected`, `provider_unavailable`, `generation_failed`, `unsupported_provider`, `other`. |
 | `project5_request_invalid_total` | Counter | Counts requests refused with a 422, by `endpoint`: `documents_search`, `retrieve`, `answer`, `other`. The URL path is never a label value. |
@@ -1139,6 +1161,7 @@ Current instrumentation coverage:
   but none of them holds an id the question names.
   `no_summary_record` means a totals question that no summary record answers.
   `instruction_in_question` means the question held an order to the service.
+  `not_answerable_from_records` means the kept records are about the question but cannot answer it.
 - A request refused with 422 raises `project5_request_invalid_total` and nothing else.
 - A request refused with 413 raises `project5_request_too_large_total` and nothing else.
 - An `/answer` request that ends in a 503 raises `project5_answer_failures_total` under the reason of
