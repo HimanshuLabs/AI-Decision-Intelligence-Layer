@@ -28,6 +28,13 @@ patches:
               value: 127.0.0.1:11434
             - name: HOME
               value: /home/ollama
+            # One answer at a time and one model in memory: the API sends one
+            # question at a time, and Ollama would otherwise reserve working
+            # memory for several requests (it was killed at 5 GiB without this).
+            - name: OLLAMA_NUM_PARALLEL
+              value: "1"
+            - name: OLLAMA_MAX_LOADED_MODELS
+              value: "1"
           securityContext:
             runAsUser: 10001
             runAsGroup: 10001

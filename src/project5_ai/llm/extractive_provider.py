@@ -235,7 +235,9 @@ def _record_lines(query, terms, idf, text, entity):
 
     Fields are chosen greedily: each next field is the one that adds the most
     question weight not yet held by the identity or an earlier field; a field
-    that adds nothing is not shown. The score is the question weight held.
+    that adds nothing is not shown. The score is the question weight held,
+    then how closely the chosen fields' labels name the question, then
+    how many of the record's fields hold the question.
     """
     sents = _sentences(text)
     ident = _identity(sents, text)
@@ -244,25 +246,23 @@ def _record_lines(query, terms, idf, text, entity):
     first_gain = 0.0
     fields = [(i, s, _field_terms(terms, s, label), label) for i, (s, label) in enumerate(sents)]
     chosen = []
+
+    def gain(f):
+        return sum(
+            idf(t) * (w - covered.get(t, 0.0)) for t, w in f[2].items() if w > covered.get(t, 0.0)
+        )
+
+    def held(f):
+        return sum(1 for w in f[2].values() if w == 1.0)
+
+    def extra(f):
+        if f[3] is None:
+            return 99
+        if _spells_out(f[3], terms):
+            return 0
+        return len(text_terms(f[3].replace("_", " ")) - set(terms) - _QUIET_LABEL_WORDS)
+
     while len(chosen) < MAX_FIELDS_PER_RECORD:
-
-        def gain(f):
-            return sum(
-                idf(t) * (w - covered.get(t, 0.0))
-                for t, w in f[2].items()
-                if w > covered.get(t, 0.0)
-            )
-
-        def held(f):
-            return sum(1 for w in f[2].values() if w == 1.0)
-
-        def extra(f):
-            if f[3] is None:
-                return 99
-            if _spells_out(f[3], terms):
-                return 0
-            return len(text_terms(f[3].replace("_", " ")) - set(terms) - _QUIET_LABEL_WORDS)
-
         best = max(
             (f for f in fields if f not in chosen),
             key=lambda f: (round(gain(f), 6), f[3] == key, -extra(f), held(f), -f[0]),
@@ -280,6 +280,8 @@ def _record_lines(query, terms, idf, text, entity):
         chosen.append(best)
         for t, w in best[2].items():
             covered[t] = max(covered.get(t, 0.0), w)
+    # how far the chosen labels are from the question: the label furthest off
+    furthest = max((extra(f) for f in chosen), default=99)
     key = KEY_LABELS.get(entity)
     # no field adds to the question: the record's key field answers it, or,
     # for a record without one (a user's features), its fields are listed
@@ -296,9 +298,12 @@ def _record_lines(query, terms, idf, text, entity):
     body = [_as_written(f[1], f[3], status) for f in chosen if f[1] not in ident]
     body = [b for b in body if b]
     score = sum(idf(t) * w for t, w in covered.items())
-    # a record that holds the question in more of its fields wins a tie
+    # On a tie, the record whose answering fields name the question most
+    # closely wins ("Average order value" over "Average lifetime value of a
+    # customer with at least one order" for "average order value"), then the
+    # record that holds the question in more of its fields.
     depth = sum(sum(f[2].values()) for f in fields)
-    return ident, body, (round(score, 6), depth)
+    return ident, body, (round(score, 6), -furthest, depth)
 
 
 def _is_list(query, named):

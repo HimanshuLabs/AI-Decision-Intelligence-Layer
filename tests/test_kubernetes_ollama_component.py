@@ -71,6 +71,16 @@ def test_ollama_listens_on_the_loopback_address_the_api_uses() -> None:
     assert "ports" not in container
 
 
+def test_ollama_answers_one_request_at_a_time_with_one_model() -> None:
+    variables = env(ollama_container())
+    recipe = DOCKERFILE.read_text(encoding="utf-8")
+
+    assert variables["OLLAMA_NUM_PARALLEL"] == "1"
+    assert variables["OLLAMA_MAX_LOADED_MODELS"] == "1"
+    assert "OLLAMA_NUM_PARALLEL=1" in recipe
+    assert "OLLAMA_MAX_LOADED_MODELS=1" in recipe
+
+
 def test_ollama_uses_the_local_image_with_the_api_model() -> None:
     container = ollama_container()
 
