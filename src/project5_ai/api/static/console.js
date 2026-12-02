@@ -688,6 +688,15 @@
   //   kind, "user 42 (prediction)", is held by records of another kind only.
   // - no_summary_record: a totals question that no summary record answers.
   // - instruction_in_question: the question holds an order to the service.
+  // - not_answerable_from_records: the records found are about the question
+  //   but cannot answer it; answer_metadata.not_answerable says why.
+  const NOT_ANSWERABLE_HINTS = Object.freeze({
+    who: "No record found names who did this, so it was not answered.",
+    negated_status:
+      "Every record found has the status the question rules out; the index holds none without it.",
+    comparison:
+      "This compares records with each other, which an answer quoting records cannot settle. Ask about one of them.",
+  });
   const KIND_LABEL_PATTERN = /^(.+) \((prediction|features|drift)\)$/;
   const KIND_NAMES = Object.freeze({
     prediction: "prediction",
@@ -704,6 +713,18 @@
     if (reason === "instruction_in_question") {
       answerHint.textContent =
         "The question holds an instruction to the service, so it was not answered. Ask only what to look up.";
+      answerHint.hidden = false;
+      return;
+    }
+
+    if (reason === "not_answerable_from_records") {
+      const kind = typeof metadata.not_answerable === "string" ? metadata.not_answerable : "";
+      const thing = kind.startsWith("which_") ? kind.slice("which_".length) : "";
+      answerHint.textContent =
+        NOT_ANSWERABLE_HINTS[kind] ||
+        (/^(product|campaign|customer|user)$/.test(thing)
+          ? `No record found names a ${thing}; the records that matched only count or describe them.`
+          : "The records found are about the question but cannot answer it.");
       answerHint.hidden = false;
       return;
     }

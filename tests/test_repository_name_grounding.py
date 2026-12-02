@@ -70,7 +70,7 @@ def mock_answer(evidence: RetrievedEvidenceForPrompt) -> str:
         reference[key] = evidence.metadata[key]
     request = LlmGenerationRequest(
         request_id="req_repository_name",
-        prompt_version="grounded_answer_v005",
+        prompt_version="grounded_answer_v006",
         messages=(LlmMessage(role=LlmRole.USER, content="Question: which record?"),),
         metadata={"evidence_references": [reference]},
     )

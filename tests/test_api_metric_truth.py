@@ -767,6 +767,7 @@ def test_refusal_reasons_are_a_fixed_set_and_anything_else_is_other() -> None:
         "named_entity_not_found",
         "no_summary_record",
         "instruction_in_question",
+        "not_answerable_from_records",
         "other",
     )
     assert counters(registry) == {

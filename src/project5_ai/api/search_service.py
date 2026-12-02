@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from project5_ai.api.dependencies import ApiRequestContext
+from project5_ai.api.question_resolution import resolve_question
 from project5_ai.api.schemas import (
     ApiCitation,
     ApiTrace,
@@ -350,9 +351,15 @@ def search_documents_with_local_index(
     timeout_seconds: float = DEFAULT_SEARCH_TIMEOUT_SECONDS,
     command_runner: SearchCommandRunner = run_search_command,
 ) -> DocumentSearchResponse:
-    """Search local vector index and return API response schema."""
+    """Search local vector index and return API response schema.
+
+    The question is searched in the records' words (project5_ai.api.question_resolution);
+    the response echoes it as asked.
+    """
+    resolved = resolve_question(request.query, Path(index_path))
+    searched = request.model_copy(update={"query": resolved.query}) if resolved.changed else request
     command = build_search_command(
-        request=request,
+        request=searched,
         index_path=index_path,
         search_script=search_script,
     )

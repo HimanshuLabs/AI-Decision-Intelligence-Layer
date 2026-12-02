@@ -251,12 +251,12 @@ def call(app: FastAPI, path: str, payload: Any) -> httpx.Response:
     return asyncio.run(_request(app, path, payload))
 
 
-def test_prompt_version_is_v005_in_code_and_config() -> None:
+def test_prompt_version_is_v006_in_code_and_config() -> None:
     config_text = PROMPT_CONFIG_PATH.read_text(encoding="utf-8")
 
-    assert DEFAULT_PROMPT_VERSION == "grounded_answer_v005"
-    assert load_prompt_template(PROMPT_CONFIG_PATH).version == "grounded_answer_v005"
-    assert "version: grounded_answer_v005" in config_text
+    assert DEFAULT_PROMPT_VERSION == "grounded_answer_v006"
+    assert load_prompt_template(PROMPT_CONFIG_PATH).version == "grounded_answer_v006"
+    assert "version: grounded_answer_v006" in config_text
     assert "grounded_answer_v003" not in config_text
     assert "grounded_answer_v004" not in config_text
 
@@ -522,7 +522,7 @@ def test_a_fabricated_answer_citing_the_forged_label_is_withheld_end_to_end(
     validation = payload["answer_metadata"]["grounding_validation"]
 
     assert response.status_code == 200
-    assert payload["prompt_version"] == "grounded_answer_v005"
+    assert payload["prompt_version"] == "grounded_answer_v006"
     assert payload["answer_status"] == "error"
     assert payload["answer"] == WITHHELD_ANSWER_MESSAGE
     assert payload["citations"] == []
@@ -552,7 +552,7 @@ def test_the_mock_answer_for_the_forged_record_is_unchanged(
 
     assert response.status_code == 200
     assert payload["answer_status"] == "ok"
-    assert payload["prompt_version"] == "grounded_answer_v005"
+    assert payload["prompt_version"] == "grounded_answer_v006"
     assert payload["citations"] == ["[1]"]
     assert payload["answer"] == (
         "Mock grounded answer: Highest-ranked evidence identifies source record "

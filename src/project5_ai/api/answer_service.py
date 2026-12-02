@@ -20,12 +20,14 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
+from project5_ai.api.answerability import NOT_ANSWERABLE_REASON, not_answerable_kind
 from project5_ai.api.dependencies import ApiRequestContext
 from project5_ai.api.named_ids import NAMED_ENTITY_NOT_FOUND_REASON, named_ids_not_in_records
 from project5_ai.api.question_instructions import (
     INSTRUCTION_IN_QUESTION_REASON,
     holds_an_instruction,
 )
+from project5_ai.api.question_resolution import resolve_question
 from project5_ai.api.relevance import (
     BELOW_RELEVANCE_FLOOR_REASON,
     DEFAULT_RELEVANCE_GATE,
@@ -419,7 +421,19 @@ def answer_with_local_index(
     answer_metadata["named_ids_not_found"]. An ok answer then gets the
     read-limit sentence when its records come from a bounded read
     (add_read_limit); it changes nothing that was retrieved.
+
+    The question is searched and answered in the records' words
+    (project5_ai.api.question_resolution): synonyms, the production model and
+    "before/after" a version. The response echoes the question as asked and
+    names the changes in answer_metadata. After the named-id check, a question
+    the kept records cannot answer (a "who" with no one named, a status the
+    question negates, a comparison, "which product" with no product named) is
+    refused with not_answerable_from_records (project5_ai.api.answerability).
     """
+    asked = request
+    resolved = resolve_question(request.query, Path(index_path))
+    if resolved.changed:
+        request = request.model_copy(update={"query": resolved.query})
     search_response = search_documents_with_local_index(
         request=request,
         context=context,
@@ -449,9 +463,20 @@ def answer_with_local_index(
         )
 
     refusal_reason = NAMED_ENTITY_NOT_FOUND_REASON if not_found else None
-    if holds_an_instruction(request.query):
+    not_answerable = (
+        not_answerable_kind(request.query, kept_texts)
+        if not not_found and retrieval_response.results
+        else None
+    )
+    if not_answerable is not None:
+        refusal_reason = NOT_ANSWERABLE_REASON
+        retrieval_response = retrieval_response.model_copy(
+            update={"status": "empty", "total_results": 0, "results": []}
+        )
+    if holds_an_instruction(asked.query):
         # An order inside the question: nothing is kept, whatever was found.
         not_found = []
+        not_answerable = None
         refusal_reason = INSTRUCTION_IN_QUESTION_REASON
         retrieval_response = retrieval_response.model_copy(
             update={"status": "empty", "total_results": 0, "results": []}
@@ -476,6 +501,23 @@ def answer_with_local_index(
         response = response.model_copy(
             update={
                 "answer_metadata": {**response.answer_metadata, "named_ids_not_found": not_found}
+            }
+        )
+    if not_answerable is not None:
+        response = response.model_copy(
+            update={
+                "answer_metadata": {**response.answer_metadata, "not_answerable": not_answerable}
+            }
+        )
+    if resolved.changed:
+        response = response.model_copy(
+            update={
+                "query": asked.query,
+                "answer_metadata": {
+                    **response.answer_metadata,
+                    "question_as_searched": resolved.query,
+                    "question_resolutions": list(resolved.resolutions),
+                },
             }
         )
     # The records in the prompt are the first evidence_count kept results.
