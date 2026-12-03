@@ -10,27 +10,32 @@ Retrieval is the evidence layer. The LLM, when enabled, is only the final reason
 
 ## Scale run
 
-On 2026-11-30 the index was rebuilt from empty against the scaled platform.
+On 2026-12-01 the index was rebuilt from empty against the scaled platform.
 [Batch-Lakehouse-Marketing-Analytics] built a synthetic shop of about 4 lakh
 (400,000) customers, which [Real-time-personalization-pipeline] and
-[ML-Pipeline-Anomaly-Detection] use. The index read bounded slices of both:
+[ML-Pipeline-Anomaly-Detection] use. The index read bounded slices of all three:
 
 * the anomaly-detection pipeline, with model v008 in production: all 8 registry
   records, 2,000 of the 59,255 anomalies of its latest batch run (a fixed slice,
   reported as truncated) and all 349 drift rows;
 * the personalization pipeline: the first 1,000 of its 3,83,965 active users,
   reported as truncated;
+* the lakehouse: 1,435 records of its reporting marts, read-only (see
+  [`docs/data_sources.md`](docs/data_sources.md), "Reading the marts");
 * the two committed sample events.
 
-That is 3,359 documents. 46 index checks passed on the new build, after a repeat
-run and on the live copy. The index was first rebuilt from empty on 2026-11-27;
-on 2026-11-28 it was rebuilt again from empty against the same upstream state,
-with the repository names in the document text, and passed the same checks. On
-the index of 2026-11-30 the labelled tuning questions gave on-topic 51 of 57,
-off-topic 43 of 43 refused and question injection 6 of 6 refused; the holdout,
-run once, gave on-topic 24 of 24 and off-topic 24 of 24 refused. The evidence,
-as check names, counts and hashes, is in
-[`docs/scale_run_evidence.md`](docs/scale_run_evidence.md).
+That is 4,794 documents. On this index the labelled tuning questions gave
+on-topic 56 of 57 (mean reciprocal rank 0.9868), off-topic 43 of 43 refused and
+question injection 6 of 6 refused; the holdout gave on-topic 24 of 24 and
+off-topic 23 of 24 refused. The results are in
+[`docs/rag_evaluation.md`](docs/rag_evaluation.md), "Results with the search and
+answer rules of 2026-12-01".
+
+The index of 2026-11-30 held the same anomaly-detection, personalization and
+sample documents, 3,359 in all. 46 index checks passed on that build, after a
+repeat run and on the live copy; the same checks passed on the rebuilds from
+empty of 2026-11-27 and 2026-11-28. The evidence, as check names, counts and
+hashes, is in [`docs/scale_run_evidence.md`](docs/scale_run_evidence.md).
 
 Scope: synthetic data, one local machine (16 threads), not production. CI builds
 and tests the code on the two-record sample index (2591 tests); it does not
