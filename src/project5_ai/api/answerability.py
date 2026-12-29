@@ -14,7 +14,13 @@ not_answerable_from_records, and answer_metadata["not_answerable"] says which:
 - "negated_status": a question that asks for a record without a status ("Show
   me a user that is not anomalous", "a non-anomalous user") is refused when
   every kept record has that status. The index holds a bounded read of
-  anomalies only, so it has no user that is not anomalous.
+  anomalies only, so it has no user that is not anomalous. Before that check
+  the question is turned round (without_negated_status): for "Which model is not
+  in production?" the records that are in production are set aside, and the
+  answer comes from the others. When no other record of that kind is left, the
+  question is refused. "Never in production" and "no longer in production" ask
+  about the past, which a status does not tell, so they are refused. A question
+  that names an id is not turned round.
 - "comparison": a question that compares two groups or values ("Do anomalous
   users spend more than normal users?", "Is v008 better than v007?") needs
   records to be combined, which no answer provider here does from quotes; the
@@ -34,7 +40,12 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from typing import Final
+from typing import TYPE_CHECKING, Final
+
+from project5_ai.api.named_ids import named_ids
+
+if TYPE_CHECKING:
+    from project5_ai.api.schemas import RetrievedDocument
 
 NOT_ANSWERABLE_REASON: Final[str] = "not_answerable_from_records"
 
@@ -56,6 +67,25 @@ _STATUS_OF: Final[dict[str, str]] = {
     "archived": "archived",
 }
 _RECORD_STATUS = re.compile(r"\b(?:Prediction label|Status): (\w+)\.")
+
+# A negation, then the word it denies: "is not in production", "isn't currently
+# archived", "was never in production", "no longer active", "non-anomalous".
+_NEGATED_STATUS = re.compile(
+    r"\b(?:(?P<past>never|no\s+longer)|not|[a-z]+n['\u2019]t|(?:is|are|was|were)nt)\s+"
+    r"(?:(?:a|an|in|the|yet|been|currently|now)\s+){0,3}(?P<word>[a-z]+)"
+    r"|\bnon-?(?P<joined>[a-z]+)",
+    re.IGNORECASE,
+)
+# The fields that say whether a record has the denied status, and the value that says it has.
+_FIELDS_OF: Final[dict[str, tuple[str, ...]]] = {
+    **{
+        word: (f"Prediction label: {value}", f"Status: {value}")
+        for word, value in _STATUS_OF.items()
+    },
+    "completed": ("Campaign status: completed",),
+    "active": ("Active: true", "Campaign status: active"),
+    "approved": ("Approved for production: true",),
+}
 
 _COMPARISON = re.compile(
     r"\b(?:more|less|fewer|higher|lower|greater|bigger|smaller|better|worse|faster|slower)\s+than\b"
@@ -100,6 +130,36 @@ def _negated_status_held_by_all(question: str, texts: Sequence[str]) -> bool:
         if statuses and all(found == status for found in statuses):
             return True
     return False
+
+
+def without_negated_status(
+    question: str,
+    results: Sequence[RetrievedDocument],
+) -> tuple[list[RetrievedDocument], bool]:
+    """Return the results without the records whose status the question denies, and a refusal.
+
+    The refusal is true when the question cannot be turned round: nothing of
+    the kind of the removed records is left, or it asks about the past.
+    """
+    kept = list(results)
+    if named_ids(question):
+        return kept, False
+    for match in _NEGATED_STATUS.finditer(question):
+        fields = _FIELDS_OF.get((match["word"] or match["joined"]).casefold())
+        if fields is None:
+            continue
+        if match["past"]:
+            return kept, True
+        removed = [
+            result for result in kept if any(f"{field}." in result.text for field in fields)
+        ]
+        if not removed:
+            continue
+        kinds = {result.metadata.get("source_entity") for result in removed}
+        kept = [result for result in kept if result not in removed]
+        if not any(result.metadata.get("source_entity") in kinds for result in kept):
+            return list(results), True
+    return kept, False
 
 
 def _which_thing_not_named(question: str, texts: Sequence[str]) -> str | None:

@@ -12,6 +12,12 @@ checkable claim that has no label by the end of its line is an uncited claim,
 whatever the next line cites. Every checkable claim must be found in the record
 or records cited for it, never in another record.
 
+A label is sometimes written behind the full stop of its sentence: "v003 is
+retired. [1] v008 is in production. [2]". Where another label follows on the
+same line, such a label is read as if it stood before the full stop, with or
+without a blank between them. It is left where it is when its own sentence has
+it as the subject ("[1] shows that v003 is retired").
+
 Checkable claims are timestamps and dates, UUIDs, identifiers and versions,
 numbers, status words, and names. Each cited record must also be matched by at
 least one claim from its own text or record id; the project name, entity name
@@ -22,6 +28,14 @@ Status words
 A status word in the answer must be the value of a status field of the cited
 record ("Status", or a label that ends with " status"). Two things follow from
 the fields of the records.
+
+A sentence that denies the status a cited record has ("v003 is not retired",
+"v008 is no longer in production") is rejected with unsupported_polarity. The
+negations, and the three words before the status word they are searched in, are
+the ones described below. A clause mark, "but", "rather" or "instead" between
+the negation and the word ends the negation: "not archived but retired" says
+retired. A denied status that no cited record has is judged like any other
+status word and rejected with unsupported_status.
 
 A status word is not a status claim where the sentence names another field of
 the cited record and that field holds the word. The sentence must hold the
@@ -137,6 +151,21 @@ _CONTRACTING_VERB_STEMS = (
     "sha", "should", "ca", "could", "may", "might", "must", "need", "dare", "ought",
 )  # fmt: skip
 NEGATIVE_CONTRACTIONS = frozenset(stem + "nt" for stem in _CONTRACTING_VERB_STEMS)
+# Words that end a negation: what follows them is said, not denied.
+NEGATION_ENDING_WORDS = frozenset({"but", "rather", "instead"})
+# Words after a label that make the label the subject of its sentence.
+LABEL_SUBJECT_VERBS = frozenset(
+    {
+        "and", "or", "is", "are", "has", "have", "says", "say", "shows", "show", "states",
+        "state", "lists", "list", "gives", "give", "holds", "hold", "reports", "report",
+        "confirms", "confirm", "indicates", "indicate", "records", "record", "contains",
+        "contain", "does", "do", "also",
+    }
+)  # fmt: skip
+# The end of a sentence and the labels right behind it.
+_LABELS_BEHIND_A_SENTENCE = re.compile(
+    r"(?P<end>[.!?])[ \t]*(?P<labels>\[\d+\](?:[ \t]*,?[ \t]*\[\d+\])*)[ \t]+(?P<next>\w+)"
+)
 # How many words directly before a field label are searched for a negation.
 # English puts the negator before the participle with at most two words
 # between them, an adverb and an auxiliary: "has not yet been approved".
@@ -382,6 +411,7 @@ class _Claim:
     number: _Number | None = None
     sentence: tuple[str, ...] = ()
     marks: tuple[bool, ...] = ()
+    position: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -454,6 +484,31 @@ def split_lines_into_sentences(text: str) -> tuple[tuple[str, ...], ...]:
     without_markers = _LIST_MARKER_PATTERN.sub("", text)
     lines = (_sentences(line) for line in _LINE_BREAK_PATTERN.split(without_markers))
     return tuple(line for line in lines if line)
+
+
+def labels_before_the_full_stop(line: str) -> str:
+    """Return one line with each label that stands behind its sentence put inside it.
+
+    "v003 is retired. [1] v008 is in production. [2]" becomes "v003 is retired
+    [1]. v008 is in production. [2]". A label is moved only when another label
+    follows on the line, when the sentence before it has no label of its own,
+    and when it is not the subject of the sentence behind it.
+    """
+    pieces: list[str] = []
+    done = 0
+    for match in _LABELS_BEHIND_A_SENTENCE.finditer(line):
+        before = line[done : match.start()]
+        sentence = _SENTENCE_BREAK_PATTERN.split(before)[-1]
+        if (
+            not sentence.strip()
+            or CITATION_LABEL_PATTERN.search(sentence)
+            or match["next"].casefold() in LABEL_SUBJECT_VERBS
+            or not CITATION_LABEL_PATTERN.search(line, match.end("labels"))
+        ):
+            continue
+        pieces += [before, " ", match["labels"], match["end"], " "]
+        done = match.start("next")
+    return "".join([*pieces, line[done:]])
 
 
 def _blank(match: re.Match[str]) -> str:
@@ -599,10 +654,11 @@ def _sentence_claims(scan: _Scan, text: str = "") -> list[_Claim]:
     items.sort(key=lambda item: item[0])
 
     sentence = tuple(word.casefold() for _, word in scan.words)
+    word_numbers = {position: number for number, (position, _) in enumerate(scan.words)}
     marks = _clause_marks(scan, text)
     claims: list[_Claim] = []
     at_start = True
-    for _, kind, value in items:
+    for place, kind, value in items:
         if kind == "label":
             at_start = True
             continue
@@ -611,7 +667,13 @@ def _sentence_claims(scan: _Scan, text: str = "") -> list[_Claim]:
             word_kind = _word_kind(value, at_start=at_start)
             if word_kind == KIND_STATUS:
                 claims.append(
-                    _Claim(word_kind, key=value.casefold(), sentence=sentence, marks=marks)
+                    _Claim(
+                        word_kind,
+                        key=value.casefold(),
+                        sentence=sentence,
+                        marks=marks,
+                        position=word_numbers[place],
+                    )
                 )
             elif word_kind is not None:
                 claims.append(_Claim(word_kind, key=value.casefold()))
@@ -729,6 +791,26 @@ def _label_negations(claim: _Claim, label: Sequence[str]) -> set[bool | None]:
         for start in range(len(words) - size + 1)
         if tuple(words[start : start + size]) == tuple(label)
     }
+
+
+def _is_denied(claim: _Claim) -> bool:
+    """Return whether a negation stands before a status word and belongs to it.
+
+    The three words before the word are searched. A clause mark or a word such
+    as "but" between the negation and the word ends the negation.
+    """
+    words, marks = claim.sentence, claim.marks
+    position = claim.position
+    if position is None:
+        return False
+    for start in range(max(0, position - NEGATION_WINDOW_WORDS), position):
+        if (
+            _is_negation_at(words, start)
+            and not any(marks[start + 1 : position + 1])
+            and not NEGATION_ENDING_WORDS & set(words[start + 1 : position])
+        ):
+            return True
+    return False
 
 
 def _named_field_verdict(claim: _Claim, index: _EvidenceIndex) -> bool | None:
@@ -964,7 +1046,10 @@ def validate_generated_answer(
     if not citations_in_answer:
         reasons.append("missing_citation")
 
-    for line in split_lines_into_sentences(answer_text):
+    lines_of_answer = "\n".join(
+        labels_before_the_full_stop(line) for line in _LINE_BREAK_PATTERN.split(answer_text)
+    )
+    for line in split_lines_into_sentences(lines_of_answer):
         pending: list[_Claim] = []
         covered_words: set[str] = set()
 
@@ -993,6 +1078,14 @@ def validate_generated_answer(
                 ):
                     reasons.append(f"unsupported_{KIND_POLARITY}:" + ",".join(known))
                     continue
+                if claim.kind == KIND_STATUS and _is_denied(claim):
+                    if any(
+                        claim.key in indexes[label].status_values
+                        and _named_field_verdict(claim, indexes[label]) is None
+                        for label in known
+                    ):
+                        reasons.append(f"unsupported_{KIND_POLARITY}:" + ",".join(known))
+                        continue
                 supporting = [
                     label for label in known if _claim_is_supported(claim, indexes[label])
                 ]

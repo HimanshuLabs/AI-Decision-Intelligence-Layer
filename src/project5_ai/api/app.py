@@ -36,12 +36,14 @@ from project5_ai.api.errors import (
     request_too_large_response,
     request_validation_response,
     service_unavailable,
+    unexpected_error_detail,
 )
 from project5_ai.api.index_state import IndexState, IndexStateCache, read_index_state
 from project5_ai.api.metrics import (
     PROVIDER_CALL_COMPLETED,
     PROVIDER_CALL_FAILED,
     PROVIDER_GENERATION_FAILED_REASON,
+    UNEXPECTED_ERROR_REASON,
     ApiMetrics,
     answer_refusal_reason,
     create_api_metrics,
@@ -104,6 +106,7 @@ ANSWER_AUDIT_LOGGER = get_logger("project5_ai.api.answer_audit")
 SERVICE_LOGGER = get_logger("project5_ai.api.service")
 SERVICE_STARTED_EVENT = "service.started"
 SERVICE_SETTINGS_EVENT = "service.settings"
+UNEXPECTED_ERROR_MESSAGE = "The request failed with an unexpected error."
 DEFAULT_INDEX_NAME = "project5_local"
 DEFAULT_INDEX_BACKEND = "local_numpy"
 DEFAULT_INDEX_PATH = Path("data/generated/vector_index")
@@ -446,7 +449,7 @@ def observe_failed_answer(
     duration_seconds: float,
     provider_called: bool = False,
 ) -> None:
-    """Record the metrics of an answer request that got a 503 response.
+    """Record the metrics of an answer request that got a 503 or a 500 response.
 
     failure_reason is the reason of the failure log line and of the audit
     record; the failure counter rises under it. After a failed search nothing
@@ -723,6 +726,22 @@ def create_app(
                 message=exc.public_message,
             ) from exc
 
+        except Exception as exc:
+            # Nothing expected this: count it and log it, then let it go on.
+            observe_document_search_response(
+                metrics=active_api_metrics,
+                status="error",
+                mode=request.mode,
+            )
+            log_request_failure(
+                event="search_failed",
+                context=context,
+                reason=UNEXPECTED_ERROR_REASON,
+                query=request.query,
+                detail=unexpected_error_detail(exc),
+            )
+            raise
+
         observe_document_search_response(
             metrics=active_api_metrics,
             status=response.status,
@@ -760,6 +779,23 @@ def create_app(
                 code="RETRIEVAL_FAILED",
                 message=exc.public_message,
             ) from exc
+
+        except Exception as exc:
+            observe_retrieval_response(
+                metrics=active_api_metrics,
+                status="error",
+                mode=request.mode,
+                latency_ms=(time.perf_counter() - started_at) * 1000,
+                result_count=0,
+            )
+            log_request_failure(
+                event="search_failed",
+                context=context,
+                reason=UNEXPECTED_ERROR_REASON,
+                query=request.query,
+                detail=unexpected_error_detail(exc),
+            )
+            raise
 
         latency_ms = (time.perf_counter() - started_at) * 1000
         observe_retrieval_response(
@@ -846,6 +882,34 @@ def create_app(
                     code="ANSWER_GENERATION_FAILED",
                     message=exc.public_message,
                 ) from exc
+
+            except Exception as exc:
+                observe_failed_answer(
+                    metrics=active_api_metrics,
+                    request=request,
+                    answer_status="unexpected_error",
+                    failure_reason=UNEXPECTED_ERROR_REASON,
+                    search_failed=False,
+                    duration_seconds=time.perf_counter() - started_at,
+                )
+                ANSWER_AUDIT_LOGGER.warning(
+                    "answer failed unexpectedly",
+                    extra=answer_failure_audit_payload(
+                        request=request,
+                        context=context,
+                        error_code="UNEXPECTED_ERROR",
+                        error_reason=UNEXPECTED_ERROR_REASON,
+                        error_message=UNEXPECTED_ERROR_MESSAGE,
+                    ),
+                )
+                log_request_failure(
+                    event="answer_failed",
+                    context=context,
+                    reason=UNEXPECTED_ERROR_REASON,
+                    query=request.query,
+                    detail=unexpected_error_detail(exc),
+                )
+                raise
 
             observe_completed_answer(
                 metrics=active_api_metrics,

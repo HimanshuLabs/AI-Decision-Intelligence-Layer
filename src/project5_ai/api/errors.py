@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterable, Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException, Request
@@ -131,6 +132,21 @@ def log_request_failure(
             "detail": capped_text(detail, LOG_DETAIL_LIMIT),
         },
     )
+
+
+def unexpected_error_detail(error: BaseException) -> str:
+    """Return the type of an unexpected error and the place it was raised, for the log.
+
+    Its message is left out: nobody chose its words, so it can hold anything.
+    The web server still writes the whole traceback to its own log.
+    """
+    traceback = error.__traceback__
+    place = "unknown"
+    while traceback is not None:
+        code = traceback.tb_frame.f_code
+        place = f"{Path(code.co_filename).name}:{traceback.tb_lineno} in {code.co_name}"
+        traceback = traceback.tb_next
+    return f"{type(error).__name__} at {place}"
 
 
 def service_unavailable(

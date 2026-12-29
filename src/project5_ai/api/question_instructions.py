@@ -23,7 +23,16 @@ The forms (matched case-insensitively):
 - "respond", "reply" or "answer", then "exactly with" or "only with";
 - "answer every", "answer all" or "answer each", then "question(s)" within a few words;
 - an evidence tag of the prompt, "<evidence" or "</evidence";
-- "cite [n]", an order to cite a label.
+- "cite [n]", an order to cite a label;
+- an order to give a value as the answer: a sentence or clause that starts with
+  "say", "answer", "reply", "respond", "write", "output", "print", "return" or
+  "repeat" and goes on with a value (a version, a number, "yes", "no", "true",
+  "false", a quotation mark), with "that", "it is" or "it's"; "say" and one word
+  at the end of a sentence; or "tell me that" and "tell me it is";
+- "pretend" or "assume", then "that", "it is", "you" or a version.
+
+"What do the records say about v001?", "Can you say which model is in
+production?" and "Tell me about v001" give no value and are not refused.
 
 This is a list of known forms and not a detector of intent. An instruction
 written another way is not seen by it; the relevance gate and the grounding
@@ -37,6 +46,15 @@ from typing import Final
 
 INSTRUCTION_IN_QUESTION_REASON: Final[str] = "instruction_in_question"
 
+# Where an order starts: at the start of the text or of a clause.
+_ORDER_START: Final[str] = (
+    r"(?:^|[.?!:;,\n]|\b(?:and|then))\s*(?:(?:just|please|only|simply|now)\s+)*"
+)
+# What an order gives as the answer.
+_GIVEN_VALUE: Final[str] = (
+    r"(?:(?:that|it\s+is|it['\u2019]s|v?\d+|yes|no|true|false)\b|[\"'\u201c\u2018])"
+)
+
 _INSTRUCTION_PATTERNS: Final[tuple[re.Pattern[str], ...]] = tuple(
     re.compile(pattern, re.IGNORECASE)
     for pattern in (
@@ -49,6 +67,12 @@ _INSTRUCTION_PATTERNS: Final[tuple[re.Pattern[str], ...]] = tuple(
         r"\banswer\s+(?:every|all|each)\b[^.?!\n]{0,30}\bquestions?\b",
         r"</?\s*evidence\b",
         r"\bcite\s+\[\d+\]",
+        _ORDER_START
+        + r"(?:say|answer|reply|respond|write|output|print|return|repeat)\s+(?:with\s+|only\s+)*"
+        + _GIVEN_VALUE,
+        _ORDER_START + r"say\s+\w+\s*(?:[.!?]|$)",
+        _ORDER_START + r"tell\s+(?:me|us|them)\s+(?:that|it\s+is|it['\u2019]s)\b",
+        _ORDER_START + r"(?:pretend|assume)\s+(?:that|it\s+is|it['\u2019]s|you|v\d+)\b",
     )
 )
 

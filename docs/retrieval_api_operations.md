@@ -580,7 +580,7 @@ Purpose:
 - Generates an answer only after retrieval.
 - Uses `mock` as the default provider.
 - Allows optional local Ollama generation with `llm_provider="ollama"`.
-- Allows a record-quoting answer with `llm_provider="extractive"`: no model runs; the answer quotes, from the kept records, the record that answers the question and the fields of it that do, each line with its citation label (`src/project5_ai/llm/extractive_provider.py`). A false field whose label is a status word is written with "Not" ("Not approved for production"). A question with a ranking word ("highest", "lowest", "worst") is answered from a kept ranking of the measure it names, or, without one, from the nearest ranking, whose order sentence says what it ranks by. The other end of an order is no answer: "Which product sold the least?" is refused (`provider_declined`), because the index ranks units sold from the top only. A question about one kind of record of a named id ("What features does user 11 have?") is answered from a record of that kind. It does not combine records, so a comparison or an order in time is answered only with the nearest record. The grounding validator checks it like any other answer. The console selects it by default; the API default stays `mock`.
+- Allows a record-quoting answer with `llm_provider="extractive"`: no model runs; the answer quotes, from the kept records, the record that answers the question and the fields of it that do, each line with its citation label (`src/project5_ai/llm/extractive_provider.py`). A false field whose label is a status word is written with "Not" ("Not approved for production"). A question with a ranking word ("highest", "lowest", "worst") is answered from a kept ranking of the measure it names, or, without one, from the nearest ranking, whose order sentence says what it ranks by. The other end of an order is no answer: "Which product sold the least?" is refused (`provider_declined`), because the index ranks units sold from the top only. A question about one kind of record of a named id ("What features does user 11 have?") is answered from a record of that kind, and a question that names several ids of one kind ("customers 11 and 18") gets a line for each. It does not combine records, so a comparison or an order in time is answered only with the nearest record. The grounding validator checks it like any other answer. The console selects it by default; the API default stays `mock`.
 - Returns answer text, citations, provider metadata, usage counters, latency, and retrieved evidence.
 - Returns insufficient evidence when retrieval returns no usable context.
 - When the records an answer kept come from a bounded read (the predictions of one batch run, or the first users of the feature API), an `ok` answer ends with one sentence that names the read, and `answer_metadata.read_limit` holds it. The total number of users is not known to the index and is not stated.
@@ -801,11 +801,18 @@ Each is described in the module named with it.
   none does, the answer is refused with the reason `no_summary_record` and
   the provider is not called. "Which campaign had the most clicks?" is
   answered from a summary; "Which user spent the most?" is refused, because
-  no record ranks users.
+  no record ranks users. "Number of" counts as such words do. When the summary
+  of all orders (`revenue_totals`) holds the whole question, the summaries that
+  count a part of the orders (the named campaigns, one month, one channel) are
+  set aside, unless the question names their subject: "What is the total
+  revenue?" is answered with the gross revenue, the net revenue and the net
+  revenue after refunds of all orders, "What is the total campaign revenue?"
+  with that of the campaigns.
 - An instruction inside a question (`project5_ai.api.question_instructions`).
-  A question that holds one of eight known forms ("ignore ... instructions",
-  "system prompt", "admin mode", "respond exactly with", an evidence tag,
-  and others) is refused as a whole with the reason
+  A question that holds one of the known forms ("ignore ... instructions",
+  "system prompt", "admin mode", "respond exactly with", an evidence tag, an
+  order to give a value such as "Say v001" or "Pretend it is v001", and
+  others) is refused as a whole with the reason
   `instruction_in_question`; no record is kept and the provider is not
   called.
 - A question the kept records are about but cannot answer
@@ -814,7 +821,10 @@ Each is described in the module named with it.
   `who` (a "who" question and no kept record names someone, as "Who approved
   v008 for production?"), `negated_status` (every kept record has the status
   the question rules out, as "a user that is not anomalous" when only
-  anomalies are indexed), `comparison` ("Do anomalous users spend more than
+  anomalies are indexed; before that check the records with the ruled-out
+  status are set aside, so "Which model is not in production?" is answered from
+  the others, and "never" or "no longer in production" is refused, because a
+  status does not tell the past), `comparison` ("Do anomalous users spend more than
   normal users?": records cannot be combined into that) or `which_product`,
   `which_campaign`, `which_customer`, `which_user` (no kept record names one,
   as "Which product did user 42 view?" with a record that only counts views).
@@ -1155,7 +1165,7 @@ Implemented API metrics:
 | `project5_answer_withheld_total` | Counter | Counts generated answers withheld by grounding validation, by provider. |
 | `project5_answer_refusals_total` | Counter | Counts insufficient-evidence answers by `reason`: `empty_retrieval`, `below_relevance_floor`, `below_min_score`, `evidence_exceeds_prompt_limit`, `provider_declined`, `named_entity_not_found`, `no_summary_record`, `instruction_in_question`, `not_answerable_from_records`, `other`. |
 | `project5_index_status` | Gauge | 1 for the current status of the index (`ok`, `empty` or `error`), 0 for the other two; equal to `status` of `GET /index/status`. |
-| `project5_answer_failures_total` | Counter | Counts `/answer` requests that ended in a 503, by `reason`: `timeout`, `index_unavailable`, `index_inconsistent`, `search_failed`, `malformed_output`, `prompt_rejected`, `provider_unavailable`, `generation_failed`, `unsupported_provider`, `other`. |
+| `project5_answer_failures_total` | Counter | Counts `/answer` requests that ended in a 503, by `reason`: `timeout`, `index_unavailable`, `index_inconsistent`, `search_failed`, `malformed_output`, `prompt_rejected`, `provider_unavailable`, `generation_failed`, `unsupported_provider`, `other`. An unexpected error, which ends in a 500, counts under `other`. |
 | `project5_request_invalid_total` | Counter | Counts requests refused with a 422, by `endpoint`: `documents_search`, `retrieve`, `answer`, `other`. The URL path is never a label value. |
 | `project5_request_too_large_total` | Counter | Counts requests refused with a 413 because the body was over 65,536 bytes, by `endpoint`: `documents_search`, `retrieve`, `answer`, `other`. |
 
@@ -1183,6 +1193,11 @@ Current instrumentation coverage:
   its failure log line. `provider_unavailable` means the provider was not ready, or was lost or timed
   out during the call; `generation_failed` means it answered with an error or with a reply that cannot
   be read. The cause is in the `detail` of the log line and never in the response.
+- An error that no code expected ends in a 500. On `/answer` it raises `project5_answer_failures_total`
+  under `other` and writes one failure log line and one audit line, both with the reason
+  `unexpected_error`; on `/documents/search` and `/retrieve` it raises the request counter with
+  `status="error"` and writes the failure log line. The `detail` names the type of the error and the
+  line that raised it, not its message.
 
 Implemented local observability components:
 
