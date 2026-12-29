@@ -10,7 +10,8 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,7 @@ SRC_ROOT = PROJECT_ROOT / "src"
 if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
+from project5_ai.alerts import AlertSeverity, AlertStatus  # noqa: E402
 from project5_ai.indexing.index_snapshot import (  # noqa: E402
     check_term_statistics,
     resolve_index_snapshot,
@@ -411,10 +413,69 @@ def check_vector_index(index_dir: Path, repo_root: Path) -> ArtifactStatus:
     )
 
 
+def _aware_time(value: object) -> datetime:
+    if not isinstance(value, str):
+        raise ValueError("time must be an ISO-8601 text")
+    parsed = datetime.fromisoformat(value)
+    if parsed.utcoffset() is None:
+        raise ValueError("time must have a time zone")
+    return parsed
+
+
+def check_alert_events(path: Path, repo_root: Path, index: ArtifactStatus) -> ArtifactStatus:
+    """Check the alert file and count the alerts raised since the index was written.
+
+    The file only grows and nothing marks an alert as resolved, so an alert
+    about an index that has been rewritten since says nothing about the index
+    of today. When the time of the index is not known, every alert counts.
+    """
+    artifact = check_jsonl_artifact(
+        name="alert_events", path=path, repo_root=repo_root, required=False
+    )
+    if artifact.status != "ok":
+        return artifact
+
+    try:
+        index_written_at = _aware_time(index.details.get("updated_at"))
+    except ValueError:
+        index_written_at = None
+
+    severities: list[AlertSeverity] = []
+    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        if not line.strip():
+            continue
+        event = json.loads(line)
+        try:
+            severity = AlertSeverity(event.get("severity"))
+            resolved = AlertStatus(event.get("status")) is AlertStatus.RESOLVED
+            created_at = _aware_time(event.get("created_at"))
+        except ValueError as exc:
+            return replace(
+                artifact,
+                status="invalid",
+                error=f"line {line_number} is not an alert event: {exc}",
+            )
+        if not resolved and (index_written_at is None or created_at >= index_written_at):
+            severities.append(severity)
+
+    order = list(AlertSeverity)
+    return replace(
+        artifact,
+        details={
+            "alerts_since_index_write": len(severities),
+            "highest_severity": max(severities, key=order.index).value if severities else None,
+        },
+    )
+
+
 def build_status(repo_root: Path) -> dict[str, Any]:
     """Build the full local pipeline status payload."""
     repo_root = repo_root.expanduser().resolve()
     generated = repo_root / "data" / "generated"
+    vector_index = check_vector_index(generated / "vector_index", repo_root)
+    alert_events = check_alert_events(
+        generated / "alerts" / "alert_events.jsonl", repo_root, vector_index
+    )
 
     artifacts = [
         check_jsonl_artifact(
@@ -441,19 +502,14 @@ def build_status(repo_root: Path) -> dict[str, Any]:
             repo_root=repo_root,
             required=True,
         ),
-        check_vector_index(generated / "vector_index", repo_root),
+        vector_index,
         check_json_artifact(
             name="watermarks",
             path=generated / "state" / "watermarks.json",
             repo_root=repo_root,
             required=True,
         ),
-        check_jsonl_artifact(
-            name="alert_events",
-            path=generated / "alerts" / "alert_events.jsonl",
-            repo_root=repo_root,
-            required=False,
-        ),
+        alert_events,
     ]
 
     required_artifacts = [artifact for artifact in artifacts if artifact.required]
@@ -478,6 +534,8 @@ def build_status(repo_root: Path) -> dict[str, Any]:
         "required_artifact_count": len(required_artifacts),
         "failed_required_artifact_count": len(failed_required),
         "optional_warning_count": len(optional_warnings),
+        "alerts_since_index_write": alert_events.details.get("alerts_since_index_write", 0),
+        "highest_alert_severity": alert_events.details.get("highest_severity"),
         "artifacts": [asdict(artifact) for artifact in artifacts],
     }
 

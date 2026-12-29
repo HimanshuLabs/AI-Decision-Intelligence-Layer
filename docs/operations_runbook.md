@@ -397,7 +397,14 @@ Expected healthy status:
 "failed_required_artifact_count": 0
 ```
 
-Missing optional alert events are allowed because alert JSONL output is created only when local alert evaluation is run in write mode.
+Missing optional alert events are allowed because alert JSONL output is created only when local alert evaluation is run in write mode and a rule triggers. `optional_warning_count` counts optional files that are missing or cannot be read. It does not count alerts, and it is 1 on a healthy run without alerts.
+
+Alerts have two fields of their own:
+
+- `alerts_since_index_write`: alerts in the file that were raised since the index was last written and are not resolved. The file only grows, so older alerts are left out.
+- `highest_alert_severity`: the highest severity among them, or `null`.
+
+They change neither `status` nor the exit code, which are about the artifacts.
 
 Boundary:
 

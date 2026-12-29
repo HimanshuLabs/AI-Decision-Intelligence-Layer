@@ -20,6 +20,7 @@ from typing import Any
 
 from project5_ai.alerts import (
     DEFAULT_ALERT_RULES,
+    AlertSeverity,
     InMemoryAlertEventWriter,
     JsonlAlertEventWriter,
     build_index_age_observation_snapshot,
@@ -28,6 +29,7 @@ from project5_ai.alerts import (
 
 DEFAULT_MANIFEST_PATH = Path("data/generated/vector_index/manifest.json")
 DEFAULT_OUTPUT_PATH = Path("data/generated/alerts/alert_events.jsonl")
+SEVERITIES_DESCENDING = tuple(reversed(AlertSeverity))
 
 
 def parse_observed_at(value: str | None) -> datetime | None:
@@ -57,8 +59,14 @@ def build_summary(
 ) -> dict[str, Any]:
     """Build a stable JSON summary for operators and tests."""
 
+    severities = {event["severity"] for event in run_payload["triggered_events"]}
+
     return {
         "status": "ok",
+        "highest_severity": next(
+            (severity.value for severity in SEVERITIES_DESCENDING if severity in severities),
+            None,
+        ),
         "dry_run": dry_run,
         "manifest_path": str(manifest_path),
         "output_path": str(output_path),
@@ -103,6 +111,25 @@ def evaluate_local_alerts(
     )
 
 
+def alert_exit_code(summary: dict[str, Any], fail_on: str | None) -> int:
+    """Return 1 when an alert of the given severity or a higher one triggered.
+
+    Without a severity the exit code says only that the rules were evaluated.
+    With one, an index that is not there is an error: no rule could look at it.
+    """
+    if fail_on is None:
+        return 0
+
+    if not summary["snapshot"]["details"]["manifest_found"]:
+        raise ValueError("no index manifest found, so no alert rule was evaluated.")
+
+    highest = summary["highest_severity"]
+    if highest is None:
+        return 0
+    order = list(AlertSeverity)
+    return int(order.index(AlertSeverity(highest)) >= order.index(AlertSeverity(fail_on)))
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the CLI parser."""
 
@@ -131,6 +158,15 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Evaluate rules without writing JSONL alert events.",
     )
+    parser.add_argument(
+        "--fail-on",
+        choices=[severity.value for severity in AlertSeverity],
+        default=None,
+        help=(
+            "Exit with 1 when an alert of this severity or a higher one triggers. "
+            "Without it, triggered alerts do not change the exit code."
+        ),
+    )
     return parser
 
 
@@ -148,11 +184,12 @@ def main() -> int:
             observed_at=observed_at,
             dry_run=args.dry_run,
         )
+        exit_code = alert_exit_code(summary, args.fail_on)
     except Exception as exc:
         parser.exit(status=2, message=f"error: {exc}\n")
 
     print(json.dumps(summary, indent=2, sort_keys=True))
-    return 0
+    return exit_code
 
 
 if __name__ == "__main__":
