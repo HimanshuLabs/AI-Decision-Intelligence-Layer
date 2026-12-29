@@ -63,6 +63,9 @@ OLLAMA_DEFAULT_TIMEOUT_SECONDS = 120.0
 # to.
 OLLAMA_DEFAULT_SEED = 20261117
 OLLAMA_DEFAULT_NUM_CTX = 8192
+# How much of an error reply is read, and how much of its text goes to the log.
+OLLAMA_ERROR_BODY_LIMIT = 65_536
+OLLAMA_ERROR_TEXT_LIMIT = 200
 
 
 def _require_non_empty(value: str, field_name: str) -> str:
@@ -92,6 +95,59 @@ def _validate_integer(value: int, field_name: str, *, minimum: int) -> int:
     return value
 
 
+def _error_text(payload: object) -> str:
+    """Return the error text of an Ollama reply as a message suffix, or nothing."""
+    text = payload.get("error") if isinstance(payload, dict) else None
+    if not isinstance(text, str) or not text.strip():
+        return ""
+    return f": {' '.join(text.split())[:OLLAMA_ERROR_TEXT_LIMIT]}"
+
+
+def _http_error_text(error: urllib.error.HTTPError) -> str:
+    """Return what Ollama says about an HTTP error, or nothing if it cannot be read."""
+    try:
+        return _error_text(json.loads(error.read(OLLAMA_ERROR_BODY_LIMIT)))
+    except (OSError, http.client.HTTPException, ValueError, RecursionError):
+        return ""
+
+
+def _request_json(
+    request: urllib.request.Request | str, *, timeout_seconds: float
+) -> dict[str, Any]:
+    """Send a request to Ollama and return the JSON object it answers with.
+
+    Whatever goes wrong is an LlmProviderError: a reply comes from outside, so
+    one that cannot be read is the provider's failure and never an unhandled one.
+    """
+    try:
+        with _open(request, timeout_seconds=timeout_seconds) as response:
+            raw_body = response.read()
+    except urllib.error.HTTPError as exc:
+        raise LlmProviderError(f"Ollama HTTP error: {exc.code}{_http_error_text(exc)}") from exc
+    except urllib.error.URLError as exc:
+        raise LlmProviderUnavailableError(f"Ollama API unavailable: {exc}") from exc
+    except TimeoutError as exc:
+        raise LlmProviderUnavailableError("Ollama API request timed out.") from exc
+    except (ConnectionError, http.client.HTTPException) as exc:
+        # Ollama closed the connection before a whole response: it stopped or
+        # restarted (a model runner killed for memory, say). Like a refused
+        # connection, the answer is refused as provider_unavailable, never a 500.
+        raise LlmProviderUnavailableError(
+            f"Ollama API connection lost: {type(exc).__name__}"
+        ) from exc
+
+    try:
+        decoded = json.loads(raw_body.decode("utf-8"))
+    except (ValueError, RecursionError) as exc:
+        # Not UTF-8, not JSON, or nested too deep to read.
+        raise LlmProviderError("Ollama API returned invalid JSON.") from exc
+
+    if not isinstance(decoded, dict):
+        raise LlmProviderError("Ollama API response must be a JSON object.")
+
+    return decoded
+
+
 def _post_json(
     *,
     url: str,
@@ -104,62 +160,18 @@ def _post_json(
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-
-    try:
-        with _open(request, timeout_seconds=timeout_seconds) as response:
-            raw_body = response.read().decode("utf-8")
-    except urllib.error.HTTPError as exc:
-        raise LlmProviderError(f"Ollama HTTP error: {exc.code}") from exc
-    except urllib.error.URLError as exc:
-        raise LlmProviderUnavailableError(f"Ollama API unavailable: {exc}") from exc
-    except TimeoutError as exc:
-        raise LlmProviderUnavailableError("Ollama API request timed out.") from exc
-    except (ConnectionError, http.client.HTTPException) as exc:
-        # Ollama closed the connection before a whole response: it stopped or
-        # restarted (a model runner killed for memory, say). Like a refused
-        # connection, the answer is refused as provider_unavailable, never a 500.
-        raise LlmProviderUnavailableError(
-            f"Ollama API connection lost: {type(exc).__name__}"
-        ) from exc
-
-    try:
-        decoded = json.loads(raw_body)
-    except json.JSONDecodeError as exc:
-        raise LlmProviderError("Ollama API returned invalid JSON.") from exc
-
-    if not isinstance(decoded, dict):
-        raise LlmProviderError("Ollama API response must be a JSON object.")
-
-    return decoded
+    return _request_json(request, timeout_seconds=timeout_seconds)
 
 
 def _get_json(*, url: str, timeout_seconds: float) -> dict[str, Any]:
-    try:
-        with _open(url, timeout_seconds=timeout_seconds) as response:
-            raw_body = response.read().decode("utf-8")
-    except urllib.error.HTTPError as exc:
-        raise LlmProviderError(f"Ollama HTTP error: {exc.code}") from exc
-    except urllib.error.URLError as exc:
-        raise LlmProviderUnavailableError(f"Ollama API unavailable: {exc}") from exc
-    except TimeoutError as exc:
-        raise LlmProviderUnavailableError("Ollama API request timed out.") from exc
-    except (ConnectionError, http.client.HTTPException) as exc:
-        # Ollama closed the connection before a whole response: it stopped or
-        # restarted (a model runner killed for memory, say). Like a refused
-        # connection, the answer is refused as provider_unavailable, never a 500.
-        raise LlmProviderUnavailableError(
-            f"Ollama API connection lost: {type(exc).__name__}"
-        ) from exc
+    return _request_json(url, timeout_seconds=timeout_seconds)
 
-    try:
-        decoded = json.loads(raw_body)
-    except json.JSONDecodeError as exc:
-        raise LlmProviderError("Ollama API returned invalid JSON.") from exc
 
-    if not isinstance(decoded, dict):
-        raise LlmProviderError("Ollama API response must be a JSON object.")
-
-    return decoded
+def _reported_token_count(value: object) -> int | None:
+    """Return a token count Ollama reports, or None when it is not a count."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None
+    return value
 
 
 def _map_finish_reason(response: Mapping[str, Any]) -> LlmFinishReason:
@@ -177,7 +189,7 @@ def _map_finish_reason(response: Mapping[str, Any]) -> LlmFinishReason:
 def _extract_content(response: Mapping[str, Any]) -> str:
     message = response.get("message")
     if not isinstance(message, dict):
-        raise LlmProviderError("Ollama response missing message object.")
+        raise LlmProviderError(f"Ollama response missing message object{_error_text(response)}.")
 
     content = message.get("content")
     if not isinstance(content, str) or not content.strip():
@@ -289,19 +301,14 @@ class OllamaProvider(LlmProvider):
         content = _extract_content(response)
         latency_ms = (perf_counter() - started_at) * 1000
 
-        prompt_eval_count = response.get("prompt_eval_count")
-        eval_count = response.get("eval_count")
-
-        input_tokens = (
-            prompt_eval_count
-            if isinstance(prompt_eval_count, int) and prompt_eval_count >= 0
-            else sum(estimate_token_count(message.content) for message in request.messages)
-        )
-        output_tokens = (
-            eval_count
-            if isinstance(eval_count, int) and eval_count >= 0
-            else estimate_token_count(content)
-        )
+        input_tokens = _reported_token_count(response.get("prompt_eval_count"))
+        if input_tokens is None:
+            input_tokens = sum(
+                estimate_token_count(message.content) for message in request.messages
+            )
+        output_tokens = _reported_token_count(response.get("eval_count"))
+        if output_tokens is None:
+            output_tokens = estimate_token_count(content)
 
         return LlmGenerationResult(
             request_id=request.request_id,

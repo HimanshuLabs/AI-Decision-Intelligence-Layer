@@ -460,3 +460,86 @@ def test_ollama_provider_sends_the_seed_and_context_size_it_was_given(
 def test_ollama_provider_rejects_an_invalid_seed_or_context_size(kwargs: dict[str, Any]) -> None:
     with pytest.raises(LlmValidationError, match="must be an integer of at least 1"):
         OllamaProvider(**kwargs)
+
+
+class RawReplyHandler(BaseHTTPRequestHandler):
+    """Answers every request with one fixed status and body."""
+
+    status: int = 200
+    body: bytes = b""
+
+    def log_message(self, format: str, *args: object) -> None:
+        """Silence request logs during tests."""
+
+    def do_GET(self) -> None:
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        self.send_response(self.status)
+        self.send_header("Content-Length", str(len(self.body)))
+        self.end_headers()
+        self.wfile.write(self.body)
+
+    do_POST = do_GET
+
+
+@pytest.fixture
+def raw_reply() -> Any:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), RawReplyHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    def reply_with(body: bytes, status: int = 200) -> OllamaProvider:
+        RawReplyHandler.status = status
+        RawReplyHandler.body = body
+        return OllamaProvider(base_url=f"http://127.0.0.1:{server.server_port}", timeout_seconds=5)
+
+    yield reply_with
+    server.shutdown()
+    server.server_close()
+    thread.join(timeout=5)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [b'{"message": {"content": "caf\xe9"}}', b"[" * 100_000, b"<html>", b""],
+    ids=["not UTF-8", "nested too deep", "not JSON", "empty"],
+)
+def test_a_reply_that_cannot_be_read_is_a_provider_error(raw_reply: Any, body: bytes) -> None:
+    provider = raw_reply(body)
+
+    with pytest.raises(LlmProviderError, match="invalid JSON"):
+        provider.generate(build_request())
+    assert provider.is_available() is False
+
+
+@pytest.mark.parametrize("count", [True, -1, 1.5, "7", None])
+def test_a_token_count_that_is_no_count_is_replaced_by_the_estimate(
+    raw_reply: Any, count: object
+) -> None:
+    reply = {
+        "message": {"content": "one two three"},
+        "done": True,
+        "prompt_eval_count": count,
+        "eval_count": count,
+    }
+    result = raw_reply(json.dumps(reply).encode()).generate(build_request())
+
+    assert result.usage.output_tokens == 3
+    assert result.usage.input_tokens > 0
+
+
+@pytest.mark.parametrize("status", [200, 500])
+def test_the_error_text_of_ollama_is_kept_short_and_on_one_line(
+    raw_reply: Any, status: int
+) -> None:
+    text = "model requires\nmore memory " + "x" * 500
+    provider = raw_reply(json.dumps({"error": text}).encode(), status)
+
+    with pytest.raises(LlmProviderError, match="model requires more memory") as raised:
+        provider.generate(build_request())
+    assert "\n" not in str(raised.value)
+    assert len(str(raised.value)) < 300
+
+
+def test_an_http_error_without_a_readable_text_keeps_its_code(raw_reply: Any) -> None:
+    with pytest.raises(LlmProviderError, match="^Ollama HTTP error: 502$"):
+        raw_reply(b"\xff", 502).generate(build_request())

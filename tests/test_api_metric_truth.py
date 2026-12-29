@@ -83,7 +83,7 @@ from project5_ai.llm.answer_service import (
     PROMPT_REJECTED_REASON,
     PROVIDER_DECLINED_REASON,
 )
-from project5_ai.llm.base import LlmProviderError
+from project5_ai.llm.base import LlmProviderError, LlmProviderUnavailableError
 from project5_ai.llm.ollama_provider import OLLAMA_DEFAULT_TIMEOUT_SECONDS
 from project5_ai.retrieval.search_protocol import build_search_output
 
@@ -609,6 +609,37 @@ def test_row_of_an_unavailable_provider(audit_log: pytest.LogCaptureFixture) -> 
     assert row(registry) == expected_row(
         requests={("error", "generation_failed"): 1.0},
         selected=1.0,
+        provider_failure=1.0,
+        failures={"provider_unavailable": 1.0},
+        duration_observations=1.0,
+    )
+
+
+def test_row_of_a_provider_lost_during_its_call(
+    audit_log: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider = FixedAnswerProvider()
+
+    def lose_the_connection(request: LlmGenerationRequest) -> LlmGenerationResult:
+        provider.calls += 1
+        raise LlmProviderUnavailableError("Ollama API connection lost: RemoteDisconnected")
+
+    monkeypatch.setattr(provider, "generate", lose_the_connection)
+    app, registry = build_app(found(search_record()), provider)
+
+    response = post(app, "/answer", {"query": QUERY})
+    audit = audit_record(audit_log)
+    failure = next(r for r in audit_log.records if r.name == "project5_ai.api.failures")
+
+    assert response.status_code == 503
+    assert "connection lost" not in response.text
+    assert audit.error_reason == "provider_unavailable"
+    assert "connection lost: RemoteDisconnected" in failure.detail
+    # The provider was reached, so the call counts, whatever ended it.
+    assert row(registry) == expected_row(
+        requests={("error", "generation_failed"): 1.0},
+        selected=1.0,
+        calls={"failed": 1.0},
         provider_failure=1.0,
         failures={"provider_unavailable": 1.0},
         duration_observations=1.0,

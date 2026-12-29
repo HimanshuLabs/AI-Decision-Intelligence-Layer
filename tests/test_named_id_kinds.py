@@ -118,3 +118,16 @@ def test_a_question_without_a_kind_word_is_judged_as_before() -> None:
     assert named_ids_not_in_records("How engaged is user 42?", [USER_42]) == []
     assert named_ids_not_in_records("What did customer 57 spend?", [CUSTOMER_57]) == []
     assert named_ids_not_in_records("Which model is in production?", []) == []
+
+
+def test_a_kind_word_belongs_to_every_id_of_a_list() -> None:
+    assert kinds("Are users 11, 42 and 57 anomalous?") == {
+        "user 11": ("prediction",),
+        "user 42": ("prediction",),
+        "user 57": ("prediction",),
+    }
+    assert kinds("Do users 11 and 57 have features and is user id 42 anomalous?") == {
+        "user 11": ("features",),
+        "user 57": ("features",),
+        "user 42": ("prediction",),
+    }

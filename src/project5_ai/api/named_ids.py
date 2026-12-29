@@ -15,7 +15,11 @@ What counts as a named id (the words are matched case-insensitively):
 
 - an entity word followed by a number: "user 3", "users 11", "customer 100311",
   "web customer 47366" (also "web_customer 47366"), "product 107",
-  "campaign 30". A record holds it only when the record says that entity is
+  "campaign 30". The number may also follow an id word or a sign: "customer id
+  11", "customer number 11", "customer with id 11", "customer_id=11", "user #11",
+  "user: 11", "user-11", "customer (id 11)". After a plural, every number of a list
+  is an id: "customers 11, 57 and 383212". After a singular, "customer 306,274"
+  is the one number 306274. A record holds it only when the record says that entity is
   that number: "User id: 3." or "user feature record 3 from" for a user,
   "Campaign id: 30.", "Product id: 107." or "Customer id: 100311." for a
   record of the lakehouse marts, or "Entity type: <type>. Entity id: <number>."
@@ -52,7 +56,7 @@ ranked; it only decides whether the kept records may be used for this answer.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Final
 
@@ -63,10 +67,29 @@ NAMED_ENTITY_NOT_FOUND_REASON: Final[str] = "named_entity_not_found"
 MAX_NAMED_IDS_NOT_FOUND: Final[int] = 10
 
 # Entity words of a question and the entity type a record writes for them.
+_ENTITY_WORDS = r"web[ _]customers?|customers?|users?|products?|campaigns?"
+# What may stand between the entity word and its number: an id word ("id",
+# "number", "with id", "(id"), a sign, or a space. A plural takes no colon,
+# equals sign or hyphen, so "products: 5" names no product.
+_ID_LINK = (
+    r"(?:\s+(?:with|whose|having|has)(?:\s+(?:the|an))?)?[\s_(-]+"
+    r"(?P<id_word>ids?|identifiers?|numbers?|nos?\.)"
+    r"(?:\s+(?:is|are|of|equals))?(?:\s*[:=#]\s*|\s+)"
+    r"|\s*[#(]\s*|(?<!s)(?:\s*[:=]\s*|-)|\s+"
+)
 _ENTITY_PATTERN = re.compile(
-    r"\b(web[ _]customers?|customers?|users?|products?|campaigns?)\s+(\d{1,12})\b",
+    rf"\b(?P<entity>{_ENTITY_WORDS})(?:{_ID_LINK})(?P<number>\d+)\b", re.IGNORECASE
+)
+_PLURAL_ID_WORDS = frozenset({"ids", "identifiers", "numbers"})
+# A further number of a list after a plural. A date, a time, a decimal, a
+# percentage or a number of other things ("and 5 products") is not one.
+_NEXT_NUMBER_PATTERN = re.compile(
+    r"(?:\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or|&)\s+)(?P<number>\d+)\b"
+    rf"(?![-:/.]\d|\s*%|\s+(?:{_ENTITY_WORDS})\b)",
     re.IGNORECASE,
 )
+# One number written with digit groups: "306,274" or "3,06,274".
+_GROUPED_NUMBER_PATTERN = re.compile(r"\d{1,3}(?:,\d{2,3})*,\d{3}(?![\d,])")
 _VERSION_PATTERN = re.compile(r"(?<![a-z0-9_])v\d{1,6}(?![a-z0-9_])", re.IGNORECASE)
 # Entity types the lakehouse mart records name as "<Type> id: <number>.".
 _MART_ENTITY_TYPES = frozenset({"campaign", "product", "customer"})
@@ -108,14 +131,40 @@ def _entity_type(word: str) -> str:
     return word[:-1] if word.endswith("s") else word
 
 
+def _plain_number(digits: str) -> str:
+    """Return a number as a record writes it: ASCII digits and no leading zero."""
+    return "".join(str(int(digit)) for digit in digits).lstrip("0") or "0"
+
+
+def _is_plural(match: re.Match[str]) -> bool:
+    """Return whether a mention can name several ids: "customers 11", "customer ids 11"."""
+    id_word = (match["id_word"] or "").casefold()
+    return match["entity"].casefold().endswith("s") or id_word in _PLURAL_ID_WORDS
+
+
+def _entity_mentions(query: str) -> Iterator[tuple[str, tuple[str, ...], tuple[int, int]]]:
+    """Yield each entity type with the numbers it names and the span of the mention."""
+    for match in _ENTITY_PATTERN.finditer(query):
+        numbers = [match["number"]]
+        end = match.end()
+        if _is_plural(match):
+            while following := _NEXT_NUMBER_PATTERN.match(query, end):
+                numbers.append(following["number"])
+                end = following.end()
+        elif grouped := _GROUPED_NUMBER_PATTERN.match(query, match.start("number")):
+            numbers = [grouped.group().replace(",", "")]
+            end = grouped.end()
+        values = tuple(_plain_number(number) for number in numbers)
+        yield _entity_type(match["entity"]), values, (match.start(), end)
+
+
 def named_ids(query: str) -> tuple[NamedId, ...]:
     """Return the ids a question names, in order of appearance, once each."""
     found: dict[str, NamedId] = {}
-    for match in _ENTITY_PATTERN.finditer(query):
-        entity_type = _entity_type(match.group(1))
-        value = str(int(match.group(2)))
-        label = f"{entity_type.replace('_', ' ')} {value}"
-        found.setdefault(label, NamedId(label=label, entity_type=entity_type, value=value))
+    for entity_type, values, _ in _entity_mentions(query):
+        for value in values:
+            label = f"{entity_type.replace('_', ' ')} {value}"
+            found.setdefault(label, NamedId(label=label, entity_type=entity_type, value=value))
     for match in _VERSION_PATTERN.finditer(query):
         value = match.group().casefold()
         found.setdefault(value, NamedId(label=value, entity_type=None, value=value))
@@ -125,6 +174,39 @@ def named_ids(query: str) -> tuple[NamedId, ...]:
             continue
         found.setdefault(value, NamedId(label=value, entity_type=None, value=value))
     return tuple(found.values())
+
+
+def with_plain_ids(query: str) -> tuple[str, tuple[str, ...]]:
+    """Return the question with every id in its plain form, and the changes.
+
+    "customer id 11", "customer #11" and "customer (id 11)" become "customer
+    11", and "customer 306,274" becomes "customer 306274". The word "number" or
+    "id" of such a form says nothing about a record, but it would count as a word
+    of the question that the right record does not hold. A question whose ids are
+    already written that way is returned as it is.
+    """
+    changes: list[str] = []
+    pieces: list[str] = []
+    done = 0
+    for match in _ENTITY_PATTERN.finditer(query):
+        number, end = match["number"], match.end()
+        is_list = _is_plural(match)
+        grouped = _GROUPED_NUMBER_PATTERN.match(query, match.start("number"))
+        if grouped and not is_list:
+            number, end = grouped.group().replace(",", ""), grouped.end()
+        link = query[match.end("entity") : match.start("number")]
+        if not link.strip() and number == match["number"]:
+            continue
+        if "(" in link and query[end : end + 1] == ")":
+            end += 1
+        entity = match["entity"]
+        if is_list and not entity.casefold().endswith("s"):
+            entity += "s"  # "customer ids 11 and 18" stays a list
+        plain = f"{entity} {number}"
+        changes.append(f"{query[match.start() : end]} -> {plain}")
+        pieces += [query[done : match.start()], plain]
+        done = end
+    return "".join([*pieces, query[done:]]), tuple(changes)
 
 
 def record_holds(named: NamedId, text: str) -> bool:
@@ -146,6 +228,19 @@ def _kinds_in(text: str, kind_terms: dict[str, frozenset[str]]) -> list[str]:
     return [kind for kind, words in kind_terms.items() if terms & words]
 
 
+def _question_parts(query: str) -> list[str]:
+    """Split a question at "and", "," and ";", but never inside a list of ids."""
+    spans = [span for _, _, span in _entity_mentions(query)]
+    parts: list[str] = []
+    start = 0
+    for match in _PART_PATTERN.finditer(query):
+        if any(first <= match.start() < last for first, last in spans):
+            continue
+        parts.append(query[start : match.start()])
+        start = match.end()
+    return [*parts, query[start:]]
+
+
 def kinds_asked_for(query: str, named: NamedId) -> tuple[str, ...]:
     """Return the kinds of record a question asks for about one named id, in a fixed order.
 
@@ -153,12 +248,12 @@ def kinds_asked_for(query: str, named: NamedId) -> tuple[str, ...]:
     a model version as drift. An identifier such as "sku_009" is asked for no kind.
 
     A kind word belongs to the ids of its own part of the question; the parts
-    are split at "and", "," and ";". A part with a kind word and no id of its
-    own gives the word to the ids of the part before it, or, at the start of a
-    question, to those of the part after it. So "Does user 42 have features and
-    is user 22246 anomalous?" asks for features of user 42 and for a prediction
-    of user 22246, and "Does user 11 have features and an anomalous
-    prediction?" asks for both about user 11.
+    are split at "and", "," and ";", but not inside a list of ids. A part with
+    a kind word and no id of its own gives the word to the ids of the part
+    before it, or, at the start of a question, to those of the part after it.
+    So "Does user 42 have features and is user 22246 anomalous?" asks for
+    features of user 42 and for a prediction of user 22246, and "Does user 11
+    have features and an anomalous prediction?" asks for both about user 11.
     """
     if named.entity_type is not None:
         kind_terms = _ENTITY_KIND_TERMS
@@ -169,7 +264,7 @@ def kinds_asked_for(query: str, named: NamedId) -> tuple[str, ...]:
     asked: list[str] = []
     waiting: list[str] = []
     in_last_part_with_ids = False
-    for part in _PART_PATTERN.split(query):
+    for part in _question_parts(query):
         kinds = _kinds_in(part, kind_terms)
         part_ids = named_ids(part)
         if part_ids:

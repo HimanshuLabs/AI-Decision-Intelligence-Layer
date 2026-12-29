@@ -444,6 +444,7 @@ def observe_failed_answer(
     failure_reason: str,
     search_failed: bool,
     duration_seconds: float,
+    provider_called: bool = False,
 ) -> None:
     """Record the metrics of an answer request that got a 503 response.
 
@@ -451,7 +452,8 @@ def observe_failed_answer(
     record; the failure counter rises under it. After a failed search nothing
     else rises. After a failed answer the provider-failure counter rises only
     when the provider was unavailable or its call failed, and the provider-call
-    counter only when a call was made.
+    counter only when a call was made: a provider that was reached and then lost
+    is unavailable, and its call counts all the same.
     """
     provider = request.llm_provider
 
@@ -477,7 +479,7 @@ def observe_failed_answer(
             provider=provider,
             error_code="ANSWER_GENERATION_FAILED",
         )
-    if failure_reason == PROVIDER_GENERATION_FAILED_REASON:
+    if provider_called or failure_reason == PROVIDER_GENERATION_FAILED_REASON:
         observe_llm_provider_call(
             metrics=metrics,
             provider=provider,
@@ -819,6 +821,7 @@ def create_app(
                     failure_reason=exc.reason,
                     search_failed=False,
                     duration_seconds=time.perf_counter() - started_at,
+                    provider_called=exc.provider_called,
                 )
                 audit_payload = answer_failure_audit_payload(
                     request=request,
