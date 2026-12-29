@@ -759,7 +759,10 @@ such as `v008` or an identifier such as `sku_009` as a term of the record. If
 one does not, the answer is refused with `insufficient_evidence` and the
 reason `named_entity_not_found`, the provider is not called, and
 `answer_metadata.named_ids_not_found` lists the ids (at most 10). The console
-shows "No record found for user 3." A question that names no id is never
+shows "No record found for user 3." The number
+may follow an id word or a sign ("customer id 3", "customer with id 3",
+"user #3"), and after a plural every number of a list is an id ("customers 11
+and 57"). A question that names no id is never
 refused by this check, and a refusal at the floor keeps its own reason. On the
 index of 2026-11-30, without the check, "What features does user 3 have?" was
 answered by the live model with the figures of user 299, because the number 3
@@ -814,7 +817,9 @@ is searched as "model" and the version the records say is in production when
 the question asks about its other records (drift, predictions, anomalies, a
 rollback); and "before v008" or "after v005" is searched as the version
 promoted just before or after it, by the "Promoted at" time of the model
-records (a rollback can promote an older version later). The response echoes
+records (a rollback can promote an older version later). An id is put in its
+plain form: "customer id 11" and "customer #11" are searched as "customer
+11". The response echoes
 the question as asked; an answer names the changes in
 `answer_metadata.question_as_searched` and `question_resolutions`.
 
@@ -1165,7 +1170,9 @@ Current instrumentation coverage:
 - A request refused with 422 raises `project5_request_invalid_total` and nothing else.
 - A request refused with 413 raises `project5_request_too_large_total` and nothing else.
 - An `/answer` request that ends in a 503 raises `project5_answer_failures_total` under the reason of
-  its failure log line.
+  its failure log line. `provider_unavailable` means the provider was not ready, or was lost or timed
+  out during the call; `generation_failed` means it answered with an error or with a reply that cannot
+  be read. The cause is in the `detail` of the log line and never in the response.
 
 Implemented local observability components:
 

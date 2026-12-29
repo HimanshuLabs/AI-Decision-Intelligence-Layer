@@ -1,7 +1,7 @@
 """Question resolution: a question is put in the records' words before the search.
 
 The search and every rule after it read the question as the records write
-things. Three kinds of words do not match on their own, and are resolved here,
+things. Four kinds of words do not match on their own, and are resolved here,
 before the search, from the index itself (nothing is hard-coded but the
 synonyms):
 
@@ -25,6 +25,9 @@ synonyms):
   time of the model records. Version numbers are not used: a rollback can
   promote an older version after a newer one. "Which model was in production
   before v008?" is searched as "Which model was in production v007?".
+- The way an id is written: "customer id 11", "customer number 11" and
+  "customer #11" are put as "customer 11" (with_plain_ids of
+  project5_ai.api.named_ids), so the same question gets the same answer.
 
 The question is changed only for the search and the answer; a response still
 echoes the question as asked, and an answer names the changes in its metadata
@@ -42,6 +45,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Final
 
+from project5_ai.api.named_ids import with_plain_ids
 from project5_ai.indexing.index_snapshot import load_verified_term_statistics
 from project5_ai.retrieval.coverage import TERM_RULE_VERSION, CorpusTermStatistics
 
@@ -183,7 +187,9 @@ def resolve_question(query: str, index_path: Path, is_in_index: object = None) -
     if is_in_index is None:
         statistics = _index_statistics(index_path)
         is_in_index = statistics.is_in_index if statistics is not None else None
-    resolved, notes = _use_synonyms(query, is_in_index)
+    plain, id_notes = with_plain_ids(query)
+    resolved, notes = _use_synonyms(plain, is_in_index)
+    notes = [*id_notes, *notes]
     records = model_records(index_path)
     if records and not _VERSION.search(resolved):
         version = _production_version(records)

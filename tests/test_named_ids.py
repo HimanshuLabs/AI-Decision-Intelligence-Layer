@@ -200,3 +200,74 @@ def test_the_reason_is_a_metric_label_and_the_page_names_the_ids() -> None:
     assert 'metadata.reason === "named_entity_not_found"' in body
     assert "Array.isArray(metadata.named_ids_not_found)" in body
     assert 'No record found for ${namedIds.join(", ")}.' in body
+
+
+@pytest.mark.parametrize(
+    "form",
+    [
+        "customer id 383212",
+        "customer ID: 383212",
+        "customer_id=383212",
+        "customer-id 383212",
+        "customer number 383212",
+        "customer no. 383212",
+        "the customer with id 383212",
+        "the customer with the ID 383212",
+        "a customer whose id is 383212",
+        "customer #383212",
+        "customer: 383212",
+        "customer-383212",
+        "customer (id 383212)",
+        "customer (383212)",
+        "customer 0383212",
+        "customer 383,212",
+        "customer 3,83,212",
+    ],
+)
+def test_an_id_is_seen_in_every_usual_way_to_write_it(form: str) -> None:
+    question = f"What is the lifetime value of {form}?"
+    other = "customer value record 1021. Customer id: 1021. Lifetime value: INR 0.00."
+    own = "customer value record 383212. Customer id: 383212. Lifetime value: INR 5839.65."
+
+    assert [named.label for named in named_ids(question)] == ["customer 383212"]
+    assert named_ids_not_in_records(question, [other]) == ["customer 383212"]
+    assert named_ids_not_in_records(question, [own, other]) == []
+
+
+def test_a_number_longer_than_any_id_is_still_a_named_id() -> None:
+    assert [named.label for named in named_ids("customer 1234567890123")] == [
+        "customer 1234567890123"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("question", "labels"),
+    [
+        ("customers 11 and 383212", ["customer 11", "customer 383212"]),
+        ("users 11, 57 and 42", ["user 11", "user 57", "user 42"]),
+        ("campaigns 10, 30, or 18?", ["campaign 10", "campaign 30", "campaign 18"]),
+        ("customer ids 11 & 12", ["customer 11", "customer 12"]),
+        ("users 11 and 57, products 5 and 8", ["user 11", "user 57", "product 5", "product 8"]),
+        # Not ids: other things, dates, decimals and shares after the list.
+        ("users 11 and 5 products", ["user 11"]),
+        ("users 11, 2026-11-29", ["user 11"]),
+        ("users 11 and 12.5", ["user 11"]),
+        ("users 11 and 20% off", ["user 11"]),
+        # A singular names one number.
+        ("user 11 and 3 sessions", ["user 11"]),
+        ("Show users with 5 orders", []),
+        ("top products: 5", []),
+        ("How many customers have an id?", []),
+    ],
+)
+def test_the_ids_of_a_list_and_what_is_not_an_id(question: str, labels: list[str]) -> None:
+    assert [named.label for named in named_ids(question)] == labels
+
+
+def test_an_id_written_with_an_id_word_is_refused_before_the_provider(tmp_path: Path) -> None:
+    response = answer(tmp_path, [record(1, USER_299)], "What features does user id 3 have?")
+
+    assert response.answer_status == "insufficient_evidence"
+    assert response.answer_metadata["reason"] == NAMED_ENTITY_NOT_FOUND_REASON
+    assert response.answer_metadata["named_ids_not_found"] == ["user 3"]
+    assert response.answer_metadata["provider_called"] is False

@@ -30,6 +30,7 @@ from project5_ai.llm.base import (
     LlmGenerationResult,
     LlmProvider,
     LlmProviderError,
+    LlmProviderUnavailableError,
     LlmValidationError,
 )
 from project5_ai.llm.prompts import (
@@ -83,9 +84,16 @@ class GroundedAnswerStatus(StrEnum):
 class GroundedAnswerServiceError(RuntimeError):
     """Raised when grounded answer generation cannot complete safely."""
 
-    def __init__(self, message: str = "", *, reason: str = "generation_failed") -> None:
+    def __init__(
+        self,
+        message: str = "",
+        *,
+        reason: str = "generation_failed",
+        provider_called: bool = False,
+    ) -> None:
         super().__init__(message)
         self.reason = reason
+        self.provider_called = provider_called
 
 
 def _require_non_empty(value: str, field_name: str) -> str:
@@ -460,8 +468,15 @@ def generate_grounded_answer(
         else:
             generation_result = provider.generate(generation_request)
     except LlmProviderError as exc:
+        # The cause goes to the server log only; the client gets a fixed sentence.
         raise GroundedAnswerServiceError(
-            f"LLM generation failed: {provider.provider_key}"
+            f"LLM generation failed: {provider.provider_key}: {exc}",
+            reason=(
+                "provider_unavailable"
+                if isinstance(exc, LlmProviderUnavailableError)
+                else "generation_failed"
+            ),
+            provider_called=True,
         ) from exc
 
     grounding_validation = validate_generated_answer(

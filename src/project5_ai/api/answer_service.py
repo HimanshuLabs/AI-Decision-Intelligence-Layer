@@ -87,8 +87,15 @@ class AnswerServiceError(RuntimeError):
     to a client. The detail is for the server log only.
     """
 
-    def __init__(self, detail: str = "", *, reason: str = "generation_failed") -> None:
+    def __init__(
+        self,
+        detail: str = "",
+        *,
+        reason: str = "generation_failed",
+        provider_called: bool = False,
+    ) -> None:
         self.reason = reason
+        self.provider_called = provider_called
         self.detail = detail
         super().__init__(ANSWER_NOT_COMPLETED_MESSAGE)
 
@@ -232,7 +239,9 @@ def answer_from_retrieval_response(
             ),
         )
     except GroundedAnswerServiceError as exc:
-        raise AnswerServiceError(str(exc), reason=exc.reason) from exc
+        raise AnswerServiceError(
+            str(exc), reason=exc.reason, provider_called=exc.provider_called
+        ) from exc
 
     return build_answer_response(
         request=request,

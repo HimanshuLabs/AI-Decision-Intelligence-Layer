@@ -156,3 +156,29 @@ def test_the_answer_searches_the_resolved_question_and_echoes_the_asked_one(inde
     assert response.answer_status == "ok"
     assert response.answer_metadata["question_as_searched"] == "Is there any drift on model v008?"
     assert response.answer_metadata["question_resolutions"] == ["production model -> v008"]
+
+
+@pytest.mark.parametrize(
+    ("question", "searched"),
+    [
+        ("What did customer id 11 spend?", "What did customer 11 spend?"),
+        ("What did customer number 11 spend?", "What did customer 11 spend?"),
+        ("What did the customer with id 11 spend?", "What did the customer 11 spend?"),
+        ("What did customer (id 11) spend?", "What did customer 11 spend?"),
+        ("What did customer 306,274 spend?", "What did customer 306274 spend?"),
+        ("What did customer ids 11 and 18 spend?", "What did customers 11 and 18 spend?"),
+    ],
+)
+def test_an_id_is_put_in_its_plain_form(
+    index: Path, question: str, searched: str
+) -> None:
+    query, resolutions = resolve(question, index)
+
+    assert query == searched
+    assert len(resolutions) == 1
+    assert resolve(searched, index) == (searched, ())
+
+
+def test_a_question_with_plain_ids_is_not_changed(index: Path) -> None:
+    for question in ("customer 11", "customers 11, 57 and 42", "users 306,274", "top products: 5"):
+        assert resolve(question, index) == (question, ())
