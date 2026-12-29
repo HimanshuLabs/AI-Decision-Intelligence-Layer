@@ -279,6 +279,11 @@ def kinds_asked_for(query: str, named: NamedId) -> tuple[str, ...]:
     return tuple(kind for kind in kind_terms if kind in asked)
 
 
+def kind_words(kind: str) -> frozenset[str]:
+    """Return the question words that ask for a kind of record."""
+    return {**_ENTITY_KIND_TERMS, **_VERSION_KIND_TERMS}[kind]
+
+
 def record_is_of_kind(kind: str, text: str) -> bool:
     """Return whether a record text is a record of the given kind."""
     return _KIND_PATTERNS[kind].search(text) is not None

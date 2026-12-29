@@ -26,10 +26,11 @@ from project5_ai.llm import (
 )
 from project5_ai.llm.extractive_provider import (
     EXTRACTIVE_PROVIDER_NAME,
+    NO_RECORD_ANSWER,
     ExtractiveProvider,
     extractive_answer,
 )
-from project5_ai.llm.prompts import RetrievedEvidenceForPrompt
+from project5_ai.llm.prompts import RetrievedEvidenceForPrompt, load_prompt_template
 from project5_ai.retrieval.coverage import CorpusTermStatistics
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -152,6 +153,167 @@ def test_ranking_question_is_answered_from_the_ranking_record() -> None:
     assert answer == (
         "In order of product revenue, top first. Rank 1: Velvora Shampoo, INR 4498584.51. [2]"
     )
+
+
+def campaign_ranking(name: str, order: str, first: str) -> str:
+    return (
+        f"Batch-Lakehouse-Marketing-Analytics KPI summary {name}. "
+        f"Domain tag: marketing_kpi_summary. {order}. Rank 1: {first}. Rank 2: campaign 2, 1.1."
+    )
+
+
+# The order sentences have the form of the lakehouse templates: in the ROAS
+# rankings the order is followed by a second clause, not by a full stop.
+TOP_CLICKS = campaign_ranking(
+    "campaigns_top_clicks: campaigns with the most clicks",
+    "In order of clicks, top first",
+    "campaign 39, clicks 8188426",
+)
+TOP_ROAS = campaign_ranking(
+    "campaigns_top_roas: campaigns with the best return on ad spend (ROAS)",
+    "In order of ROAS, top first; campaigns with no ad spend are left out",
+    "campaign 10, ROAS 4.3968",
+)
+LOWEST_ROAS = campaign_ranking(
+    "campaigns_lowest_roas: campaigns with the lowest return on ad spend (ROAS)",
+    "In order of ROAS, lowest first; campaigns with no ad spend are left out",
+    "campaign 9, ROAS 0.6462",
+)
+FUNNEL = campaign_ranking(
+    "funnel_channels_compared: marketing funnel by channel",
+    "All channels of the marketing funnel in order of sessions, top first, with the funnel "
+    "conversion rate",
+    "facebook, sessions 900",
+)
+TOP_SPEND = campaign_ranking(
+    "campaigns_top_spend: campaigns with the highest ad spend",
+    "In order of ad spend, top first",
+    "campaign 30, ad spend 93603877.32",
+)
+RANKINGS = (TOP_CLICKS, TOP_ROAS, LOWEST_ROAS, FUNNEL, TOP_SPEND)
+
+
+@pytest.mark.parametrize(
+    ("question", "label", "first_rank"),
+    [
+        ("Which campaign has the lowest ROAS?", "[3]", "campaign 9, ROAS 0.6462"),
+        ("Which campaign has the worst ROAS?", "[3]", "campaign 9, ROAS 0.6462"),
+        ("Which campaign has the least ROAS?", "[3]", "campaign 9, ROAS 0.6462"),
+        ("Which campaign has the highest ROAS?", "[2]", "campaign 10, ROAS 4.3968"),
+        ("Which campaign has the best ROAS?", "[2]", "campaign 10, ROAS 4.3968"),
+        ("Which campaign had the most clicks?", "[1]", "campaign 39, clicks 8188426"),
+        ("Which channel has the most sessions?", "[4]", "facebook, sessions 900"),
+    ],
+)
+def test_ranking_is_chosen_by_measure_and_then_by_direction(
+    question: str, label: str, first_rank: str
+) -> None:
+    records = evidence(*RANKINGS, entities=("marts_kpi_summary",) * len(RANKINGS))
+    answer = extractive_answer(question, records, statistics(*RANKINGS, USER_FEATURES))
+
+    assert answer is not None
+    assert answer.endswith(f"Rank 1: {first_rank}. {label}")
+    assert validate_generated_answer(answer=answer, evidence=records).is_supported
+
+
+@pytest.mark.parametrize("order", [(TOP_ROAS, LOWEST_ROAS), (LOWEST_ROAS, TOP_ROAS)])
+def test_the_place_in_the_search_does_not_decide_the_direction(order: tuple[str, str]) -> None:
+    records = evidence(*order, entities=("marts_kpi_summary",) * 2)
+    stats = statistics(*RANKINGS, USER_FEATURES)
+
+    worst = extractive_answer("Which campaign has the worst ROAS?", records, stats) or ""
+    best = extractive_answer("Which campaign has the top ROAS?", records, stats) or ""
+
+    assert "Rank 1: campaign 9," in worst
+    assert "Rank 1: campaign 10," in best
+
+
+@pytest.mark.parametrize(
+    ("question", "kept"),
+    [
+        # Only the other end of the measure was kept.
+        ("Which campaign has the worst ROAS?", (TOP_ROAS,)),
+        ("Which campaign has the highest ROAS?", (LOWEST_ROAS,)),
+        # "lowest" stands in the ROAS ranking, and the question is about clicks.
+        ("Which campaign has the lowest clicks?", (LOWEST_ROAS, TOP_CLICKS)),
+        # The ROAS ranking says "ad spend" after its measure and does not rank by it.
+        ("Which campaign has the lowest ad spend?", (LOWEST_ROAS, TOP_SPEND)),
+    ],
+)
+def test_the_other_end_of_an_order_is_no_answer(question: str, kept: tuple[str, ...]) -> None:
+    records = evidence(*kept, entities=("marts_kpi_summary",) * len(kept))
+    answer = extractive_answer(question, records, statistics(*RANKINGS, USER_FEATURES))
+
+    assert answer == NO_RECORD_ANSWER
+    result = validate_generated_answer(
+        answer=answer,
+        evidence=records,
+        insufficient_evidence_message=NO_RECORD_ANSWER,
+    )
+    assert result.outcome == "insufficient_evidence"
+
+
+def test_no_record_answer_is_the_refusal_of_the_prompt_file() -> None:
+    template = load_prompt_template(REPO_ROOT / "config" / "prompts.yaml")
+
+    assert template.insufficient_evidence_message == NO_RECORD_ANSWER
+
+
+def test_ranking_by_another_measure_is_quoted_with_its_order() -> None:
+    records = evidence(FUNNEL, TOP_CLICKS, entities=("marts_kpi_summary",) * 2)
+    answer = extractive_answer(
+        "Which campaign had the most impressions?", records, statistics(*RANKINGS, USER_FEATURES)
+    )
+
+    assert answer == "In order of clicks, top first. Rank 1: campaign 39, clicks 8188426. [2]"
+
+
+USER_PREDICTION = (
+    "ML-Pipeline-Anomaly-Detection prediction record p-1 from prediction_outputs. "
+    "Domain tag: ml_predictions. Model isolation_forest version v008. Entity type: user. "
+    "Entity id: 11. Feature schema version: feature_schema_v003. Anomaly score: -0.1468. "
+    "Prediction label: anomaly."
+)
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        (
+            "What features does user 11 have?",
+            "User id: 11. Total events: 37. Purchase count: 1. Search count: 5. [1]",
+        ),
+        (
+            "Is user 11 anomalous?",
+            "Model isolation_forest version v008. Entity type: user. Entity id: 11. "
+            "Anomaly score: -0.1468. Prediction label: anomaly. [2]",
+        ),
+        (
+            "Which feature schema version was used for user 11?",
+            "Model isolation_forest version v008. Entity type: user. Entity id: 11. "
+            "Feature schema version: feature_schema_v003. Prediction label: anomaly. [2]",
+        ),
+    ],
+)
+def test_question_about_one_kind_is_answered_from_that_kind(question: str, expected: str) -> None:
+    records = evidence(
+        USER_FEATURES, USER_PREDICTION, entities=("user_features", "prediction_outputs")
+    )
+    stats = statistics(USER_FEATURES, USER_PREDICTION, MODEL_V003)
+
+    assert extractive_answer(question, records, stats) == expected
+
+
+def test_two_kinds_without_a_record_of_either_still_give_an_answer() -> None:
+    customer = "Customer value record 11 from mart_customer_360. Customer id: 11. Orders: 3."
+    records = evidence(customer, entities=("mart_customer_360",))
+    answer = extractive_answer(
+        "Does customer 11 have features and an anomalous prediction?",
+        records,
+        statistics(customer, USER_PREDICTION),
+    )
+
+    assert answer == "Customer id: 11. Orders: 3. [1]"
 
 
 def test_a_label_that_spells_out_the_question_word_wins_a_tie() -> None:
