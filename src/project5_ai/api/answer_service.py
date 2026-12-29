@@ -20,7 +20,11 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
-from project5_ai.api.answerability import NOT_ANSWERABLE_REASON, not_answerable_kind
+from project5_ai.api.answerability import (
+    NOT_ANSWERABLE_REASON,
+    not_answerable_kind,
+    without_negated_status,
+)
 from project5_ai.api.dependencies import ApiRequestContext
 from project5_ai.api.named_ids import NAMED_ENTITY_NOT_FOUND_REASON, named_ids_not_in_records
 from project5_ai.api.question_instructions import (
@@ -51,7 +55,12 @@ from project5_ai.api.search_service import (
     search_documents_with_local_index,
 )
 from project5_ai.api.source_reads import read_limit_note
-from project5_ai.api.totals import NO_SUMMARY_RECORD_REASON, TOTALS_WORDS, is_totals_question
+from project5_ai.api.totals import (
+    NO_SUMMARY_RECORD_REASON,
+    TOTALS_WORDS,
+    is_totals_question,
+    without_summaries_of_a_part,
+)
 from project5_ai.display_names import display_identifier
 from project5_ai.indexing.index_snapshot import MANIFEST_FILENAME, load_verified_term_statistics
 from project5_ai.llm import (
@@ -403,6 +412,21 @@ def keep_summaries_that_hold_the_question(response: RetrieveResponse) -> Retriev
     )
 
 
+def _with_results(
+    response: RetrieveResponse, results: Sequence[RetrievedDocument]
+) -> RetrieveResponse:
+    """Return the response with these results, or as it is when none was taken out."""
+    if len(results) == len(response.results):
+        return response
+    return response.model_copy(
+        update={
+            "status": "ok" if results else "empty",
+            "total_results": len(results),
+            "results": list(results),
+        }
+    )
+
+
 def answer_with_local_index(
     *,
     request: AnswerRequest,
@@ -421,7 +445,10 @@ def answer_with_local_index(
     instruction check, answer. A result must pass both the gate and min_score,
     and a request cannot lower the gate or switch it off. A totals question
     keeps only summary records that hold the whole question and is otherwise
-    refused with no_summary_record (project5_ai.api.totals). A question that
+    refused with no_summary_record (project5_ai.api.totals). A summary that
+    counts a part of the orders is set aside when the summary of all orders
+    answers, and a record with the status the question denies ("not in
+    production") is set aside too (project5_ai.api.answerability). A question that
     holds an instruction keeps nothing and is refused with
     instruction_in_question (project5_ai.api.question_instructions). When the
     question names an id that no kept record holds
@@ -463,6 +490,13 @@ def answer_with_local_index(
     totals_question = is_totals_question(request.query)
     if totals_question:
         retrieval_response = keep_summaries_that_hold_the_question(retrieval_response)
+    retrieval_response = _with_results(
+        retrieval_response, without_summaries_of_a_part(request.query, retrieval_response.results)
+    )
+    other_records, only_the_denied_status = without_negated_status(
+        request.query, retrieval_response.results
+    )
+    retrieval_response = _with_results(retrieval_response, other_records)
 
     kept_texts = [result.text for result in retrieval_response.results]
     not_found = named_ids_not_in_records(request.query, kept_texts) if kept_texts else []
@@ -477,6 +511,8 @@ def answer_with_local_index(
         if not not_found and retrieval_response.results
         else None
     )
+    if only_the_denied_status and retrieval_response.results:
+        not_answerable = "negated_status"
     if not_answerable is not None:
         refusal_reason = NOT_ANSWERABLE_REASON
         retrieval_response = retrieval_response.model_copy(

@@ -84,9 +84,11 @@ PROVIDER_FAILURE_REASONS = frozenset(
     {PROVIDER_UNAVAILABLE_REASON, PROVIDER_GENERATION_FAILED_REASON}
 )
 
-# Why an /answer request ended in a 503. The first five are the reasons of a
-# failed search, the next four the reasons of a failed answer. They are the
-# reason of the failure log line and the error_reason of the audit record.
+# Why an /answer request ended in a 503 or a 500. The first five are the reasons
+# of a failed search, the next four the reasons of a failed answer. They are the
+# reason of the failure log line and the error_reason of the audit record. The
+# reason of a 500 there is unexpected_error; it is counted under "other".
+UNEXPECTED_ERROR_REASON = "unexpected_error"
 FAILURE_OTHER = "other"
 ANSWER_FAILURE_REASONS = (
     "timeout",
@@ -448,7 +450,7 @@ def provider_was_called(answer_metadata: Mapping[str, Any], *, provider_name: st
 
 
 def observe_answer_failure(*, metrics: ApiMetrics, reason: str) -> None:
-    """Record an answer request that ended in a 503 under one of the fixed reasons."""
+    """Record an answer request that ended in a 503 or a 500 under one of the fixed reasons."""
     label = reason if reason in ANSWER_FAILURE_REASONS else FAILURE_OTHER
     metrics.answer_failures_total.labels(reason=label).inc()
 

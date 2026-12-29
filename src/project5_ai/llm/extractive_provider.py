@@ -34,13 +34,21 @@ How a record and its fields are chosen:
   status of a model or a drift check, the label of a prediction); a record
   without one (a user's features) lists its fields.
 - The record that holds the most question weight answers; on a tie, the one
-  that holds the question in more of its fields, then the higher ranked.
+  whose fields name the question most closely, then one that is not the summary
+  of a single channel, month or category, then the one that holds the question
+  in more of its fields, then the higher ranked.
 - A question that names an id is answered from a record that holds it; a
   question that asks about a named id as two kinds of record ("features and
   an anomalous prediction") gets one line from a record of each kind. A
   question that asks about it as one kind ("features") is answered from a
   record of that kind, unless another record that holds the id holds more of
   the question apart from the word that names the kind.
+- A question that names several ids of one kind ("customers 11 and 18", "v007
+  and v008") gets one line for each of them that a kept record holds, unless
+  one record holds them all and answers best.
+- The summary of all orders holds three revenues: gross, net, and net after
+  refunds. A question that asks for "revenue" and not for one of them gets all
+  three, because none of them is the only right one.
 - A question with a ranking word (most, top, highest, lowest and the like) is
   answered from a ranking summary when one was kept: its order sentence and
   its first rank. A ranking of the measure the question names comes first.
@@ -74,7 +82,12 @@ from project5_ai.api.named_ids import (
     record_holds,
     record_is_of_kind,
 )
-from project5_ai.api.totals import is_summary_record
+from project5_ai.api.totals import (
+    is_all_orders_summary_record,
+    is_one_group_summary_record,
+    is_overall_summary_record,
+    is_summary_record,
+)
 from project5_ai.llm.answer_validation import STATUS_WORDS, split_sentences
 from project5_ai.llm.base import (
     LlmFinishReason,
@@ -158,6 +171,11 @@ ENTITY_WORDS: Final[frozenset[str]] = frozenset(
         "model", "models", "version", "versions", "feature", "features", "subject", "subjects",
     }
 )  # fmt: skip
+# The three revenues of the summary of all orders, and the words that ask for one.
+_REVENUE_LABELS: Final[frozenset[str]] = frozenset(
+    {"gross revenue", "net revenue", "net revenue after refunds"}
+)
+_ONE_REVENUE_WORDS: Final[frozenset[str]] = frozenset({"gross", "net", "refund"})
 # Fields never shown: they say where a record came from, not what it holds.
 _NEVER_LABELS: Final[frozenset[str]] = frozenset({"domain tag", "as of date"})
 # Label words that say how a value is computed, not what it is about.
@@ -195,6 +213,7 @@ def _identity(sentences, text=""):
     ]
 
 
+_VERSION_ID = re.compile(r"v\d+")
 _SPELLED_OUT = re.compile(r"^(?P<long>[^()]+)\((?P<short>[^()]+)\)\s*$")
 
 
@@ -256,8 +275,11 @@ def _record_lines(query, terms, idf, text, entity):
     sents = _sentences(text)
     ident = _identity(sents, text)
     covered = {t: 1.0 for t in terms if t in text_terms(" ".join(ident).replace("_", " "))}
+    overall = is_overall_summary_record(text)
+    # every number of the summary of a whole source is a total
+    totals = {"total": 1.0} if overall and "total" in terms else {}
+    covered.update(totals)
     key = KEY_LABELS.get(entity)
-    first_gain = 0.0
     fields = [(i, s, _field_terms(terms, s, label), label) for i, (s, label) in enumerate(sents)]
     chosen = []
 
@@ -276,24 +298,41 @@ def _record_lines(query, terms, idf, text, entity):
             return 0
         return len(text_terms(f[3].replace("_", " ")) - set(terms) - _QUIET_LABEL_WORDS)
 
-    while len(chosen) < MAX_FIELDS_PER_RECORD:
-        best = max(
-            (f for f in fields if f not in chosen),
-            key=lambda f: (round(gain(f), 6), f[3] == key, -extra(f), held(f), -f[0]),
-            default=None,
-        )
-        if best is None or gain(best) <= 0:
-            break
-        # a later field must name a new question word in its label, or add a
-        # real part of what the first field added
-        names_new = any(w == 1.0 and covered.get(t, 0.0) < 1.0 for t, w in best[2].items())
-        if chosen and not names_new and gain(best) < LATER_FIELD_SHARE * first_gain:
-            break
-        if not chosen:
-            first_gain = gain(best)
-        chosen.append(best)
-        for t, w in best[2].items():
-            covered[t] = max(covered.get(t, 0.0), w)
+    def choose():
+        first_gain = 0.0
+        while len(chosen) < MAX_FIELDS_PER_RECORD:
+            best = max(
+                (f for f in fields if f not in chosen),
+                key=lambda f: (round(gain(f), 6), f[3] == key, -extra(f), held(f), -f[0]),
+                default=None,
+            )
+            if best is None or gain(best) <= 0:
+                break
+            # a later field must name a new question word in its label, or add a
+            # real part of what the first field added
+            names_new = any(w == 1.0 and covered.get(t, 0.0) < 1.0 for t, w in best[2].items())
+            if chosen and not names_new and gain(best) < LATER_FIELD_SHARE * first_gain:
+                break
+            if not chosen:
+                first_gain = gain(best)
+            chosen.append(best)
+            for t, w in best[2].items():
+                covered[t] = max(covered.get(t, 0.0), w)
+
+    choose()
+    if overall and not chosen:
+        # "Revenue and orders of the whole period" and "All customers" say what
+        # the summary of a whole source is about, not how many or how much: a
+        # question for just that is answered by its fields, and one that holds
+        # nothing but "total" of the record by its first total
+        said_by_the_identity = dict(covered)
+        for start in (totals, {}):
+            covered.clear()
+            covered.update(start)
+            choose()
+            if chosen:
+                break
+        covered.update(said_by_the_identity)
     # how far the chosen labels are from the question: the label furthest off
     furthest = max((extra(f) for f in chosen), default=99)
     key = KEY_LABELS.get(entity)
@@ -307,6 +346,12 @@ def _record_lines(query, terms, idf, text, entity):
         ][:MAX_LISTED_FIELDS]
     if key and not any(f[3] == key for f in chosen):
         chosen += [f for f in fields if f[3] == key][:1]
+    if (
+        is_all_orders_summary_record(text)
+        and any(f[3] in _REVENUE_LABELS for f in chosen)
+        and not _ONE_REVENUE_WORDS & set(terms)
+    ):
+        chosen += [f for f in fields if f[3] in _REVENUE_LABELS and f not in chosen]
     chosen.sort(key=lambda f: f[0])
     status = next((s[len(lab) + 2 :].casefold() for s, lab in sents if lab == "status"), None)
     body = [_as_written(f[1], f[3], status) for f in chosen if f[1] not in ident]
@@ -315,9 +360,11 @@ def _record_lines(query, terms, idf, text, entity):
     # On a tie, the record whose answering fields name the question most
     # closely wins ("Average order value" over "Average lifetime value of a
     # customer with at least one order" for "average order value"), then the
-    # record that holds the question in more of its fields.
+    # summary of one group after any other record ("Campaigns: 37" before the
+    # campaigns of one channel), then the record that holds the question in more
+    # of its fields.
     depth = sum(sum(f[2].values()) for f in fields)
-    return ident, body, (round(score, 6), -furthest, depth)
+    return ident, body, (round(score, 6), -furthest, not is_one_group_summary_record(text), depth)
 
 
 def _ranking_answer(candidates, terms, words, idf):
@@ -365,6 +412,62 @@ def _is_list(query, named):
     return any(raw_word != folded for raw_word, folded in _raw_and_folded_content_terms(query))
 
 
+def _best(lines):
+    """Return the line of the record that answers best: the score, then the search rank."""
+    return max(lines, key=lambda x: (x[0], -x[1]))
+
+
+def _lines_per_id(named, lines, results):
+    """Return the lines to answer from, one group for each id that needs its own answer.
+
+    "Customers 11 and 18" names two ids of one kind: each gets the lines of the
+    records that hold it, and a record that holds both and answers best is the
+    one line of both. One id, or ids of different kinds ("user 42 and v008"), is
+    one group with every line.
+    """
+    same_kind = [n for n in named if n.entity_type is not None or _VERSION_ID.fullmatch(n.value)]
+    kinds = [n.entity_type for n in same_kind]
+    asked = [n for n in same_kind if kinds.count(n.entity_type) > 1]
+    if not asked:
+        return [lines]
+    groups = [[x for x in lines if record_holds(n, results[x[1] - 1].text)] for n in asked]
+    return [group for group in groups if group]
+
+
+def _lines_of_kinds(query, named, lines, results, terms, idf):
+    """Return the lines that answer a question about a named id, from these lines.
+
+    A question that asks about it as two kinds of record (its features and its
+    prediction) gets one line from a record of each kind.
+    """
+    kinds = {k for n in named for k in kinds_asked_for(query, n)}
+    top = _best(lines)
+    if len(kinds) > 1:
+        per_kind = []
+        for kind in sorted(kinds):
+            of_kind = [x for x in lines if record_is_of_kind(kind, results[x[1] - 1].text)]
+            if of_kind:
+                per_kind.append(_best(of_kind))
+        if per_kind:
+            return per_kind
+    # a question that asks about it as one kind is answered from that kind:
+    # the word that names the kind ("features") may also stand in a label of
+    # another record ("Feature schema version") and says nothing for it there
+    kind = next(iter(kinds)) if len(kinds) == 1 else None
+    of_kind = [x for x in lines if kind and record_is_of_kind(kind, results[x[1] - 1].text)]
+    if of_kind:
+        rest = [t for t in terms if t not in kind_words(kind)]
+
+        def weight(x):
+            text = results[x[1] - 1].text
+            return _record_lines(query, rest, idf, text, x[2])[2][0]
+
+        best_of_kind = _best(of_kind)
+        if weight(best_of_kind) >= weight(top):
+            return [best_of_kind]
+    return [top]
+
+
 def extractive_answer(query, results, statistics):  # noqa: C901
     """Return the answer text, citing each record it quotes, or None when there is no record."""
     if not results:
@@ -395,7 +498,7 @@ def extractive_answer(query, results, statistics):  # noqa: C901
         entity = (r.metadata or {}).get("source_entity")
         ident, body, score = _record_lines(query, terms, idf, r.text, entity)
         lines.append((score, i, entity, ident, body))
-    top = max(lines, key=lambda x: (x[0], -x[1]))
+    top = _best(lines)
     top_is_summary = is_summary_record(results[top[1] - 1].text)
 
     def line(x):
@@ -419,36 +522,15 @@ def extractive_answer(query, results, statistics):  # noqa: C901
         ):
             same = [min(same, key=lambda x: x[1])]
         return "\n".join(line(x) for x in same)
-    # a question that asks about a named id as two kinds of record (its features
-    # and its prediction) gets one line from a record of each kind
     if named:
-        kinds = {k for n in named for k in kinds_asked_for(query, n)}
-        if len(kinds) > 1:
-            per_kind = []
-            for kind in sorted(kinds):
-                of_kind = [x for x in lines if record_is_of_kind(kind, results[x[1] - 1].text)]
-                if of_kind:
-                    per_kind.append(max(of_kind, key=lambda x: (x[0], -x[1])))
-            if per_kind:
-                return "\n".join(
-                    line(x)
-                    for x in sorted({x[1]: x for x in per_kind}.values(), key=lambda x: x[1])
-                )
-        # a question that asks about it as one kind is answered from that kind:
-        # the word that names the kind ("features") may also stand in a label of
-        # another record ("Feature schema version") and says nothing for it there
-        kind = next(iter(kinds)) if len(kinds) == 1 else None
-        of_kind = [x for x in lines if kind and record_is_of_kind(kind, results[x[1] - 1].text)]
-        if of_kind:
-            rest = [t for t in terms if t not in kind_words(kind)]
-
-            def weight(x):
-                text = results[x[1] - 1].text
-                return _record_lines(query, rest, idf, text, x[2])[2][0]
-
-            best_of_kind = max(of_kind, key=lambda x: (x[0], -x[1]))
-            if weight(best_of_kind) >= weight(top):
-                return line(best_of_kind)
+        groups = _lines_per_id(named, lines, results)
+        chosen = [
+            x
+            for group in groups
+            for x in _lines_of_kinds(query, named, group, results, terms, idf)
+        ]
+        in_order = sorted({x[1]: x for x in chosen}.values(), key=lambda x: x[1])
+        return "\n".join(line(x) for x in in_order)
     return line(top)
 
 
