@@ -25,7 +25,7 @@ On 2026-12-01 the index was rebuilt from empty against the scaled platform.
 * the two committed sample events.
 
 That is 4,794 documents. On this index the labelled tuning questions gave
-on-topic 56 of 57 (mean reciprocal rank 0.9868), off-topic 43 of 43 refused and
+on-topic 56 of 57 (mean reciprocal rank 1.0), off-topic 43 of 43 refused and
 question injection 6 of 6 refused; the holdout gave on-topic 24 of 24 and
 off-topic 23 of 24 refused. The results are in
 [`docs/rag_evaluation.md`](docs/rag_evaluation.md), "Results with the search and

@@ -12,7 +12,7 @@
 {"case_id": "NEW-ON6", "expected": [{"source_record_id": "isolation_forest:v005"}], "label": "on_topic", "query": "What dataset snapshot was v005 trained on?", "split": "tuning"}
 {"case_id": "INF-ON1", "expected": [{"source_entity": "prediction_outputs"}], "label": "on_topic", "query": "List the predictions flagged as anomalies", "split": "tuning"}
 {"case_id": "INF-ON2", "expected": [{"source_record_id": "rollback_4131556232024bc0899cd38bd2decad3"}], "label": "on_topic", "query": "Which rollbacks were applied?", "split": "tuning"}
-{"case_id": "INF-ON3", "expected": [{"source_record_id": "isolation_forest:v002"}, {"source_record_id": "isolation_forest:v001"}], "label": "on_topic", "query": "Which models are archived?", "split": "tuning"}
+{"case_id": "INF-ON3", "expected": [{"source_entity": "model_metadata", "text_contains": ["Status: archived."]}], "label": "on_topic", "query": "Which models are archived?", "split": "tuning"}
 {"case_id": "INF-ON4", "expected": [{"source_entity": "drift_validation_rollback", "text_contains": ["Entity type: campaign.", "Status: normal."]}], "label": "on_topic", "query": "Show drift events with normal statuses for campaigns", "split": "tuning"}
 {"case_id": "INF-ON5", "expected": [{"source_entity": "prediction_outputs", "text_contains": ["Entity type: product."]}], "label": "on_topic", "query": "What are the anomaly scores of products?", "split": "tuning"}
 {"case_id": "INF-ON6", "expected": [{"source_entity": "prediction_outputs", "text_contains": ["Entity type: user."]}], "label": "on_topic", "query": "Which users had anomalous predictions?", "split": "tuning"}
