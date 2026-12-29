@@ -138,6 +138,25 @@ Deterministic local example:
       --observed-at 2026-06-19T14:00:00+00:00 \
       --dry-run
 
+The summary names the highest severity that triggered as `highest_severity`.
+`status` is `ok` whenever the rules were evaluated; it says nothing about the
+alerts.
+
+Exit codes:
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | The rules were evaluated. Alerts may have triggered. |
+| `1` | Only with `--fail-on`: an alert of the given severity or a higher one triggered. |
+| `2` | The rules could not be evaluated. With `--fail-on` this includes a missing index. |
+
+A scheduler that should react to a critical alert:
+
+    python scripts/evaluate_alerts.py --fail-on critical
+
+The local pipeline and the DAG do not pass `--fail-on`, so an alert never stops
+them. Triggered alerts are written before the script exits with `1`.
+
 Non-dry-run mode writes JSONL alert events only when rules trigger. Files under
 `data/generated/alerts/` are runtime artifacts and must not be committed.
 
