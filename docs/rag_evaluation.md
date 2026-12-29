@@ -156,6 +156,8 @@ entity IDs in the case files are identifiers of generated data, not of people.
 
 2026-11-30: after the anomaly-detection pipeline was retrained and re-run, the tuning cases that named v007 as the production model (ON1, NEW-ON1, V-ON3, QI1 to QI6) were re-pointed to `isolation_forest:v008`. ENT-ON10 kept its entity, whose record in the new batch run replaced the old one.
 
+2026-12-30: two kinds of labels were corrected; no question changed. INF-ON3 ("Which models are archived?") was written on 2026-11-18 and named v002 and v001. The registry records in the index hold v002, v004, v006 and v007 as archived and v001 as retired, so the label now asks for a model record with `Status: archived.` instead of naming versions. The six user cases matched by the record ID alone, which a customer and a product of the lakehouse marts share, so they now also name the entity `user_features`. On the same code and index the totals did not change (on-topic 56 of 57, off-topic 43 of 43 refused, question injection 6 of 6 refused). The mean reciprocal rank is 1.0 instead of 0.9868, because INF-ON3 was the only case whose expected record was not first. The search did not change, so the figures in the dated sections below are those of the old labels.
+
 Record-injection cases are not in the repository. A record-injection case
 expects a record that carries an instruction to the model, so it needs an index
 to which forged records were added, and it can only be judged with a live
