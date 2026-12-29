@@ -116,7 +116,9 @@ Purpose:
 - Serves the local Decision Intelligence Console from the existing FastAPI process.
 - Provides retrieval controls, evidence cards, citations, source lineage, safe
   index details, and operation links.
-- Enables answer generation only after retrieval completes.
+- Asks a question in one step ("Ask", one `POST /answer`), searches without an
+  answer ("Show evidence only", `POST /retrieve`), and generates an answer for
+  the question and settings of the last search ("Generate grounded answer").
 
 The browser uses the existing API contracts. It does not directly access local
 index files, raw vectors, prompts, secrets, arbitrary filesystem paths, or LLM
@@ -137,8 +139,16 @@ also inside identifiers such as `project4.postgres.model_metadata`. This is
 display only: the index, the request and response contracts and every stored
 value are unchanged.
 
+Results on the page belong to the question and the search settings they were
+made with: when either is changed, the answer and the evidence are cleared, and
+both are locked while a request runs. When a request fails, no earlier answer
+stays on the page, the message shows the `message` and the `request_id` of the
+error, and the request summary describes the failed request. A refusal shows a
+note with its reason, and the request summary holds the reason code.
+
 The source repository filter is a dropdown of Any,
-Real-time-personalization-pipeline and ML-Pipeline-Anomaly-Detection; it sends
+Real-time-personalization-pipeline, Batch-Lakehouse-Marketing-Analytics and
+ML-Pipeline-Anomaly-Detection; it sends
 the stored `source_project` value. The schema version filter accepts the
 displayed form and sends the stored value.
 
