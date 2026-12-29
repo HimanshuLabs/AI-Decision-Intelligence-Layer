@@ -37,10 +37,15 @@ How a record and its fields are chosen:
   that holds the question in more of its fields, then the higher ranked.
 - A question that names an id is answered from a record that holds it; a
   question that asks about a named id as two kinds of record ("features and
-  an anomalous prediction") gets one line from a record of each kind.
+  an anomalous prediction") gets one line from a record of each kind. A
+  question that asks about it as one kind ("features") is answered from a
+  record of that kind, unless another record that holds the id holds more of
+  the question apart from the word that names the kind.
 - A question with a ranking word (most, top, highest, lowest and the like) is
   answered from a ranking summary when one was kept: its order sentence and
-  its first rank.
+  its first rank. A ranking of the measure the question names comes first.
+  When the rankings that fit start at the other end only ("top first" for
+  "lowest"), the answer is that there is no record for it.
 - A list question (it names no id and has a plural content word, or "any",
   "all" or "list") gets one line per record of the kind of the best record,
   up to five, when the best record is not a summary. Lines that differ only
@@ -63,6 +68,7 @@ from time import perf_counter
 from typing import Any, Final
 
 from project5_ai.api.named_ids import (
+    kind_words,
     kinds_asked_for,
     named_ids,
     record_holds,
@@ -135,6 +141,14 @@ KEY_LABELS: Final[Mapping[str, str]] = {
 }
 RANKING_WORDS: Final[frozenset[str]] = frozenset(
     {"most", "top", "highest", "best", "least", "lowest", "worst", "fewest", "largest", "biggest"}
+)
+# The ranking words that ask for the low end of an order.
+LOWEST_WORDS: Final[frozenset[str]] = frozenset({"least", "lowest", "worst", "fewest"})
+# The sentence of a ranking summary that gives its measure and its direction,
+# whatever follows them: "In order of ROAS, lowest first; campaigns with no ad
+# spend are left out". Only the words up to the comma are the measure.
+_ORDER_SENTENCE = re.compile(
+    r"\bin order of (?P<measure>[^,;.]+), (?P<end>top|lowest) first\b", re.IGNORECASE
 )
 # Words that name the entities a list is about: such a list is never shown once.
 ENTITY_WORDS: Final[frozenset[str]] = frozenset(
@@ -306,6 +320,42 @@ def _record_lines(query, terms, idf, text, entity):
     return ident, body, (round(score, 6), -furthest, depth)
 
 
+def _ranking_answer(candidates, terms, words, idf):
+    """Return the answer of a ranking question, or None when no ranking was kept.
+
+    A ranking of the measure the question names ("in order of clicks") comes
+    first. Without one, the ranking whose head holds most of the question is
+    quoted with its order sentence, which says what it ranks by; one that lists
+    a second measure beside its own is left out there. The other end of an
+    order is no answer: when the rankings that fit all start at the end that was
+    not asked for, the answer is that there is no record for it.
+    """
+    end = "lowest" if words & LOWEST_WORDS else "top"
+    subject = [t for t in terms if t not in RANKING_WORDS]
+
+    def weight(text):
+        held = text_terms(text)
+        return round(sum(idf(t) for t in subject if t in held), 6)
+
+    rankings = []
+    for i, r in candidates:
+        sents = [s.strip() for s in split_sentences(r.text)]
+        first = next((s for s in sents if s.startswith("Rank 1:")), None)
+        order = next((s for s in sents if _ORDER_SENTENCE.search(s)), None)
+        if first is None or order is None:
+            continue
+        match = _ORDER_SENTENCE.search(order)
+        measure = weight(match["measure"])
+        if measure or order.endswith(" first."):
+            fit = (measure, weight(r.text.split("Rank 1:")[0]), -i)
+            rankings.append((fit, match["end"].casefold() == end, f"{order} {first} [{i}]"))
+    if not rankings:
+        return None
+    best_measure = max(fit[0] for fit, _, _ in rankings)
+    asked = [(fit, answer) for fit, at_end, answer in rankings if at_end and fit[0] == best_measure]
+    return max(asked)[1] if asked else NO_RECORD_ANSWER
+
+
 def _is_list(query, named):
     if named:
         return False
@@ -337,20 +387,9 @@ def extractive_answer(query, results, statistics):  # noqa: C901
         candidates = held or candidates
     # a ranking question is answered from a ranking record when one was kept
     if words & RANKING_WORDS:
-        rankings = [(i, r) for i, r in candidates if "first." in r.text and "Rank 1:" in r.text]
-        if rankings:
-            best = max(
-                rankings,
-                key=lambda x: (
-                    sum(idf(t) for t in terms if t in text_terms(x[1].text.split("Rank 1:")[0])),
-                    -x[0],
-                ),
-            )
-            i, r = best
-            sents = [s.strip() for s in split_sentences(r.text)[1:]]
-            order = next((s for s in sents if "first" in s), "")
-            first = next((s for s in sents if s.startswith("Rank 1:")), "")
-            return f"{order} {first} [{i}]".strip()
+        ranking = _ranking_answer(candidates, terms, words, idf)
+        if ranking is not None:
+            return ranking
     lines = []
     for i, r in candidates:
         entity = (r.metadata or {}).get("source_entity")
@@ -395,6 +434,21 @@ def extractive_answer(query, results, statistics):  # noqa: C901
                     line(x)
                     for x in sorted({x[1]: x for x in per_kind}.values(), key=lambda x: x[1])
                 )
+        # a question that asks about it as one kind is answered from that kind:
+        # the word that names the kind ("features") may also stand in a label of
+        # another record ("Feature schema version") and says nothing for it there
+        kind = next(iter(kinds)) if len(kinds) == 1 else None
+        of_kind = [x for x in lines if kind and record_is_of_kind(kind, results[x[1] - 1].text)]
+        if of_kind:
+            rest = [t for t in terms if t not in kind_words(kind)]
+
+            def weight(x):
+                text = results[x[1] - 1].text
+                return _record_lines(query, rest, idf, text, x[2])[2][0]
+
+            best_of_kind = max(of_kind, key=lambda x: (x[0], -x[1]))
+            if weight(best_of_kind) >= weight(top):
+                return line(best_of_kind)
     return line(top)
 
 
