@@ -46,10 +46,21 @@
     "event_timestamp_end",
   ];
 
+  // The search settings of the page: what a request takes besides the question.
+  const settingInputs = [
+    modeSelect,
+    topKInput,
+    minScoreInput,
+    rerankInput,
+    ...filterNames.map((filterName) => document.getElementById(filterName)),
+  ];
+
   const state = {
     busy: false,
     lastSuccessfulRetrieval: null,
     answerEvidence: [],
+    // Whether the cards on the page came with an answer, not with a search alone.
+    evidenceFromAnswer: false,
     // The question the evidence and the answer on the page belong to.
     shownQuery: null,
   };
@@ -212,6 +223,9 @@
     clearButton.disabled = state.busy;
     answerButton.disabled = state.busy || !state.lastSuccessfulRetrieval;
     providerSelect.disabled = state.busy;
+    for (const input of settingInputs) {
+      input.disabled = state.busy;
+    }
     refreshIndexButton.disabled = state.busy;
   }
 
@@ -225,6 +239,7 @@
   }
 
   function clearEvidence() {
+    state.evidenceFromAnswer = false;
     evidenceList.replaceChildren();
     evidenceState.textContent =
       "Ask a question to inspect its evidence, scores, and source lineage.";
@@ -266,7 +281,7 @@
       throw new Error("Question is required.");
     }
 
-    const topK = Number.parseInt(topKInput.value, 10);
+    const topK = Number(topKInput.value);
 
     if (!Number.isInteger(topK) || topK < 1 || topK > 50) {
       throw new Error("Top-k must be an integer between 1 and 50.");
@@ -343,6 +358,7 @@
         total_results: payload.response.total_results ?? null,
         answer_status: payload.response.answer_status ?? null,
         evidence_count: payload.response.evidence_count ?? null,
+        reason: payload.response.answer_metadata?.reason ?? null,
         provider_name: payload.response.provider_name ?? null,
         request_id: payload.response.request_id ?? null,
         trace_id: payload.response.trace_id ?? null,
@@ -359,6 +375,27 @@
         },
         stage,
       ),
+      null,
+      2,
+    );
+  }
+
+  // A request that failed replaces the summary of the one before it.
+  function renderFailedRequestSummary(requestPayload, error, stage) {
+    const { request } = summarizeResponse({ ...requestPayload, response: {} }, stage);
+
+    requestSummary.textContent = JSON.stringify(
+      {
+        stage,
+        request,
+        error: {
+          http_status: error.httpStatus ?? null,
+          code: error.detail?.code ?? null,
+          message: error.message,
+          request_id: error.detail?.request_id ?? null,
+          trace_id: error.detail?.trace_id ?? null,
+        },
+      },
       null,
       2,
     );
@@ -428,6 +465,10 @@
     return null;
   }
 
+  function formatScore(score) {
+    return Number.isFinite(score) ? score.toFixed(4) : "—";
+  }
+
   function renderEvidenceCard(record, index, citations) {
     const evidenceIndex = index - 1;
     const card = createElement("article", "evidence-card");
@@ -453,14 +494,8 @@
     }
 
     cardMeta.append(
-      createElement("span", "score-chip", `Score ${Number(record.score).toFixed(4)}`),
-      createElement(
-        "span",
-        "score-chip",
-        `Rerank ${record.rerank_score === null || record.rerank_score === undefined
-          ? "—"
-          : Number(record.rerank_score).toFixed(4)}`,
-      ),
+      createElement("span", "score-chip", `Score ${formatScore(record.score)}`),
+      createElement("span", "score-chip", `Rerank ${formatScore(record.rerank_score)}`),
     );
 
     const evidenceText = createElement(
@@ -554,6 +589,7 @@
     const results = Array.isArray(payload.results) ? payload.results : [];
 
     evidenceList.replaceChildren();
+    state.evidenceFromAnswer = fromAnswer;
     setEvidenceCount(results.length);
 
     if (payload.status === "empty" || results.length === 0) {
@@ -593,8 +629,9 @@
       card.querySelector(".evidence-toggle")?.click();
     }
 
-    card.classList.remove("evidence-highlight");
-    void card.offsetWidth;
+    for (const marked of evidenceList.querySelectorAll(".evidence-highlight")) {
+      marked.classList.remove("evidence-highlight");
+    }
     card.classList.add("evidence-highlight");
     card.focus({ preventScroll: true });
     card.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -637,10 +674,16 @@
   function renderAnswerMetadata(payload) {
     answerMetadata.replaceChildren();
 
+    // A question refused before the provider names none, and used no prompt.
+    const refusedBeforeProvider =
+      payload.answer_status === "insufficient_evidence" && !payload.provider_name;
+
     appendDetailItem(
       answerMetadata,
       "Provider",
-      firstDefined(payload.provider_name, providerSelect.value),
+      refusedBeforeProvider
+        ? "not called"
+        : firstDefined(payload.provider_name, providerSelect.value),
     );
     // The engine that wrote the answer, not a model of the indexed records.
     // The record-quoting answer uses no prompt.
@@ -659,7 +702,9 @@
       "Prompt version",
       payload.provider_name === "extractive"
         ? "not used"
-        : firstDefined(payload.prompt_version, "—"),
+        : refusedBeforeProvider
+          ? "not used"
+          : firstDefined(payload.prompt_version, "—"),
     );
     appendDetailItem(
       answerMetadata,
@@ -700,6 +745,15 @@
   // - instruction_in_question: the question holds an order to the service.
   // - not_answerable_from_records: the records found are about the question
   //   but cannot answer it; answer_metadata.not_answerable says why.
+  // - the reasons of REASON_HINTS: one fixed sentence each.
+  // provider_declined has no hint: the state sentence of the answer says it.
+  const REASON_HINTS = Object.freeze({
+    below_min_score:
+      "The records that fit the question score below the minimum score of the search settings.",
+    evidence_exceeds_prompt_limit:
+      "The first record found is too large for the prompt, so no answer was written.",
+    empty_retrieval: "The search returned no record for this question and these settings.",
+  });
   const NOT_ANSWERABLE_HINTS = Object.freeze({
     who: "No record found names who did this, so it was not answered.",
     negated_status:
@@ -715,6 +769,9 @@
   });
   const NEXT_STEP_HINT =
     "Name a record (a user id, a model version, a campaign id) or use the words the records use.";
+  // For a question that did name something: every missing word holds a digit.
+  const MISSING_NUMBER_HINT =
+    "The index holds only a part of some sources; Source reads in the index summary says how much was read.";
 
   function renderNoRecordWords(metadata) {
     const reason =
@@ -731,10 +788,16 @@
       const kind = typeof metadata.not_answerable === "string" ? metadata.not_answerable : "";
       const thing = kind.startsWith("which_") ? kind.slice("which_".length) : "";
       answerHint.textContent =
-        NOT_ANSWERABLE_HINTS[kind] ||
+        (Object.hasOwn(NOT_ANSWERABLE_HINTS, kind) && NOT_ANSWERABLE_HINTS[kind]) ||
         (/^(product|campaign|customer|user)$/.test(thing)
           ? `No record found names a ${thing}; the records that matched only count or describe them.`
           : "The records found are about the question but cannot answer it.");
+      answerHint.hidden = false;
+      return;
+    }
+
+    if (typeof reason === "string" && Object.hasOwn(REASON_HINTS, reason)) {
+      answerHint.textContent = REASON_HINTS[reason];
       answerHint.hidden = false;
       return;
     }
@@ -793,12 +856,17 @@
     answerHint.textContent =
       metadata.off_topic === true
         ? `Off topic for the indexed records. None of these words appear in any record: ${words.join(", ")}`
-        : `These words appear in no record: ${words.join(", ")}. ${NEXT_STEP_HINT}`;
+        : `These words appear in no record: ${words.join(", ")}. ${
+            words.every((word) => /\d/.test(word)) ? MISSING_NUMBER_HINT : NEXT_STEP_HINT
+          }`;
     answerHint.hidden = false;
   }
 
   function renderAnswer(payload) {
     const answerStatus = payload.answer_status || "error";
+    const reason = payload.answer_metadata?.reason;
+
+    renderNoRecordWords(payload.answer_metadata);
 
     if (answerStatus === "ok") {
       setAnswerStatus("success", "Grounded answer");
@@ -806,17 +874,26 @@
         "Answer generated from the returned evidence. Select a citation to focus its evidence card.";
     } else if (answerStatus === "insufficient_evidence") {
       setAnswerStatus("warning", "Insufficient evidence");
-      answerState.textContent =
-        "None of the candidate records may be used for this question, so the service did not claim a result. The note below says why.";
+      if (reason === "provider_declined") {
+        answerState.textContent =
+          "The provider found no answer to this question in the records below, so the service did not claim a result.";
+      } else {
+        answerState.textContent =
+          "None of the candidate records may be used for this question, so the service did not claim a result.";
+        if (!answerHint.hidden) {
+          answerState.textContent += " The note below says why.";
+        }
+      }
     } else {
       setAnswerStatus("error", "Answer error");
       answerState.textContent =
-        "The answer service returned an error state. Inspect the request summary.";
+        reason === "grounding_rejected"
+          ? "The answer was withheld: it could not be verified against the records it cites. The request summary holds the reason code."
+          : "The answer service returned an error state. Inspect the request summary.";
     }
 
     renderAnswerText(payload.answer, payload.citations);
     renderAnswerMetadata(payload);
-    renderNoRecordWords(payload.answer_metadata);
   }
 
   function appendIndexItem(container, label, value) {
@@ -1016,6 +1093,15 @@
       return `Request failed (${statusCode}): ${payload.detail}`;
     }
 
+    // The service's own errors: an object with a code, a message and the ids
+    // of the request, which are also in the log.
+    if (payload && typeof payload.detail?.message === "string") {
+      const requestId = payload.detail.request_id;
+      const suffix =
+        typeof requestId === "string" && requestId ? ` Request id: ${requestId}` : "";
+      return `Request failed (${statusCode}): ${payload.detail.message}${suffix}`;
+    }
+
     return `Request failed with HTTP ${statusCode}.`;
   }
 
@@ -1046,10 +1132,13 @@
     }
 
     if (!response.ok) {
-      throw new Error(apiErrorMessage(responsePayload, response.status));
+      const error = new Error(apiErrorMessage(responsePayload, response.status));
+      error.httpStatus = response.status;
+      error.detail = responsePayload?.detail;
+      throw error;
     }
 
-    return responsePayload;
+    return responsePayload ?? {};
   }
 
   function showValidationError(error) {
@@ -1115,6 +1204,7 @@
       }
     } catch (error) {
       clearEvidence();
+      renderFailedRequestSummary(requestPayload, error, "retrieve");
       setStatus("error", "Retrieval error");
       setAnswerStatus("error", "Answer unavailable");
       answerState.textContent =
@@ -1136,6 +1226,12 @@
       return;
     }
 
+    // An earlier answer, and the cards that came with it, do not stay beside
+    // the new request or its failure. Cards of a search alone stay.
+    if (state.evidenceFromAnswer) {
+      clearEvidence();
+    }
+    clearAnswer();
     setBusy(true);
     setStatus("neutral", "Answering");
     setMessage("", "Searching the records and writing the answer…");
@@ -1171,6 +1267,7 @@
         setMessage("error", "The answer service returned an error state.");
       }
     } catch (error) {
+      renderFailedRequestSummary(requestPayload, error, "answer");
       setStatus("error", "Answer error");
       setAnswerStatus("error", "Answer error");
       answerState.textContent =
@@ -1257,6 +1354,16 @@
     queryInput.focus();
   });
 
+  function discardShownResults(message) {
+    state.shownQuery = null;
+    state.lastSuccessfulRetrieval = null;
+    clearEvidence();
+    clearAnswer();
+    setStatus("neutral", "Ready");
+    setMessage("", message);
+    updateControls();
+  }
+
   // A question that was changed after its results were shown no longer belongs
   // to them: the evidence, the answer and the hint are cleared.
   queryInput.addEventListener("input", () => {
@@ -1266,17 +1373,24 @@
     if (queryInput.value.trim() === state.shownQuery) {
       return;
     }
-    state.shownQuery = null;
-    state.lastSuccessfulRetrieval = null;
-    clearEvidence();
-    clearAnswer();
-    setStatus("neutral", "Ready");
-    setMessage("", "The question changed. Ask again for the new question.");
-    updateControls();
+    discardShownResults("The question changed. Ask again for the new question.");
   });
+
+  // The same for a search setting. Generate sends the settings of the search
+  // it follows, so it is locked until the changed settings were searched.
+  for (const input of settingInputs) {
+    input.addEventListener("input", () => {
+      if (state.busy || state.shownQuery === null) {
+        return;
+      }
+      discardShownResults("The search settings changed. Ask again with the new settings.");
+    });
+  }
 
   clearButton.addEventListener("click", () => {
     form.reset();
+    // The provider menu is outside the form.
+    providerSelect.value = "extractive";
     state.shownQuery = null;
     state.lastSuccessfulRetrieval = null;
     state.answerEvidence = [];

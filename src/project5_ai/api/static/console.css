@@ -373,6 +373,7 @@ button:disabled {
 
 .citation-link {
   display: inline;
+  min-height: 0;
   margin: 0 0.15rem;
   padding: 0.05rem 0.3rem;
   border: 1px solid var(--accent);

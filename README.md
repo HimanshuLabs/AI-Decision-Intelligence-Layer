@@ -226,10 +226,10 @@ and optional Ollama prerequisites are documented in
 `GET /console` serves the local evidence-first operator console from the
 existing FastAPI process. It is not a separate frontend service or chatbot.
 
-The console submits retrieval through `POST /retrieve`. Its grounded-answer
-control becomes available only after retrieval completes, then calls
-`POST /answer`, which independently preserves the server-side retrieval-first
-contract.
+"Ask" sends one `POST /answer` request, which searches first on the server and
+then answers from the records it kept. "Show evidence only" searches through
+`POST /retrieve`; the grounded-answer control then asks for an answer to the
+same question with the same settings.
 
 The console renders retrieved evidence, citations, reranking details, source
 lineage, provider status, and insufficient-evidence behavior. It uses
@@ -243,7 +243,8 @@ The page and the mock answer name each source by its repository name, such as
 ML-Pipeline-Anomaly-Detection; the index, the API contracts and every stored
 `source_project` value keep the stored form.
 The source repository filter is a dropdown (Any,
-Real-time-personalization-pipeline or ML-Pipeline-Anomaly-Detection) that sends
+Real-time-personalization-pipeline, Batch-Lakehouse-Marketing-Analytics or
+ML-Pipeline-Anomaly-Detection) that sends
 the stored value. `/console/assets/` serves only `console.css` and
 `console.js`; the page itself is served at `GET /console` only.
 
