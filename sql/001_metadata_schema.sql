@@ -8,6 +8,13 @@
 --   - LLM output is logged only after retrieval.
 --   - IDs are supplied by application code for deterministic local testing.
 --   - No paid or cloud provider is required by this schema.
+--
+-- Status:
+--   A plan that nothing uses. No code of this repository creates, reads or
+--   writes these tables; the local index, the audit log and the alert file hold
+--   what runs today. Some checks below are older than the code: they refuse
+--   values it uses now, such as the backend local_numpy and the answer mode
+--   extractive.
 
 CREATE SCHEMA IF NOT EXISTS project5_metadata;
 

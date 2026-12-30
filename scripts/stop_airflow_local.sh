@@ -25,9 +25,10 @@ done
 
 sleep 5
 
+# The path is on awk's own command line too, so awk leaves itself out.
 remaining_pids="$(
   ps -eo pid=,args= \
-    | awk -v root="${REPO_ROOT}/.venv-airflow" 'index($0, root) && index($0, "airflow") {print $1}'
+    | awk -v root="${REPO_ROOT}/.venv-airflow" 'index($0, root) && $2 !~ /(^|\/)[a-z]*awk$/ {print $1}'
 )"
 
 if [[ -n "${remaining_pids}" ]]; then

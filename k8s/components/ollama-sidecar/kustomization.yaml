@@ -6,9 +6,10 @@
 #     - <path to the repository>/k8s/components/ollama-sidecar
 #
 # Needs the local image project5-ollama:llama3.2-3b (scripts/build_ollama_image.sh)
-# loaded into the node. Ollama has no readiness probe: a slow or stopped Ollama
-# never takes the API out of service; an Ollama answer is then refused as
-# provider_unavailable and the other providers keep answering.
+# loaded into the node. Ollama has no readiness probe: a slow Ollama
+# does not take the API out of service; an Ollama answer is then refused as
+# provider_unavailable and the other providers keep answering. While its
+# container is down, the whole pod counts as not ready.
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 

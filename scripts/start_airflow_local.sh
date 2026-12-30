@@ -75,6 +75,15 @@ echo "DAGS_FOLDER=${AIRFLOW__CORE__DAGS_FOLDER}"
 echo "AIRFLOW_API=${AIRFLOW__API__BASE_URL}"
 echo "AIRFLOW_EXECUTION_API=${AIRFLOW__CORE__EXECUTION_API_SERVER_URL}"
 
+# Creates the metadata database on a new machine; an existing one is left as it is
+# or brought to the version of the installed Airflow.
+MIGRATE_LOG="${LOG_DIR}/project5-airflow-db-migrate.log"
+if ! "${AIRFLOW_BIN}" db migrate > "${MIGRATE_LOG}" 2>&1; then
+  echo "ERROR: the Airflow metadata database could not be prepared." >&2
+  tail -20 "${MIGRATE_LOG}" >&2 || true
+  exit 1
+fi
+
 setsid nohup "${AIRFLOW_BIN}" scheduler > "${SCHEDULER_LOG}" 2>&1 &
 echo $! > "${SCHEDULER_PID_FILE}"
 echo "SCHEDULER_PID=$(cat "${SCHEDULER_PID_FILE}")"

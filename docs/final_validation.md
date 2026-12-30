@@ -37,7 +37,8 @@ The automated final-validation runner passed after commit `19ff97a`.
 
 | Check | Result |
 |---|---|
-| Full pytest suite | Passed; run the validation commands in this report for the current result. || Ruff | `All checks passed!` |
+| Full pytest suite | Passed; run the validation commands in this report for the current result. |
+| Ruff | `All checks passed!` |
 | Git worktree before and after validation | clean |
 | Tracked generated/cache/runtime/secret guard | passed |
 | Required validation asset check | 20 assets present |

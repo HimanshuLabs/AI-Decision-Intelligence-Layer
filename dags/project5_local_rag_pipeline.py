@@ -5,6 +5,10 @@ scripts/run_local_pipeline.py so Airflow schedules known-good local operator
 commands instead of reimplementing AI-Decision-Intelligence-Layer business logic.
 
 Each task executes the AI-Decision-Intelligence-Layer application runtime from .venv.
+
+The last task, the status check, runs also when an earlier task failed, and then
+fails itself: Airflow judges a run by its last task, so a check that passed would
+turn a failed run into a successful one.
 """
 
 from __future__ import annotations
@@ -73,6 +77,26 @@ def pipeline_command(stage: str) -> str:
     )
 
 
+# Every task before the last one runs only after the one before it, so the last of
+# them has a return value only when all of them succeeded.
+FAIL_AFTER_A_FAILED_STAGE = (
+    "{% if ti.xcom_pull(task_ids='" + STAGES[-2][0] + "') is none %}"
+    " echo 'An earlier stage failed; this check ran on what it left behind.' >&2; exit 1;"
+    "{% endif %}"
+)
+
+
+def task_options(stage: str) -> dict[str, object]:
+    """Return what the status check has and no other task: it always runs, once."""
+    if stage != "status":
+        return {"bash_command": pipeline_command(stage)}
+    return {
+        "bash_command": pipeline_command(stage) + ";" + FAIL_AFTER_A_FAILED_STAGE,
+        "trigger_rule": "all_done",
+        "retries": 0,
+    }
+
+
 with DAG(
     dag_id=DAG_ID,
     description="Local-first AI-Decision-Intelligence-Layer RAG artifact pipeline orchestration.",
@@ -86,9 +110,9 @@ with DAG(
     tasks = [
         BashOperator(
             task_id=task_id,
-            bash_command=pipeline_command(stage),
             cwd=str(REPO_ROOT),
             append_env=True,
+            **task_options(stage),
         )
         for task_id, stage in STAGES
     ]

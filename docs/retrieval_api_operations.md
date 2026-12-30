@@ -268,7 +268,7 @@ least one of which occurs in at most a quarter of the documents.
   coverage under these rules and under the plural tries alone, so no question
   scores lower than before; `/retrieve`, `/documents/search` and `/answer` all
   get that one value from the search.
-- The question rule is `question_v3`, reported as `answer_metadata.question_rule`.
+- The question rule is `question_v4`, reported as `answer_metadata.question_rule`.
   The record side, `terms_v1`, is unchanged, so the index needs no rebuild.
 
 At start the service log gains one line with the event `service.settings`: the
@@ -338,7 +338,7 @@ curl -s http://127.0.0.1:8005/ready | jq .
 
 `GET /ready`, `GET /index/status`, `GET /index/summary` and the two index gauges
 report one shared verdict. The index is read for it only when the modification
-time, size or inode of one of its files changed; otherwise a call costs six
+time, size or inode of one of its files changed; otherwise a call costs eight
 `stat` calls. The first call after a change hashes the documents and vectors
 files once and counts the lines of the documents file once. Each read that ends
 in `index_inconsistent` or `index_unreadable` writes one log line with the
@@ -1179,7 +1179,7 @@ Current instrumentation coverage:
 - Insufficient evidence is counted as a valid answer outcome when no usable context exists.
 - Every label value comes from a fixed set in the code. No label carries a query, an ID or error text.
 - The two index gauges are refreshed when `/metrics` is read. The index is read again only when the
-  modification time, size or inode of one of its files changed; otherwise a scrape costs six `stat` calls.
+  modification time, size or inode of one of its files changed; otherwise a scrape costs eight `stat` calls.
 - The reason label of `project5_answer_refusals_total` is the `reason` of the answer metadata and the
   `failure_reason` of the audit record. `below_min_score` means the relevance gate kept at least one
   result and `min_score` then removed all of them. `named_entity_not_found` means records were kept

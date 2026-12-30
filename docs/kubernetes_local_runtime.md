@@ -169,11 +169,15 @@ the 90-question bank on 2026-12-02). Its model runner also keeps past prompts
 in memory, up to 8192 MiB by default, which outgrows the limit after enough
 different questions; `LLAMA_ARG_CACHE_RAM=0` turns that cache off (the runner
 held 4.9 GiB after 21 questions without it). It has a liveness probe and no
-readiness probe, so a slow or stopped Ollama never takes the API out of
-service: an Ollama answer is then refused with `provider_unavailable` and the
-other providers keep answering.
+readiness probe, so an Ollama that runs and answers slowly or not at all does
+not take the API out of service: an Ollama answer is then refused with
+`provider_unavailable` and the other providers keep answering. While the
+container itself is down, for instance during a restart by its liveness probe,
+Kubernetes counts the whole pod as not ready, and the service sends the API no
+requests until it runs again. That is how Kubernetes defines a ready pod; it was
+not tried on this cluster.
 
-The image is about 10 GB, most of it GPU libraries of the base image that a
+The image is 12.3 GB, most of it GPU libraries of the base image that a
 kind node cannot use. On CPU only, with 4 CPUs, a run of 21 questions on
 2026-12-02 took a median of 31 seconds per answer (at most 54), against 2 to
 4 seconds for the extractive answer; the provider stops a call at 120 seconds.

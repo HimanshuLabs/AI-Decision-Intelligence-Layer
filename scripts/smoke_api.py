@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import time
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -244,26 +245,50 @@ def validate_metrics(response: HttpResponse) -> tuple[bool, str, dict[str, Any],
     return True, "ok", details, None
 
 
+REQUEST_COUNTERS = (
+    "project5_retrieval_requests_total",
+    "project5_answer_requests_total",
+)
+
+
+def counter_total(body: str, metric: str) -> float:
+    """Return the sum of all series of a counter; 0 when it has none yet.
+
+    The HELP and TYPE lines of a counter are there before its first request, so
+    the name alone says nothing.
+    """
+    total = 0.0
+    for line in body.splitlines():
+        name, _, rest = line.partition("{")
+        if rest:
+            value = rest.rpartition("}")[2]
+        else:
+            name, _, value = line.partition(" ")
+        if name == metric:
+            total += float(value.split()[0])
+    return total
+
+
 def validate_metrics_after_requests(
     response: HttpResponse,
+    baseline: Mapping[str, float],
 ) -> tuple[bool, str, dict[str, Any], str | None]:
-    """Validate /metrics after retrieve and answer requests."""
+    """Validate that the retrieve and the answer request of this run were counted."""
     ok, status, details, error = validate_metrics(response)
     if not ok:
         return ok, status, details, error
 
-    required_metrics = (
-        "project5_retrieval_requests_total",
-        "project5_answer_requests_total",
-    )
-    missing = [metric for metric in required_metrics if metric not in response.body]
+    increases = {
+        metric: counter_total(response.body, metric) - baseline.get(metric, 0.0)
+        for metric in REQUEST_COUNTERS
+    }
+    not_counted = [metric for metric, increase in increases.items() if increase < 1]
 
     details = dict(details)
-    details["required_metrics"] = list(required_metrics)
-    details["missing_metrics"] = missing
+    details["counter_increases"] = increases
 
-    if missing:
-        return False, "failed", details, f"missing metrics: {', '.join(missing)}"
+    if not_counted:
+        return False, "failed", details, f"counters did not rise: {', '.join(not_counted)}"
 
     return True, "ok", details, None
 
@@ -311,7 +336,7 @@ def validate_answer(response: HttpResponse) -> tuple[bool, str, dict[str, Any], 
     details = {
         "status": response_status,
         "answer_status": answer_status,
-        "provider": payload.get("provider"),
+        "provider_name": payload.get("provider_name"),
         "request_id": payload.get("request_id"),
         "trace_id": payload.get("trace_id"),
     }
@@ -322,7 +347,7 @@ def validate_answer(response: HttpResponse) -> tuple[bool, str, dict[str, Any], 
     if answer_status not in {"ok", "insufficient_evidence"}:
         return False, "failed", details, "expected answer status ok or insufficient_evidence"
 
-    provider = payload.get("provider")
+    provider = payload.get("provider_name")
     if provider is not None and provider != "mock":
         return False, "failed", details, "expected mock provider for local smoke"
 
@@ -353,6 +378,23 @@ def build_answer_payload(args: argparse.Namespace) -> dict[str, Any]:
 
 def build_smoke_report(args: argparse.Namespace) -> dict[str, Any]:
     """Run all API smoke checks and return a JSON-serializable report."""
+    baseline: dict[str, float] = {}
+
+    def validate_baseline(
+        response: HttpResponse,
+    ) -> tuple[bool, str, dict[str, Any], str | None]:
+        result = validate_metrics(response)
+        if result[0]:
+            baseline.update(
+                (metric, counter_total(response.body, metric)) for metric in REQUEST_COUNTERS
+            )
+        return result
+
+    def validate_increase(
+        response: HttpResponse,
+    ) -> tuple[bool, str, dict[str, Any], str | None]:
+        return validate_metrics_after_requests(response, baseline)
+
     checks = [
         run_check(
             name="health",
@@ -372,7 +414,7 @@ def build_smoke_report(args: argparse.Namespace) -> dict[str, Any]:
             timeout_seconds=args.timeout_seconds,
             payload=None,
             headers=None,
-            validator=validate_metrics,
+            validator=validate_baseline,
         ),
         run_check(
             name="retrieve",
@@ -408,7 +450,7 @@ def build_smoke_report(args: argparse.Namespace) -> dict[str, Any]:
             timeout_seconds=args.timeout_seconds,
             payload=None,
             headers=None,
-            validator=validate_metrics_after_requests,
+            validator=validate_increase,
         ),
     ]
 

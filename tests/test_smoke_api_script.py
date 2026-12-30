@@ -42,6 +42,9 @@ def test_smoke_report_is_ok_for_valid_api_responses(monkeypatch: pytest.MonkeyPa
     module = load_script_module()
     requests: list[dict[str, Any]] = []
 
+    def posted(path: str) -> int:
+        return sum(request["url"].endswith(path) for request in requests)
+
     def fake_http_request(**kwargs: Any) -> Any:
         requests.append(kwargs)
         url = kwargs["url"]
@@ -59,8 +62,8 @@ def test_smoke_report_is_ok_for_valid_api_responses(monkeypatch: pytest.MonkeyPa
                 status_code=200,
                 headers={"content-type": "text/plain; version=0.0.4"},
                 body=(
-                    "project5_retrieval_requests_total 1.0\n"
-                    "project5_answer_requests_total 1.0\n"
+                    f"project5_retrieval_requests_total {posted('/retrieve')}.0\n"
+                    f"project5_answer_requests_total {posted('/answer')}.0\n"
                 ),
             )
 
@@ -86,7 +89,7 @@ def test_smoke_report_is_ok_for_valid_api_responses(monkeypatch: pytest.MonkeyPa
                     {
                         "status": "ok",
                         "answer_status": "ok",
-                        "provider": "mock",
+                        "provider_name": "mock",
                         "request_id": "req_local_api_smoke_answer",
                         "trace_id": "trace_local_api_smoke_answer",
                     },
@@ -149,7 +152,7 @@ def test_smoke_report_is_degraded_when_metrics_are_not_prometheus_text(
                 {
                     "status": "empty",
                     "answer_status": "insufficient_evidence",
-                    "provider": "mock",
+                    "provider_name": "mock",
                     "results": [],
                 },
             ),
@@ -176,7 +179,7 @@ def test_validate_answer_rejects_non_mock_provider() -> None:
             {
                 "status": "ok",
                 "answer_status": "ok",
-                "provider": "ollama",
+                "provider_name": "ollama",
             },
         ),
     )
@@ -185,7 +188,7 @@ def test_validate_answer_rejects_non_mock_provider() -> None:
 
     assert ok is False
     assert status == "failed"
-    assert details["provider"] == "ollama"
+    assert details["provider_name"] == "ollama"
     assert error == "expected mock provider for local smoke"
 
 

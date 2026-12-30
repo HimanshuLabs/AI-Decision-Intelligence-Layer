@@ -9,6 +9,11 @@ run read, the records read, the slice limit (null for a source read in full)
 and whether the read was truncated; for a source read from one batch run, the
 ML-Pipeline-Anomaly-Detection predictions, also batch_run_id and selection_row_count. It is empty
 when the extract stage did not run in this invocation.
+
+A full run stops at the first stage that fails, but its status check still
+runs, so the report says what state the failed run left behind. The run stays
+failed. After a failed preflight nothing has run, and the status check is left
+out too.
 """
 
 from __future__ import annotations
@@ -399,6 +404,15 @@ def run_pipeline(args: argparse.Namespace) -> dict[str, Any]:
         stage_results.append(result)
 
         if result.status == "failed":
+            if stage_name not in ("preflight", "status") and "status" in stage_names:
+                stage_results.append(
+                    run_stage(
+                        name="status",
+                        command=commands_by_stage["status"],
+                        repo_root=repo_root,
+                        dry_run=args.dry_run,
+                    )
+                )
             break
 
     failed_stages = [result for result in stage_results if result.status == "failed"]

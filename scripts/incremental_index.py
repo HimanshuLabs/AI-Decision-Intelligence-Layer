@@ -32,6 +32,11 @@ other document of that source, such as one from an earlier batch run, is
 refused before anything is written, and the operator builds a fresh index in a
 new directory instead. Sources without batch_run_id, and runs without
 --source-summary, are not checked.
+
+A lost index is not replaced by a part of it. When the state names entries and
+the index directory holds no index, the run builds the index again only when
+the input covers every entry the state names. Otherwise it is refused before
+anything is written: the new index would silently lack the other sources.
 """
 
 from __future__ import annotations
@@ -620,6 +625,28 @@ def source_keys_by_document_id(
     return source_keys
 
 
+def require_input_covers_a_lost_index(
+    *,
+    existing_documents: Mapping[str, VectorDocument],
+    state: WatermarkState,
+    input_ids: set[str],
+    index_dir: Path,
+    state_dir: Path,
+) -> None:
+    """Refuse to build an index from a part of what a lost index held."""
+    if existing_documents:
+        return
+    not_in_input = set(state.documents) - input_ids
+    if not_in_input:
+        raise ValueError(
+            f"the index is missing: {state_dir} names {len(state.documents)} indexed "
+            f"entries, but {index_dir} holds no index, and this input lacks "
+            f"{len(not_in_input)} of them. The new index would not hold them. Nothing was "
+            f"changed. Put the index directory back from a copy, or, to start a new index "
+            f"from this input alone, remove {state_dir} as well and run again."
+        )
+
+
 def require_matching_dimension(
     *,
     requested_dimension: int,
@@ -681,6 +708,15 @@ def index_chunks(
         state_dir=args.state_dir,
     )
 
+    requests = build_index_requests(chunk_records, provider=provider)
+    require_input_covers_a_lost_index(
+        existing_documents=existing_documents,
+        state=state,
+        input_ids={request.input_id for request in requests},
+        index_dir=args.index_dir,
+        state_dir=args.state_dir,
+    )
+
     state, stale_document_ids = reconcile_state_with_index(
         state,
         {
@@ -695,7 +731,6 @@ def index_chunks(
             file=sys.stderr,
         )
 
-    requests = build_index_requests(chunk_records, provider=provider)
     summary_reads = (
         load_source_reads(args.source_summary) if args.source_summary is not None else None
     )
