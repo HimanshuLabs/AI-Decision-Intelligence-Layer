@@ -17,12 +17,12 @@ from prometheus_client import CollectorRegistry
 from project5_ai.api.app import create_app
 from project5_ai.api.metrics import create_api_metrics
 
-SECRET_TEXT = "a message nobody chose"
+ERROR_TEXT = "a message nobody chose"
 HEADERS = {"X-Request-ID": "req_500", "X-Trace-ID": "trace_500"}
 
 
 def broken_handler(*, request: Any, context: Any) -> Any:
-    raise KeyError(SECRET_TEXT)
+    raise KeyError(ERROR_TEXT)
 
 
 def post(app: FastAPI, path: str) -> httpx.Response:
@@ -67,7 +67,7 @@ def test_an_unexpected_error_leaves_one_failure_line(
 
     lines = [entry for entry in caplog.records if entry.name == "project5_ai.api.failures"]
     assert response.status_code == 500
-    assert SECRET_TEXT not in response.text
+    assert ERROR_TEXT not in response.text
     assert len(lines) == 1
     assert lines[0].levelno == logging.ERROR
     assert lines[0].event == event  # type: ignore[attr-defined]
@@ -76,7 +76,7 @@ def test_an_unexpected_error_leaves_one_failure_line(
     detail = lines[0].detail  # type: ignore[attr-defined]
     assert detail.startswith("KeyError at test_unexpected_errors.py:")
     assert detail.endswith(" in broken_handler")
-    assert SECRET_TEXT not in lines[0].getMessage()
+    assert ERROR_TEXT not in lines[0].getMessage()
 
 
 def test_an_unexpected_answer_error_is_counted_and_audited_once(
@@ -90,7 +90,7 @@ def test_an_unexpected_answer_error_is_counted_and_audited_once(
     assert audit[0].event == "answer.failed"  # type: ignore[attr-defined]
     assert audit[0].error_code == "UNEXPECTED_ERROR"  # type: ignore[attr-defined]
     assert audit[0].error_reason == "unexpected_error"  # type: ignore[attr-defined]
-    assert SECRET_TEXT not in str(vars(audit[0]))
+    assert ERROR_TEXT not in str(vars(audit[0]))
     assert registry.get_sample_value(
         "project5_answer_failures_total", {"reason": "other"}
     ) == 1.0
