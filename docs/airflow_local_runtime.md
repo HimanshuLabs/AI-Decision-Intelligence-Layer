@@ -132,7 +132,9 @@ Preferred command from the repository root:
 scripts/start_airflow_local.sh
 ```
 
-The start script drops inherited AIRFLOW__* variables and puts the project venv first on PATH.
+The start script drops inherited AIRFLOW__* variables, puts the project venv first on PATH and
+prepares the metadata database with `airflow db migrate`, which a new machine needs once and
+which changes nothing when the database is up to date.
 
 Manual equivalent for debugging:
 
@@ -146,6 +148,8 @@ export AIRFLOW__LOGGING__LOGGING_LEVEL="INFO"
 export AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS="admin:admin"
 export AIRFLOW__API__BASE_URL="http://127.0.0.1:8085"
 export AIRFLOW__CORE__EXECUTION_API_SERVER_URL="http://127.0.0.1:8085/execution/"
+
+.venv-airflow/bin/airflow db migrate
 
 nohup .venv-airflow/bin/airflow scheduler > /tmp/project5-airflow-scheduler.log 2>&1 &
 echo $! > /tmp/project5-airflow-scheduler.pid
@@ -187,6 +191,9 @@ run_rag_evaluation
 evaluate_alerts
 emit_pipeline_status
 ```
+
+`emit_pipeline_status` runs also when an earlier task failed, on what that task left behind,
+and then fails itself, so the run stays failed.
 
 This is intentionally coarse-grained. Airflow represents operational retry boundaries, not every internal AI-Decision-Intelligence-Layer Python module.
 

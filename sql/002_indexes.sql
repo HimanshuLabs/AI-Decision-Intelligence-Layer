@@ -5,6 +5,8 @@
 -- This file intentionally contains only indexes.
 -- Table definitions live in:
 --   sql/001_metadata_schema.sql
+--
+-- Status: like the schema, a plan that nothing uses.
 
 CREATE INDEX IF NOT EXISTS idx_documents_source_lookup
     ON project5_metadata.documents (

@@ -222,7 +222,7 @@ term_statistics.json holds the document count and the document frequency of ever
 
 Only one writer can run at a time. A second one stops at once with "another index writer is running" and changes nothing. The lock file is a sibling of the index directory, named .vector_index.writer.lock.
 
-If the watermark state exists but the index files are missing, the command rebuilds the index from its input.
+If the watermark state exists but the index files are missing, the command rebuilds the index from its input, but only when the input holds every entry the state names. Otherwise it stops with "the index is missing" and changes nothing, because the new index would lack the sources that are not in the input. Put the index directory back from a copy, or rebuild it in a new directory; see 'Rebuilding the index after a source was replaced'.
 
 If vectors.npy, documents.jsonl, term_statistics.json, and manifest.json become inconsistent, rebuild only generated index/state artifacts:
 
